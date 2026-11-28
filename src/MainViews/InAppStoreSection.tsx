@@ -15,7 +15,8 @@ import {
   ChevronUp,
   Search,
   X,
-  Eye
+  Eye,
+  Heart
 } from 'lucide-react';
 import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
@@ -96,8 +97,9 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
   onLoginClick,
   onNavigate
 }) => {
-  const { cardSkins = [], vaultAvatars = [] } = useSeriesData();
+  const { seriesList = [], cardSkins = [], vaultAvatars = [] } = useSeriesData();
   const [storeProducts, setStoreProducts] = useState<any[]>([]);
+  const [creatorProfiles, setCreatorProfiles] = useState<any[]>([]);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [unlockedSkins, setUnlockedSkins] = useState<string[]>([]);
   const [unlockedAvatars, setUnlockedAvatars] = useState<string[]>([]);
@@ -146,6 +148,7 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
     const [
       { data: prodRows },
       { data: sigRows },
+      { data: creatorRows },
       { data: { user } }
     ] = await Promise.all([
       supabase
@@ -154,8 +157,13 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
         .eq('is_active', true)
         .order('created_at', { ascending: false }),
       supabase.from('creator_signatures').select('creator_name, signature_url'),
+      supabase.from('series_creators').select('name, avatar_url'),
       supabase.auth.getUser()
     ]);
+
+    if (creatorRows) {
+      setCreatorProfiles(creatorRows);
+    }
 
     if (prodRows) {
       setStoreProducts(prodRows);
@@ -736,6 +744,153 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
     return '';
   };
 
+  const getSupportedCreatorsForProduct = useCallback(
+    (prod: any): { name: string; avatarUrl: string }[] => {
+      if (!prod || Number(prod.listed_price_dollars || 0) <= 0) return [];
+
+      let rawNames: string[] = [];
+      if (Array.isArray(prod.creator_splits) && prod.creator_splits.length > 0) {
+        rawNames = prod.creator_splits
+          .filter(
+            (s: any) =>
+              Number(s?.dollars ?? s?.amount_dollars ?? 0) > 0 ||
+              Number(s?.percent ?? 0) > 0
+          )
+          .map((s: any) => String(s?.creator_name || s?.name || '').trim())
+          .filter(Boolean);
+      } else if (
+        (Number(prod.commission_bounty_dollars || 0) > 0 ||
+          Number(prod.commission_percent || prod.commission_percentage || 0) > 0) &&
+        Array.isArray(prod.commission_creators)
+      ) {
+        rawNames = prod.commission_creators
+          .map((c: any) => String(c || '').trim())
+          .filter(Boolean);
+      }
+
+      if (rawNames.length === 0) return [];
+
+      const uniqueNames: string[] = [];
+      rawNames.forEach(cName => {
+        if (!uniqueNames.some(existing => doCreatorNamesMatch(existing, cName))) {
+          uniqueNames.push(cName);
+        }
+      });
+
+      return uniqueNames.map(cName => {
+        const matchedCr = creatorProfiles.find(
+          (cr: any) =>
+            cr?.avatar_url &&
+            cr.avatar_url !== 'null' &&
+            doCreatorNamesMatch(cName, cr.name)
+        );
+        let avatarUrl = matchedCr?.avatar_url || '';
+
+        if (!avatarUrl) {
+          for (const s of seriesList) {
+            const nestedCr = Array.isArray(s?.creators)
+              ? s.creators.find(
+                  (nc: any) =>
+                    nc?.avatar_url &&
+                    nc.avatar_url !== 'null' &&
+                    doCreatorNamesMatch(cName, nc.name)
+                )
+              : null;
+            if (nestedCr?.avatar_url) {
+              avatarUrl = nestedCr.avatar_url;
+              break;
+            }
+            if (
+              s?.creator_avatar &&
+              s.creator_avatar !== 'null' &&
+              doCreatorNamesMatch(cName, s.creator_name)
+            ) {
+              avatarUrl = s.creator_avatar;
+              break;
+            }
+          }
+        }
+
+        return { name: cName, avatarUrl };
+      });
+    },
+    [creatorProfiles, seriesList]
+  );
+
+  const renderCreatorSupportStrip = (prod: any, mode: 'compact' | 'full' = 'compact') => {
+    const creators = getSupportedCreatorsForProduct(prod);
+    if (creators.length === 0) return null;
+
+    const namesText =
+      creators.length === 1
+        ? creators[0].name
+        : creators.length === 2
+        ? `${creators[0].name} & ${creators[1].name}`
+        : `${creators.slice(0, -1).map(c => c.name).join(', ')} & ${
+            creators[creators.length - 1].name
+          }`;
+
+    if (mode === 'full') {
+      return (
+        <div className="mt-2.5 bg-gradient-to-r from-emerald-950/45 via-zinc-950 to-black border border-emerald-500/30 rounded-xl px-3 py-2 flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex -space-x-1.5 shrink-0">
+              {creators.slice(0, 4).map((cr, idx) =>
+                cr.avatarUrl ? (
+                  <img
+                    key={idx}
+                    src={cr.avatarUrl}
+                    alt={cr.name}
+                    className="w-6 h-6 rounded-full object-cover border border-[#fe9a00] bg-zinc-900 shadow"
+                  />
+                ) : (
+                  <div
+                    key={idx}
+                    className="w-6 h-6 rounded-full border border-[#fe9a00] bg-zinc-900 text-[#fe9a00] text-[9px] font-black flex items-center justify-center uppercase"
+                  >
+                    {cr.name.charAt(0)}
+                  </div>
+                )
+              )}
+            </div>
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-zinc-300 truncate">
+              This purchase directly supports{' '}
+              <strong className="text-[#fe9a00] font-black">{namesText}</strong>
+            </span>
+          </div>
+          <Heart className="w-3 h-3 text-emerald-400 fill-emerald-400 shrink-0" />
+        </div>
+      );
+    }
+
+    return (
+      <div className="px-2.5 py-1.5 bg-gradient-to-r from-emerald-950/40 via-black to-zinc-950 border-t border-zinc-900 flex items-center gap-2">
+        <div className="flex -space-x-1.5 shrink-0">
+          {creators.slice(0, 3).map((cr, idx) =>
+            cr.avatarUrl ? (
+              <img
+                key={idx}
+                src={cr.avatarUrl}
+                alt={cr.name}
+                className="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-cover border border-[#fe9a00] bg-zinc-900"
+              />
+            ) : (
+              <div
+                key={idx}
+                className="w-4 h-4 sm:w-5 sm:h-5 rounded-full border border-[#fe9a00] bg-zinc-900 text-[#fe9a00] text-[7px] font-black flex items-center justify-center uppercase"
+              >
+                {cr.name.charAt(0)}
+              </div>
+            )
+          )}
+        </div>
+        <span className="text-[8px] sm:text-[9px] font-bold text-zinc-400 leading-tight line-clamp-1">
+          Directly supports <strong className="text-[#fe9a00] font-black">{namesText}</strong>
+        </span>
+      </div>
+    );
+  };
+
   const renderStampedCardPreview = (skin: any, compact = false) => {
     const stamps: any[] = Array.isArray(skin?.signature_stamps) ? skin.signature_stamps : [];
     return (
@@ -1111,6 +1266,8 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  {renderCreatorSupportStrip(bundle, 'full')}
                 </div>
               );
             })}
@@ -1285,37 +1442,41 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                     )}
                   </div>
 
-                  <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2 bg-zinc-950 border-t border-zinc-900 min-h-[52px]">
-                    <h3 className="text-[10px] sm:text-xs font-black italic uppercase tracking-wider text-white leading-tight line-clamp-2 break-words flex-1">
-                      {item.title}
-                    </h3>
+                  <div className="flex flex-col bg-zinc-950">
+                    <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2 border-t border-zinc-900 min-h-[52px]">
+                      <h3 className="text-[10px] sm:text-xs font-black italic uppercase tracking-wider text-white leading-tight line-clamp-2 break-words flex-1">
+                        {item.title}
+                      </h3>
 
-                    {isEquipped ? (
-                      <button
-                        type="button"
-                        onClick={e => handleUnlockOrClaimProduct(item, e)}
-                        className="px-2.5 py-1.5 rounded-lg bg-zinc-900 text-[#fe9a00] text-[8px] font-black uppercase shrink-0 cursor-pointer"
-                      >
-                        Active
-                      </button>
-                    ) : isOwned ? (
-                      <button
-                        type="button"
-                        onClick={e => handleUnlockOrClaimProduct(item, e)}
-                        className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 text-[8px] font-black uppercase shrink-0 cursor-pointer"
-                      >
-                        Owned
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={loadingActionId === item.id}
-                        onClick={e => handleUnlockOrClaimProduct(item, e)}
-                        className="px-3 py-1.5 rounded-lg bg-[#fe9a00] hover:bg-white text-black text-[8px] sm:text-[9px] font-black uppercase tracking-widest transition-colors cursor-pointer shrink-0"
-                      >
-                        {price === 0 ? 'Claim' : 'Get'}
-                      </button>
-                    )}
+                      {isEquipped ? (
+                        <button
+                          type="button"
+                          onClick={e => handleUnlockOrClaimProduct(item, e)}
+                          className="px-2.5 py-1.5 rounded-lg bg-zinc-900 text-[#fe9a00] text-[8px] font-black uppercase shrink-0 cursor-pointer"
+                        >
+                          Active
+                        </button>
+                      ) : isOwned ? (
+                        <button
+                          type="button"
+                          onClick={e => handleUnlockOrClaimProduct(item, e)}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 text-[8px] font-black uppercase shrink-0 cursor-pointer"
+                        >
+                          Owned
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={loadingActionId === item.id}
+                          onClick={e => handleUnlockOrClaimProduct(item, e)}
+                          className="px-3 py-1.5 rounded-lg bg-[#fe9a00] hover:bg-white text-black text-[8px] sm:text-[9px] font-black uppercase tracking-widest transition-colors cursor-pointer shrink-0"
+                        >
+                          {price === 0 ? 'Claim' : 'Get'}
+                        </button>
+                      )}
+                    </div>
+
+                    {renderCreatorSupportStrip(item, 'compact')}
                   </div>
                 </div>
               );
@@ -1516,6 +1677,8 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                       })}
                     </div>
                   )}
+
+                  {renderCreatorSupportStrip(prod, 'full')}
 
                   <div className="bg-black border border-zinc-800 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
                     <div>
