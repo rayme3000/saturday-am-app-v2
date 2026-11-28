@@ -309,10 +309,8 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
         new Set([...existingSkins, ...skinIds.map(String), ...skinUrls].filter(Boolean))
       );
 
-      const existingAvatars: string[] = Array.isArray(prod.avatar_urls)
-        ? Array.isArray(prof.unlocked_avatars)
-          ? prof.unlocked_avatars.map(String)
-          : []
+      const existingAvatars: string[] = Array.isArray(prof.unlocked_avatars)
+        ? prof.unlocked_avatars.map(String)
         : [];
       const prodAvatars: string[] = Array.isArray(prod.avatar_urls)
         ? prod.avatar_urls.filter(Boolean)
@@ -439,7 +437,7 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
         setUnlockedAvatars(nextAvatars);
         setStoreToast(
           `🎉 Unlocked "${prod.title}"! ${
-            bonusVaulted > 0 ? `+${bonusVaulted} Gold Hypes & ` : ''
+            bonusVaulted > 0 ? `+${bonusVaulted} Vaulted Hypes & ` : ''
           }Your new items & autographs are ready in your Profile & Series Pages!`
         );
         window.dispatchEvent(new Event('profileUpdated'));
@@ -497,7 +495,7 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
       setUnlockedAvatars(nextAvatars);
       setStoreToast(
         `🎉 Unlocked "${prod.title}"! ${
-          bonusVaulted > 0 ? `+${bonusVaulted} Gold Hypes & ` : ''
+          bonusVaulted > 0 ? `+${bonusVaulted} Vaulted Hypes & ` : ''
         }Your new items are ready in your Profile Loadout!`
       );
       window.dispatchEvent(new Event('profileUpdated'));
@@ -1005,7 +1003,7 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                             className="w-3 h-3 bg-gradient-to-t from-amber-400 via-yellow-200 to-white"
                             style={hypeIconMaskStyle}
                           />
-                          +{bonusHypes} Gold Hypes
+                          +{bonusHypes} Vaulted Hypes
                         </span>
                       )}
                     </div>
@@ -1168,6 +1166,7 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                 normalPrice > price && normalPrice > 0
                   ? Math.round(((normalPrice - price) / normalPrice) * 100)
                   : 0;
+              const bonusHypes = Number(item.bonus_vaulted_hypes || 0);
 
               const isOwned = isProductOwnedByUser(item);
               const isEquipped = Boolean(linkedSkin && equippedSkinUrl === linkedSkin.image_url);
@@ -1274,6 +1273,16 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                     <span className="absolute top-2 right-2 z-30 bg-black/85 border border-[#fe9a00] text-[#fe9a00] text-[9px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full shadow">
                       {price === 0 ? 'FREE' : `$${price.toFixed(2)}`}
                     </span>
+
+                    {bonusHypes > 0 && (
+                      <span className="absolute bottom-2 left-2.5 z-30 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-950/95 border border-yellow-300/90 text-yellow-200 text-[8px] sm:text-[9px] font-black uppercase tracking-wider shadow-[0_0_12px_rgba(253,224,71,0.35)]">
+                        <span
+                          className="w-2.5 h-2.5 bg-gradient-to-t from-amber-400 via-yellow-200 to-white shrink-0"
+                          style={hypeIconMaskStyle}
+                        />
+                        +{bonusHypes} Vaulted Hypes
+                      </span>
+                    )}
                   </div>
 
                   <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2 bg-zinc-950 border-t border-zinc-900 min-h-[52px]">
@@ -1400,8 +1409,12 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                         </span>
                       )}
                       {bonusHypes > 0 && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-950 border border-yellow-300 text-yellow-200 text-[9px] font-black uppercase tracking-widest flex items-center gap-1">
-                          +{bonusHypes} Gold Hypes
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-950 border border-yellow-300 text-yellow-200 text-[9px] font-black uppercase tracking-widest flex items-center gap-1 shadow-[0_0_12px_rgba(253,224,71,0.25)]">
+                          <span
+                            className="w-3 h-3 bg-gradient-to-t from-amber-400 via-yellow-200 to-white shrink-0"
+                            style={hypeIconMaskStyle}
+                          />
+                          +{bonusHypes} Vaulted Hypes
                         </span>
                       )}
                     </div>

@@ -389,7 +389,7 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
 
       const subParts: string[] = [];
       if (includePass) subParts.push('1-Yr VIP Pass');
-      if (bonusHypes > 0) subParts.push(`+${bonusHypes} Gold Hypes`);
+      if (bonusHypes > 0) subParts.push(`+${bonusHypes} Vaulted Hypes`);
       if (cards.length > 0) subParts.push(`${cards.length} Hype Card Skins`);
       if (avatars.length > 0) subParts.push(`${avatars.length} Exclusive Avatars`);
 
@@ -524,7 +524,7 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
     }
 
     if (studioBonusHypes > 0 && (mode === 'desktop' || !studioIncludePass)) {
-      const hypeText = `🔥 +${studioBonusHypes} GOLD HYPES`;
+      const hypeText = `🔥 +${studioBonusHypes} VAULTED HYPES`;
       const hW = ctx.measureText(hypeText).width + 30;
       ctx.fillStyle = 'rgba(69,26,3,0.9)';
       drawRoundedRect(ctx, pillX, padY, hW, pillH, pillH / 2);
@@ -1152,7 +1152,7 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
             )}
             {studioBonusHypes > 0 && mode === 'desktop' && (
               <span className="px-2 py-0.5 rounded-full bg-amber-950/90 border border-yellow-300 text-yellow-200 text-[7px] sm:text-[8px] font-black uppercase tracking-widest flex items-center gap-0.5">
-                <Flame className="w-2.5 h-2.5 text-yellow-300 fill-yellow-300" /> +{studioBonusHypes} Gold
+                <Flame className="w-2.5 h-2.5 text-yellow-300 fill-yellow-300" /> +{studioBonusHypes} Vaulted
               </span>
             )}
             {studioCardCount > 0 && mode === 'desktop' && (

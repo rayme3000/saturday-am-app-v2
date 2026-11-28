@@ -67,11 +67,11 @@ export const GlobalHypeTracker = ({ currentUser }: { currentUser?: any }) => {
         </span>
       </div>
 
-      {/* VAULTED GOLD HYPES (METALLIC GOLD - UNCAPPED & PERMANENT) */}
+      {/* VAULTED HYPES (METALLIC GOLD - UNCAPPED & PERMANENT) */}
       {vaultedHypes > 0 && (
         <div
           className="relative pointer-events-auto bg-gradient-to-r from-amber-950/95 via-yellow-900/60 to-amber-950/95 border border-yellow-300 backdrop-blur-md px-2.5 py-1 rounded-full shadow-[0_0_15px_rgba(253,224,71,0.35)] flex items-center gap-1.5 mb-1"
-          title="Vaulted Gold Hypes (Uncapped & Never Expire!)"
+          title="Vaulted Hypes (Uncapped & Never Expire!)"
         >
           <div
             className="w-3.5 h-3.5 bg-gradient-to-t from-amber-400 via-yellow-200 to-white drop-shadow-[0_0_5px_rgba(253,224,71,0.9)]"

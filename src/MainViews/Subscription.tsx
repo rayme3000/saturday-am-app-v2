@@ -175,7 +175,7 @@ export const grantMasterBundleRewardsToUser = async (
   }
 
   if (extraVaultedHypes > 0) {
-    unlockedParts.push(`+${extraVaultedHypes} Vaulted Gold Hypes`);
+    unlockedParts.push(`+${extraVaultedHypes} Vaulted Hypes`);
   }
 
   let resolvedSkin1Url = bundle.card_skin_url || '';
@@ -1689,7 +1689,7 @@ export const Subscription = ({ userTier, onBack, onLoginClick, onNavigate }: any
                         )}
                         {Number(bundle.bonus_hypes) > 0 && (
                           <span className="px-3 py-1.5 rounded-xl bg-amber-950/80 border border-yellow-300 text-[10px] font-black uppercase tracking-wider text-yellow-200 flex items-center gap-1">
-                            <Flame className="w-3.5 h-3.5 text-yellow-300 fill-yellow-300" /> +{bundle.bonus_hypes} Vaulted Gold Hypes
+                            <Flame className="w-3.5 h-3.5 text-yellow-300 fill-yellow-300" /> +{bundle.bonus_hypes} Vaulted Hypes
                           </span>
                         )}
                       </div>
@@ -1778,7 +1778,7 @@ export const Subscription = ({ userTier, onBack, onLoginClick, onNavigate }: any
                         <span className="text-4xl font-black italic text-white">${price}</span>
                       </div>
                       <p className="text-[9px] text-zinc-400 font-bold mb-4 leading-relaxed">
-                        Includes 1-Yr PLUS ($20 value) + all themed cosmetics, autographs &amp; +10 Gold Hypes permanently unlocked.
+                        Includes 1-Yr PLUS ($20 value) + all themed cosmetics, autographs &amp; +10 Vaulted Hypes permanently unlocked.
                       </p>
 
                       {isOwned ? (
@@ -1851,7 +1851,7 @@ export const Subscription = ({ userTier, onBack, onLoginClick, onNavigate }: any
             </h3>
 
             <p className="text-xs sm:text-sm text-zinc-300 font-bold leading-relaxed mb-6">
-              They&apos;re only <span className="text-[#fe9a00] font-black">+$4.99</span> — you get the <span className="text-white font-black">same 1-Yr sub</span>, but with even more cool stuff (Hype Card Skins, Exclusive Avatars, Creator Autographs &amp; +10 Gold Hypes)!
+              They&apos;re only <span className="text-[#fe9a00] font-black">+$4.99</span> — you get the <span className="text-white font-black">same 1-Yr sub</span>, but with even more cool stuff (Hype Card Skins, Exclusive Avatars, Creator Autographs &amp; +10 Vaulted Hypes)!
             </p>
 
             <button

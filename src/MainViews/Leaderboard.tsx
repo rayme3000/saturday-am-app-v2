@@ -348,7 +348,7 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
   contestTheme: 'Monthly Fandom Prize Pool',
   seasonTitle: 'Top 5 Super Fan Drop',
   seasonSubtitle:
-    'Support creators, binge chapters, and drop Hypes all month. Finish in the Top 5 Super Fans to win physical shop merch, Hype Card bundles, Shop Coupons & Gold Hypes!',
+    'Support creators, binge chapters, and drop Hypes all month. Finish in the Top 5 Super Fans to win physical shop merch, Hype Card bundles, Shop Coupons & Vaulted Hypes!',
   heroBannerUrl:
     'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20wide.png',
   heroPosX: 50,
@@ -370,12 +370,12 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
       storeDiscountLabel: '$50 OFF SHOP CODE',
       goldHypesBonus: 5,
       description:
-        '1–2x Physical Items (Winner covers shipping), Hype Card Skin Bundle (2x Card Skins, 5x Avatars), $50 Off Saturday AM Shop Coupon Code, and +5 Gold Hypes!',
+        '1–2x Physical Items (Winner covers shipping), Hype Card Skin Bundle (2x Card Skins, 5x Avatars), $50 Off Saturday AM Shop Coupon Code, and +5 Vaulted Hypes!',
       perks: [
         '1–2x Physical Items (Winner must cover their own shipping)',
         'Hype Card Skin Bundle (Includes 2x Card Skins, 5x Avatars)',
         '$50 Off Saturday AM Shop Coupon Code',
-        '+5 Gold Hypes'
+        '+5 Vaulted Hypes'
       ],
       imageUrl:
         'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/logos/saturdayam%20LOGO%20cleaned%20ToBeVectored%20foot.png',
@@ -386,16 +386,16 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
     {
       place: 2,
       rankLabel: '#2 SUPER FAN',
-      title: '1x Hype Card Skin + 5x Avatars + $25 Off Shop Code + +3 Gold Hypes',
+      title: '1x Hype Card Skin + 5x Avatars + $25 Off Shop Code + +3 Vaulted Hypes',
       storeDiscountLabel: '$25 OFF SHOP CODE',
       goldHypesBonus: 3,
       description:
-        'Includes 1x Hype Card Skin, 5x Avatars, $25 Off Saturday AM Shop Coupon Code, and +3 Gold Hypes!',
+        'Includes 1x Hype Card Skin, 5x Avatars, $25 Off Saturday AM Shop Coupon Code, and +3 Vaulted Hypes!',
       perks: [
         'A Hype Card Skin',
         '5x Avatars',
         '$25 Off Saturday AM Shop Coupon Code',
-        '+3 Gold Hypes'
+        '+3 Vaulted Hypes'
       ],
       imageUrl:
         'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
@@ -430,15 +430,15 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
     {
       place: 3,
       rankLabel: '#3 SUPER FAN',
-      title: '5x Avatars + $10 Off Shop Code + +2 Gold Hypes',
+      title: '5x Avatars + $10 Off Shop Code + +2 Vaulted Hypes',
       storeDiscountLabel: '$10 OFF SHOP CODE',
       goldHypesBonus: 2,
       description:
-        'Includes 5x Avatars, $10 Off Saturday AM Shop Coupon Code, and +2 Gold Hypes!',
+        'Includes 5x Avatars, $10 Off Saturday AM Shop Coupon Code, and +2 Vaulted Hypes!',
       perks: [
         '5x Avatars',
         '$10 Off Saturday AM Shop Coupon Code',
-        '+2 Gold Hypes'
+        '+2 Vaulted Hypes'
       ],
       imageUrl:
         'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
@@ -461,15 +461,15 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
     {
       place: 4,
       rankLabel: '#4 SUPER FAN',
-      title: '1x Avatar + 10% Off Shop Code + +1 Gold Hype',
+      title: '1x Avatar + 10% Off Shop Code + +1 Vaulted Hype',
       storeDiscountLabel: '10% OFF SHOP CODE',
       goldHypesBonus: 1,
       description:
-        'Includes 1x Avatar, 10% Off Saturday AM Shop Coupon Code, and +1 Gold Hype!',
+        'Includes 1x Avatar, 10% Off Saturday AM Shop Coupon Code, and +1 Vaulted Hype!',
       perks: [
         '1x Avatar',
         '10% Off Saturday AM Shop Coupon Code',
-        '+1 Gold Hypes'
+        '+1 Vaulted Hypes'
       ],
       imageUrl:
         'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
@@ -492,15 +492,15 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
     {
       place: 5,
       rankLabel: '#5 SUPER FAN',
-      title: '1x Avatar + 10% Off Shop Code + +1 Gold Hype',
+      title: '1x Avatar + 10% Off Shop Code + +1 Vaulted Hype',
       storeDiscountLabel: '10% OFF SHOP CODE',
       goldHypesBonus: 1,
       description:
-        'Includes 1x Avatar, 10% Off Saturday AM Shop Coupon Code, and +1 Gold Hype!',
+        'Includes 1x Avatar, 10% Off Saturday AM Shop Coupon Code, and +1 Vaulted Hype!',
       perks: [
         '1x Avatar',
         '10% Off Saturday AM Shop Coupon Code',
-        '+1 Gold Hypes'
+        '+1 Vaulted Hypes'
       ],
       imageUrl:
         'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
@@ -1907,11 +1907,11 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
             <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-950/90 border border-yellow-400 text-yellow-200 shadow-[0_0_12px_rgba(250,204,21,0.35)] shrink-0">
               <img
                 src={GOLD_HYPE_ICON_URL}
-                alt="Gold Hypes"
+                alt="Vaulted Hypes"
                 className="w-3.5 h-3.5 object-contain shrink-0"
               />
               <span className="text-[9px] font-black uppercase tracking-wider whitespace-nowrap">
-                +{num} Gold Hype{num > 1 ? 's' : ''}
+                +{num} Vaulted Hype{num > 1 ? 's' : ''}
               </span>
             </div>
           );

@@ -634,7 +634,7 @@ export const PromoModal = ({
             )}
             {bonusHypes > 0 && (
               <span className="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-yellow-300/80 text-[9px] font-black uppercase tracking-wider text-yellow-200 flex items-center gap-1 shadow-[0_0_12px_rgba(253,224,71,0.3)]">
-                <Flame className="w-3 h-3 fill-yellow-300 text-yellow-300" /> +{bonusHypes} Gold Hypes
+                <Flame className="w-3 h-3 fill-yellow-300 text-yellow-300" /> +{bonusHypes} Vaulted Hypes
               </span>
             )}
           </div>

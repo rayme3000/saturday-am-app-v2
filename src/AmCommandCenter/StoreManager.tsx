@@ -157,7 +157,7 @@ const BUILT_IN_SUBSCRIPTION_BUNDLE_TEMPLATE: typeof EMPTY_PRODUCT_FORM = {
   product_type: 'bundle',
   title: 'MMWOG Diwali Annual Bundle',
   description:
-    'Includes 1-Year Full App Pass, 2 Exclusive Hype Cards by Oscar Fong, 5 Character Avatars (Dia, Anil, Nilay, Tricia, Steel Tusk Durga), Oscar Fong & Frederick L. Jones Autographs, and +10 Vaulted Gold Hypes!',
+    'Includes 1-Year Full App Pass, 2 Exclusive Hype Cards by Oscar Fong, 5 Character Avatars (Dia, Anil, Nilay, Tricia, Steel Tusk Durga), Oscar Fong & Frederick L. Jones Autographs, and +10 Vaulted Hypes!',
   promo_badge: 'SPECIAL BUNDLE',
   listed_price_dollars: '24.99',
   normal_price_dollars: '35.00',
@@ -622,7 +622,7 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
         listed_price_dollars: '5.00',
         normal_price_dollars: '',
         include_1yr_sub: false,
-        bonus_vaulted_hypes: 0,
+        bonus_vaulted_hypes: 5,
         pool_value: 0,
         creator_splits: [],
         is_active: true
@@ -880,8 +880,7 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
         avatar_urls: avatarUrls,
         background_avatar_url: chosenBgAvatar,
         autograph_creators: autographCreators,
-        bonus_vaulted_hypes:
-          form.product_type === 'bundle' ? Math.max(0, Number(form.bonus_vaulted_hypes || 0)) : 0,
+        bonus_vaulted_hypes: Math.max(0, Number(form.bonus_vaulted_hypes || 0)),
         commission_creators: cleanedCreatorSplits.map(s => s.creator_name),
         commission_bounty_dollars: totalCreatorDollars,
         commission_percentage: totalCreatorPct,
@@ -1270,6 +1269,12 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
                           SAVE {pctOff}% OFF
                         </span>
                       )}
+                      {Number(prod.bonus_vaulted_hypes || 0) > 0 && (
+                        <span className="text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-amber-950 text-yellow-200 border border-yellow-300/80 flex items-center gap-1">
+                          <Flame className="w-2.5 h-2.5 fill-yellow-300 text-yellow-300" /> +
+                          {Number(prod.bonus_vaulted_hypes)} Vaulted Hypes
+                        </span>
+                      )}
                     </div>
 
                     <h4 className="text-sm sm:text-base font-black italic uppercase text-white truncate mt-1">
@@ -1498,7 +1503,7 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
                       form.product_type === 'avatar_pack'
                         ? 'e.g. MMWOG Diwali Avatar Pack'
                         : form.product_type === 'single_skin'
-                        ? 'e.g. Apple Black Gold Hype Card Skin'
+                        ? 'e.g. Apple Black Vaulted Hype Card Skin'
                         : 'e.g. MMWOG Diwali Annual Bundle'
                     }
                     value={form.title}
@@ -1770,6 +1775,12 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
                               />
                             ))}
                           </div>
+                          {Number(form.bonus_vaulted_hypes || 0) > 0 && (
+                            <span className="absolute bottom-1.5 left-2 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-950/95 border border-yellow-300 text-yellow-200 text-[7px] font-black uppercase tracking-wider shadow">
+                              <Flame className="w-2.5 h-2.5 fill-yellow-300 text-yellow-300" /> +
+                              {Number(form.bonus_vaulted_hypes)} Vaulted Hypes
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1778,7 +1789,7 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
               )}
 
               {form.product_type === 'bundle' && (
-                <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-3 border-t border-zinc-800/80 items-end">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-zinc-800/80 items-end">
                   <div>
                     <label className="block text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">
                       Bingo Autograph #1
@@ -1815,25 +1826,6 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
                     </select>
                   </div>
 
-                  <div>
-                    <label className="block text-[9px] font-black uppercase tracking-widest text-yellow-300 mb-1">
-                      <Flame className="w-3 h-3 inline mr-1" /> +Vaulted Gold Hypes
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      max={200}
-                      value={form.bonus_vaulted_hypes}
-                      onChange={e =>
-                        setForm(prev => ({
-                          ...prev,
-                          bonus_vaulted_hypes: Number(e.target.value)
-                        }))
-                      }
-                      className="w-full bg-zinc-900 border border-yellow-400/60 rounded-xl px-3 py-2 text-xs font-black text-yellow-300"
-                    />
-                  </div>
-
                   <label className="flex items-center gap-2 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 cursor-pointer text-[10px] font-black uppercase tracking-wider text-emerald-400">
                     <input
                       type="checkbox"
@@ -1849,9 +1841,9 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
               )}
             </div>
 
-            {/* 4. PRICING + UNLIMITED MULTI-CREATOR COMMISSION POOL ENGINE */}
+            {/* 4. PRICING, BONUS HYPES + UNLIMITED MULTI-CREATOR COMMISSION POOL ENGINE */}
             <div className="bg-black border-2 border-[#fe9a00]/50 rounded-2xl p-5 space-y-5">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 border-b border-zinc-800 pb-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 border-b border-zinc-800 pb-4">
                 <div>
                   <label className="block text-[9px] font-black uppercase tracking-widest text-emerald-400 mb-1">
                     {form.product_type === 'single_skin'
@@ -1884,6 +1876,25 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
                       setForm(prev => ({ ...prev, normal_price_dollars: e.target.value }))
                     }
                     className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-sm font-bold text-zinc-300"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[9px] font-black uppercase tracking-widest text-yellow-300 mb-1">
+                    <Flame className="w-3 h-3 inline mr-1 fill-yellow-300 text-yellow-300" /> +Bonus Vaulted Hypes
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={500}
+                    value={form.bonus_vaulted_hypes}
+                    onChange={e =>
+                      setForm(prev => ({
+                        ...prev,
+                        bonus_vaulted_hypes: Math.max(0, Number(e.target.value))
+                      }))
+                    }
+                    className="w-full bg-zinc-900 border border-yellow-400/70 rounded-xl px-3 py-2 text-sm font-black text-yellow-300"
                   />
                 </div>
 

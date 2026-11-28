@@ -993,7 +993,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
               {Number(profileStats.vaulted_hypes || 0) > 0 && (
                 <div
                   className="flex items-center gap-2 bg-gradient-to-r from-amber-950/90 via-yellow-900/50 to-amber-950/90 border border-yellow-300/80 px-3 py-1.5 rounded-full shadow-[0_0_18px_rgba(253,224,71,0.35)] cursor-default"
-                  title="Vaulted Gold Hypes (Uncapped & Never Expire!)"
+                  title="Vaulted Hypes (Uncapped & Never Expire!)"
                 >
                   <div
                     className="w-4 h-4 bg-gradient-to-t from-amber-400 via-yellow-200 to-white drop-shadow-[0_0_6px_rgba(253,224,71,0.9)]"

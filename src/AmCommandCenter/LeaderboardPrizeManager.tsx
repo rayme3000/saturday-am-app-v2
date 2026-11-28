@@ -292,7 +292,7 @@ const WinnerFulfillmentAndSocialStudio = ({
     if (liveTop5.length === 0) return alert('No Top 5 standings found to finalize yet.');
     if (
       !window.confirm(
-        `Finalize ${currentMonthInfo.monthLabel} Top 5 Winners?\n\nThis will:\n1. Instantly unlock every digital reward (Store Bundles, Card Skins, Avatars, Signatures & Bonus Gold Hypes) assigned to each winner's rank.\n2. Trigger their Gold Dot Congrats Notification on the Home Page.\n3. Add ${currentMonthInfo.monthLabel} to the "See Past Winners" Hall of Fame & 1:1 Social Graphic!`
+        `Finalize ${currentMonthInfo.monthLabel} Top 5 Winners?\n\nThis will:\n1. Instantly unlock every digital reward (Store Bundles, Card Skins, Avatars, Signatures & Bonus Vaulted Hypes) assigned to each winner's rank.\n2. Trigger their Gold Dot Congrats Notification on the Home Page.\n3. Add ${currentMonthInfo.monthLabel} to the "See Past Winners" Hall of Fame & 1:1 Social Graphic!`
       )
     )
       return;
@@ -395,7 +395,7 @@ const WinnerFulfillmentAndSocialStudio = ({
         await supabase.from('app_notifications').insert([
           {
             title: `🏆 Congrats! #${winner.rank} Super Fan Winner!`,
-            message: `You finished #${winner.rank} in the ${currentMonthInfo.monthLabel} Monthly Fandom Prize Pool! Your digital rewards (${winner.prizeTitle}) and +${tierGoldBonus} Gold Hypes are now unlocked in your Profile!`,
+            message: `You finished #${winner.rank} in the ${currentMonthInfo.monthLabel} Monthly Fandom Prize Pool! Your digital rewards (${winner.prizeTitle}) and +${tierGoldBonus} Vaulted Hypes are now unlocked in your Profile!`,
             thumbnail_url:
               winner.avatar_url ||
               'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
@@ -433,7 +433,7 @@ const WinnerFulfillmentAndSocialStudio = ({
 
       setSelectedSocialMonthKey(currentMonthInfo.monthKey);
       alert(
-        `SUCCESS! Finalized ${currentMonthInfo.monthLabel} Top 5 Super Fans, auto-dropped their digital bundle items & Gold Hypes, and activated their Home Page Gold Dot notifications!`
+        `SUCCESS! Finalized ${currentMonthInfo.monthLabel} Top 5 Super Fans, auto-dropped their digital bundle items & Vaulted Hypes, and activated their Home Page Gold Dot notifications!`
       );
     } catch (err: any) {
       alert('Error finalizing winners: ' + err.message);
@@ -477,7 +477,7 @@ const WinnerFulfillmentAndSocialStudio = ({
             3. Finalize Monthly Winners &amp; 1:1 Social Media Graphic
           </h3>
           <p className="text-[10px] text-zinc-400 font-bold mt-0.5">
-            Instantly drops linked digital rewards &amp; Gold Hypes into winners&apos; profiles, lights up their Home Page Gold Dot, updates &ldquo;See Past Winners&rdquo;, and builds your 1:1 Social Graphic!
+            Instantly drops linked digital rewards &amp; Vaulted Hypes into winners&apos; profiles, lights up their Home Page Gold Dot, updates &ldquo;See Past Winners&rdquo;, and builds your 1:1 Social Graphic!
           </p>
         </div>
 
@@ -1147,7 +1147,7 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
 
       const subParts: string[] = [];
       if (includePass) subParts.push('1-Yr VIP Pass');
-      if (bonusHypes > 0) subParts.push(`+${bonusHypes} Gold Hypes`);
+      if (bonusHypes > 0) subParts.push(`+${bonusHypes} Vaulted Hypes`);
       if (cards.length > 0) subParts.push(`${cards.length} Hype Card Skins`);
       if (avatars.length > 0) subParts.push(`${avatars.length} Exclusive Avatars`);
 
@@ -2227,7 +2227,7 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
     }
     if (Number(tier.goldHypesBonus || 0) > 0) {
       autoPerks.push(
-        `+${tier.goldHypesBonus} Gold Hype${Number(tier.goldHypesBonus) > 1 ? 's' : ''}`
+        `+${tier.goldHypesBonus} Vaulted Hype${Number(tier.goldHypesBonus) > 1 ? 's' : ''}`
       );
     }
 
@@ -2430,11 +2430,11 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
       <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-950/90 border border-yellow-400 text-yellow-200 shadow-[0_0_10px_rgba(250,204,21,0.3)] shrink-0">
         <img
           src={GOLD_HYPE_ICON_URL}
-          alt="Gold Hypes"
+          alt="Vaulted Hypes"
           className="w-3.5 h-3.5 object-contain shrink-0"
         />
         <span className="text-[9px] font-black uppercase tracking-wider whitespace-nowrap">
-          +{num} Gold Hype{num > 1 ? 's' : ''}
+          +{num} Vaulted Hype{num > 1 ? 's' : ''}
         </span>
       </div>
     );
@@ -2785,7 +2785,7 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
                           setStudioBadge('#1 SUPER FAN PRIZE POOL');
                           setStudioHeadline('TOP 5 SUPER FAN DROP');
                           setStudioSubheadline(
-                            '1–2x Physical Items • 2x Hype Cards + 5x Avatars • $50 Shop Code • +5 Gold Hypes'
+                            '1–2x Physical Items • 2x Hype Cards + 5x Avatars • $50 Shop Code • +5 Vaulted Hypes'
                           );
                           setStudioPriceLabel('$50');
                           setStudioBonusHypes(5);
@@ -3381,7 +3381,7 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
                             </div>
                             <div>
                               <label className="block text-[9px] font-black uppercase text-yellow-400 mb-1">
-                                Gold Hypes (+5)
+                                Vaulted Hypes (+5)
                               </label>
                               <input
                                 type="number"
@@ -3905,7 +3905,7 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
                 </div>
               )}
 
-              {/* SHOP COUPON + GOLD HYPES ROW */}
+              {/* SHOP COUPON + VAULTED HYPES ROW */}
               <div className="bg-zinc-950/90 border border-zinc-800/90 rounded-xl p-3.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
                 <div className="md:col-span-5">
                   <label className="block text-[9px] font-black uppercase text-[#fe9a00] mb-1">
@@ -3944,7 +3944,7 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
 
                 <div className="md:col-span-2">
                   <label className="block text-[9px] font-black uppercase text-yellow-400 mb-1">
-                    Bonus Gold Hypes
+                    Bonus Vaulted Hypes
                   </label>
                   <input
                     type="number"

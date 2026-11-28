@@ -389,7 +389,7 @@ export const HouseAdVisualSlide: React.FC<{
           )}
           {Number(ad.bonusHypes) > 0 && (
             <span className="px-2 py-0.5 rounded-full bg-amber-950/90 backdrop-blur-md border border-yellow-300 text-yellow-200 text-[8px] sm:text-[9px] font-black uppercase tracking-widest flex items-center gap-1 shadow-lg">
-              <Flame className="w-2.5 h-2.5 text-yellow-300 fill-yellow-300" /> +{ad.bonusHypes} Gold Hypes
+              <Flame className="w-2.5 h-2.5 text-yellow-300 fill-yellow-300" /> +{ad.bonusHypes} Vaulted Hypes
             </span>
           )}
           {Number(ad.cardCount) > 0 && (
@@ -721,7 +721,7 @@ export const HouseAdBuilder: React.FC<{
 
     const subtitleParts: string[] = [];
     if (includePass) subtitleParts.push('1-Yr VIP Pass');
-    if (bonusHypes > 0) subtitleParts.push(`+${bonusHypes} Gold Hypes`);
+    if (bonusHypes > 0) subtitleParts.push(`+${bonusHypes} Vaulted Hypes`);
     if (skinAssets.length > 0) subtitleParts.push(`${skinAssets.length} Card Skins`);
     if (avatars.length > 0) subtitleParts.push(`${avatars.length} Avatars`);
 

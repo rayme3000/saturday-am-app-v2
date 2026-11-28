@@ -1804,7 +1804,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   {
                     label: 'AM Gift Cards',
                     top: 'SATURDAY AM DIGITAL GIFT CARDS',
-                    sub: 'INSTANT DELIVERY • BONUS GOLD HYPES INCLUDED!',
+                    sub: 'INSTANT DELIVERY • BONUS VAULTED HYPES INCLUDED!',
                     price: '$10–$100'
                   },
                   {

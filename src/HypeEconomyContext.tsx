@@ -199,7 +199,7 @@ export const HypeEconomyProvider: React.FC<{ children: React.ReactNode }> = ({ c
   }, [refreshEconomy, syncEconomy, userId]);
 
   // Standard Hype Logic (Chapters, Characters, Creators, Series)
-  // Priority 1: Spend Active Weekly Hypes (Orange). Priority 2: Spend Vaulted Gold Hypes.
+  // Priority 1: Spend Active Weekly Hypes (Orange). Priority 2: Spend Vaulted Hypes.
   const spendHype = async (
     targetType: 'chapter' | 'character' | 'creator' | 'series',
     targetId: string | number,
@@ -302,7 +302,7 @@ export const HypeEconomyProvider: React.FC<{ children: React.ReactNode }> = ({ c
   };
 
   // Super Hype Logic (Main Series Hype Button)
-  // Priority 1: Spend Active Weekly Hypes (Orange). Priority 2: Spend Vaulted Gold Hypes.
+  // Priority 1: Spend Active Weekly Hypes (Orange). Priority 2: Spend Vaulted Hypes.
   const spendSuperHype = async (seriesSlug: string): Promise<boolean> => {
     if (!userId || hypesRemaining + vaultedHypes <= 0) return false;
 
