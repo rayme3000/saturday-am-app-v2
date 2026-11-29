@@ -373,6 +373,8 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
 
   const [unlockedHunts, setUnlockedHunts] = useState(0);
   const [totalHunts, setTotalHunts] = useState(11);
+  const [starterAvatarUrls, setStarterAvatarUrls] = useState<Set<string> | null>(null);
+  const [storeLockedAvatarUrls, setStoreLockedAvatarUrls] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -412,7 +414,8 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
         cardSkin: saturdayWhiteDefaultUrl,
         frameId: '',
         topFive: [null, null, null, null, null],
-        unlockedSkins: []
+        unlockedSkins: [],
+        unlockedAvatars: []
       });
       setProfileStats({
         total_hypes: 0,
@@ -435,6 +438,57 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
     setUnlockedHunts(savedHunts.length);
     const savedTotal = localStorage.getItem('am_bingo_total');
     if (savedTotal) setTotalHunts(parseInt(savedTotal));
+
+    const [storeProdsRes, themedBundlesRes, prizeSettingsRes, dbAvatarsMetaRes] =
+      await Promise.all([
+        supabase.from('in_app_store_products').select('avatar_urls'),
+        supabase.from('themed_annual_bundles').select('avatar_urls'),
+        supabase
+          .from('app_settings')
+          .select('leaderboard_prizes_config')
+          .eq('id', 1)
+          .maybeSingle(),
+        supabase.from('avatars').select('id, image_url, is_free_starter, created_at')
+      ]);
+
+    const lockedUrls = new Set<string>();
+    (storeProdsRes.data || []).forEach((row: any) => {
+      if (Array.isArray(row.avatar_urls)) {
+        row.avatar_urls.filter(Boolean).forEach((u: string) => lockedUrls.add(String(u)));
+      }
+    });
+    (themedBundlesRes.data || []).forEach((row: any) => {
+      if (Array.isArray(row.avatar_urls)) {
+        row.avatar_urls.filter(Boolean).forEach((u: string) => lockedUrls.add(String(u)));
+      }
+    });
+    const prizeJsonStr = prizeSettingsRes.data?.leaderboard_prizes_config
+      ? JSON.stringify(prizeSettingsRes.data.leaderboard_prizes_config)
+      : '';
+
+    let computedStarterSet: Set<string> | null = null;
+    if (Array.isArray(dbAvatarsMetaRes.data) && dbAvatarsMetaRes.data.length > 0) {
+      const hasStarterCol = dbAvatarsMetaRes.data.some(
+        (r: any) => typeof r.is_free_starter === 'boolean'
+      );
+      computedStarterSet = new Set<string>();
+      dbAvatarsMetaRes.data.forEach((r: any) => {
+        const url = String(r.image_url || '');
+        if (!url) return;
+        if (prizeJsonStr && prizeJsonStr.includes(url)) {
+          lockedUrls.add(url);
+          return;
+        }
+        if (lockedUrls.has(url)) return;
+        if (hasStarterCol ? r.is_free_starter === true : !isNewItem(r.created_at)) {
+          computedStarterSet!.add(url);
+        } else {
+          lockedUrls.add(url);
+        }
+      });
+    }
+    setStoreLockedAvatarUrls(lockedUrls);
+    setStarterAvatarUrls(computedStarterSet);
 
     const {
       data: { user }
@@ -657,13 +711,37 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
             .then(() => {});
         }
 
+        const dbUnlockedAvatars: string[] = Array.isArray(data.unlocked_avatars)
+          ? data.unlocked_avatars.map(String).filter(Boolean)
+          : [];
+
+        let verifiedAvatarUrl = data.avatar_url || '';
+        if (verifiedAvatarUrl && lockedUrls.has(verifiedAvatarUrl)) {
+          const matchedAvObj = vaultAvatars.find(
+            (av: any) => av.image_url === verifiedAvatarUrl
+          );
+          const ownsEquippedAvatar =
+            dbUnlockedAvatars.includes(String(verifiedAvatarUrl)) ||
+            (matchedAvObj && dbUnlockedAvatars.includes(String(matchedAvObj.id)));
+
+          if (!ownsEquippedAvatar) {
+            verifiedAvatarUrl = '';
+            supabase
+              .from('profiles')
+              .update({ avatar_url: null })
+              .eq('id', user.id)
+              .then(() => {});
+          }
+        }
+
         const loadedProfile = {
           username: data.username || fallbackName,
           topFive: rawTopFive,
           cardSkin: verifiedCardSkin,
-          avatarUrl: data.avatar_url || '',
+          avatarUrl: verifiedAvatarUrl,
           frameId: data.avatar_frame_id || '',
-          unlockedSkins: mergedUnlockedSkins
+          unlockedSkins: mergedUnlockedSkins,
+          unlockedAvatars: dbUnlockedAvatars
         };
         setUserProfile(loadedProfile);
         setTempProfile(loadedProfile);
@@ -677,10 +755,11 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
         cardSkin: saturdayWhiteDefaultUrl,
         frameId: '',
         topFive: [null, null, null, null, null],
-        unlockedSkins: []
+        unlockedSkins: [],
+        unlockedAvatars: []
       });
     }
-  }, [cardSkins, saturdayWhiteDefaultUrl]);
+  }, [cardSkins, vaultAvatars, saturdayWhiteDefaultUrl]);
 
   useEffect(() => {
     fetchUserStats();
@@ -821,6 +900,21 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
       return isBuiltInDefault || isFreeStore || isUnlockedByUser;
     });
   }, [cardSkins, userProfile.unlockedSkins]);
+
+  const visibleLoadoutAvatars = useMemo(() => {
+    const ownedList: string[] = userProfile.unlockedAvatars || [];
+    return vaultAvatars.filter((avatar: any) => {
+      const url = String(avatar.image_url || '');
+      if (!url) return false;
+      const isOwnedByUser =
+        ownedList.includes(url) || ownedList.includes(String(avatar.id));
+      if (isOwnedByUser) return true;
+      if (storeLockedAvatarUrls.has(url)) return false;
+      if (avatar.is_free_starter === false) return false;
+      if (starterAvatarUrls) return starterAvatarUrls.has(url);
+      return !isNewItem(avatar.created_at);
+    });
+  }, [vaultAvatars, userProfile.unlockedAvatars, storeLockedAvatarUrls, starterAvatarUrls]);
 
   const renderAvatarWithFrame = (
     avatarUrl: string,
@@ -1607,31 +1701,41 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                         <User className="w-8 h-8 text-zinc-500" />
                       </div>
                     </div>
-                    {vaultAvatars.map((avatar: any) => (
-                      <div
-                        key={avatar.id}
-                        onClick={() =>
-                          setTempProfile({ ...tempProfile, avatarUrl: avatar.image_url })
-                        }
-                        className={`relative cursor-pointer rounded-full p-1 transition-all ${
-                          tempProfile.avatarUrl === avatar.image_url
-                            ? 'bg-[#fe9a00] scale-110 shadow-[0_0_15px_rgba(254,154,0,0.5)]'
-                            : 'hover:bg-zinc-700'
-                        }`}
-                      >
-                        <img
-                          src={avatar.image_url}
-                          loading="lazy"
-                          alt={avatar.name}
-                          className="w-full aspect-square object-cover rounded-full border-2 border-black"
-                        />
-                        {isNewItem(avatar.created_at) && (
-                          <div className="absolute top-0 right-0 z-30 bg-red-600 text-white text-[7px] font-black uppercase tracking-widest px-1 py-0.5 rounded-full shadow-[0_0_10px_rgba(220,38,38,0.8)] animate-pulse pointer-events-none">
-                            NEW!
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                    {visibleLoadoutAvatars.map((avatar: any) => {
+                      const isUnlockedExclusive = (userProfile.unlockedAvatars || []).includes(
+                        String(avatar.image_url)
+                      );
+                      return (
+                        <div
+                          key={avatar.id}
+                          onClick={() =>
+                            setTempProfile({ ...tempProfile, avatarUrl: avatar.image_url })
+                          }
+                          className={`relative cursor-pointer rounded-full p-1 transition-all ${
+                            tempProfile.avatarUrl === avatar.image_url
+                              ? 'bg-[#fe9a00] scale-110 shadow-[0_0_15px_rgba(254,154,0,0.5)]'
+                              : 'hover:bg-zinc-700'
+                          }`}
+                        >
+                          <img
+                            src={avatar.image_url}
+                            loading="lazy"
+                            alt={avatar.name}
+                            className="w-full aspect-square object-cover rounded-full border-2 border-black"
+                          />
+                          {isUnlockedExclusive && (
+                            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-30 bg-[#fe9a00] text-black text-[6px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-full border border-black whitespace-nowrap pointer-events-none">
+                              VAULT
+                            </div>
+                          )}
+                          {isNewItem(avatar.created_at) && (
+                            <div className="absolute top-0 right-0 z-30 bg-red-600 text-white text-[7px] font-black uppercase tracking-widest px-1 py-0.5 rounded-full shadow-[0_0_10px_rgba(220,38,38,0.8)] animate-pulse pointer-events-none">
+                              NEW!
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </>
               )}
