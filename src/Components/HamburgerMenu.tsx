@@ -16,6 +16,7 @@ import {
   Layout
 } from 'lucide-react';
 import { supabase } from '../supabase';
+import { FeedbackSupportView } from '../MainViews/FeedbackSupportView';
 
 const AD_STUDIO_ALLOWED_EMAILS = new Set([
   'rayme3000@gmail.com',
@@ -60,7 +61,14 @@ export const HamburgerMenu = memo(
     onShareClick
   }: any) => {
     const [showHelpModal, setShowHelpModal] = useState(false);
+    const [showSupportModal, setShowSupportModal] = useState(false);
     const [showMore, setShowMore] = useState(false);
+
+    useEffect(() => {
+      const handleOpenSupport = () => setShowSupportModal(true);
+      window.addEventListener('openFeedbackSupport', handleOpenSupport);
+      return () => window.removeEventListener('openFeedbackSupport', handleOpenSupport);
+    }, []);
 
     useEffect(() => {
       if (!isOpen) return;
@@ -70,7 +78,17 @@ export const HamburgerMenu = memo(
       };
     }, [isOpen]);
 
-    if (!isOpen) return null;
+    if (!isOpen && !showSupportModal) return null;
+
+    if (showSupportModal) {
+      return (
+        <FeedbackSupportView
+          currentUser={currentUser}
+          userTier={userTier}
+          onBack={() => setShowSupportModal(false)}
+        />
+      );
+    }
 
     const handleLogout = async () => {
       await supabase.auth.signOut();
@@ -113,6 +131,7 @@ export const HamburgerMenu = memo(
       { name: 'Leaderboards', action: 'leaderboard', prefetch: () => import('../MainViews/Leaderboard.tsx') },
       { name: 'Characters', action: 'characters', prefetch: null },
       { name: 'Settings', action: 'settings', prefetch: () => import('../MainViews/Settings.tsx') },
+      { name: 'Feedback & Support', action: 'feedback-support', prefetch: null },
       {
         name: 'Legal & Privacy',
         action: 'legal',
@@ -229,6 +248,11 @@ export const HamburgerMenu = memo(
               <button
                 key={item.action}
                 onClick={() => {
+                  if (item.action === 'feedback-support') {
+                    onClose();
+                    setShowSupportModal(true);
+                    return;
+                  }
                   onNavigate({ action: item.action });
                   onClose();
                 }}

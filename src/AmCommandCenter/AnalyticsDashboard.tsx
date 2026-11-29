@@ -43,6 +43,7 @@ import {
 import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
 import { loadSavedHouseAdCampaigns } from './HouseAdBuilder';
+import { ItemizedSalesReportSection } from './ItemizedSalesReportSection';
 
 const CLOUDFLARE_BASE_URL = 'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev';
 
@@ -2305,12 +2306,6 @@ export const AnalyticsDashboard = () => {
     return Math.max(1, ...list.map((s: any) => s.engagement_score || 0));
   }, [computed?.seriesStats]);
 
-  const maxDailyReads = useMemo(() => {
-    const list = computed?.dailyTimeline || [];
-    if (list.length === 0) return 1;
-    return Math.max(1, ...list.map((d: DailyChartBucket) => Math.max(d.reads, d.signups)));
-  }, [computed?.dailyTimeline]);
-
   if (isLoading || !computed) {
     return (
       <div className="flex flex-col items-center justify-center py-24 gap-4">
@@ -2329,7 +2324,6 @@ export const AnalyticsDashboard = () => {
     visitorFunnelStats,
     geoStats,
     peakActiveStats,
-    dailyTimeline,
     recentUsers,
     telemetryStats,
     engagementBreakdown,
@@ -3591,89 +3585,12 @@ export const AnalyticsDashboard = () => {
             </div>
           </div>
 
-          {/* 14-DAY INTERACTIVE ACTIVITY & GROWTH TIMELINE CHART */}
-          <div className="bg-black/80 border border-zinc-800 rounded-2xl p-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-              <div>
-                <div className="flex items-center gap-2">
-                  <BarChart3 className="w-4 h-4 text-[#fe9a00]" />
-                  <h3 className="text-xs font-black uppercase tracking-widest text-white">
-                    14-Day Daily Activity & Signup Trajectory
-                  </h3>
-                </div>
-                <p className="text-[11px] text-zinc-400 font-medium mt-0.5">
-                  Hover over any day to inspect daily chapter reads, 100% completions, new signups,
-                  PLUS upgrades, and interactions.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-4 text-[10px] font-black uppercase tracking-widest">
-                <span className="flex items-center gap-1.5 text-[#fe9a00]">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-[#fe9a00]" /> Chapter Reads
-                </span>
-                <span className="flex items-center gap-1.5 text-blue-400">
-                  <span className="w-2.5 h-2.5 rounded-sm bg-blue-500" /> New Signups
-                </span>
-              </div>
-            </div>
-
-            <div className="h-48 flex items-end justify-between gap-1.5 sm:gap-3 pt-6 px-2 border-b border-zinc-800">
-              {dailyTimeline.map((day: DailyChartBucket) => {
-                const readHeightPct = Math.max(
-                  day.reads > 0 ? 8 : 2,
-                  Math.round((day.reads / maxDailyReads) * 100)
-                );
-                const signupHeightPct = Math.max(
-                  day.signups > 0 ? 8 : 2,
-                  Math.round((day.signups / maxDailyReads) * 100)
-                );
-
-                return (
-                  <div
-                    key={day.dateKey}
-                    className="flex-1 flex flex-col items-center h-full justify-end group relative"
-                  >
-                    <div className="opacity-0 group-hover:opacity-100 pointer-events-none transition-opacity absolute -top-20 left-1/2 -translate-x-1/2 z-30 bg-zinc-900 border border-zinc-700 rounded-lg px-2.5 py-1.5 shadow-xl whitespace-nowrap text-center">
-                      <p className="text-[9px] font-black uppercase text-white">{day.label}</p>
-                      <p className="text-[9px] font-bold text-[#fe9a00]">
-                        {day.reads} Opened ({day.completed} Finished)
-                      </p>
-                      <p className="text-[9px] font-bold text-blue-400">
-                        +{day.signups} Signups ({day.plusSignups} PLUS)
-                      </p>
-                      <p className="text-[9px] font-bold text-zinc-400">
-                        {day.engagements} Community Actions
-                      </p>
-                    </div>
-
-                    <div className="w-full flex items-end justify-center gap-0.5 sm:gap-1 h-full">
-                      <div
-                        className="w-1/2 max-w-[14px] bg-gradient-to-t from-[#fe9a00]/60 to-[#fe9a00] rounded-t transition-all duration-300 group-hover:brightness-125"
-                        style={{ height: `${readHeightPct}%` }}
-                      />
-                      <div
-                        className="w-1/2 max-w-[14px] bg-gradient-to-t from-blue-600/60 to-blue-400 rounded-t transition-all duration-300 group-hover:brightness-125"
-                        style={{ height: `${signupHeightPct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex justify-between gap-1.5 sm:gap-3 pt-2 px-2">
-              {dailyTimeline.map((day: DailyChartBucket) => (
-                <div key={day.dateKey} className="flex-1 text-center">
-                  <span className="text-[8px] sm:text-[9px] font-black uppercase text-zinc-500 block">
-                    {day.shortLabel}
-                  </span>
-                  <span className="text-[8px] font-bold text-zinc-600 hidden sm:block">
-                    {day.label.split(' ')[1]}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+          {/* ITEMIZED SALES LEDGER & HISTORICAL EXPORT ENGINE */}
+          <ItemizedSalesReportSection
+            rawTables={rawTables}
+            audienceMode={audienceMode}
+            HeaderIcon={BarChart3}
+          />
 
           {/* =================================================================== */}
           {/* IN-APP SALES & MONETIZATION PERFORMANCE                             */}

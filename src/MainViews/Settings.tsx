@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft, Lock, CreditCard, Bell, Smartphone, Shield, ChevronRight,
-  LogOut, AlertTriangle, UserPlus, X, CheckCircle, Loader2, Trash2
+  LogOut, AlertTriangle, UserPlus, X, CheckCircle, Loader2, Trash2, MessageSquare
 } from 'lucide-react';
 import { supabase } from '../supabase';
 
@@ -574,6 +574,32 @@ export const Settings = ({ userTier, onBack, onSignOut, onNavigate, onLoginClick
                 />
               </button>
             </div>
+          </div>
+        </section>
+
+        <section>
+          <h2 className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-4 pl-2 flex items-center gap-2">
+            <MessageSquare className="w-3 h-3" /> Help &amp; Feedback
+          </h2>
+          <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('openFeedbackSupport'))}
+              className="w-full flex items-center justify-between p-5 hover:bg-zinc-800 transition-colors group cursor-pointer text-left"
+            >
+              <div className="flex items-center gap-4">
+                <div className="p-2 bg-black rounded-lg group-hover:text-[#fe9a00] transition-colors">
+                  <MessageSquare className="w-4 h-4 text-[#fe9a00]" />
+                </div>
+                <div>
+                  <p className="font-bold text-sm tracking-wide text-white">Feedback &amp; Support</p>
+                  <p className="text-[9px] text-zinc-500 uppercase tracking-widest mt-1">
+                    Report a bug, billing question, or attach screenshots
+                  </p>
+                </div>
+              </div>
+              <ChevronRight className="w-4 h-4 text-zinc-600 group-hover:text-white transition-colors shrink-0" />
+            </button>
           </div>
         </section>
 
