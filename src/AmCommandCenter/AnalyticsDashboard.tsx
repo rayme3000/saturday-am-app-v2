@@ -44,6 +44,7 @@ import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
 import { loadSavedHouseAdCampaigns } from './HouseAdBuilder';
 import { ItemizedSalesReportSection } from './ItemizedSalesReportSection';
+import { AnalyticsMasterExportButton } from './AnalyticsMasterExportModal';
 
 const CLOUDFLARE_BASE_URL = 'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev';
 
@@ -2430,6 +2431,14 @@ export const AnalyticsDashboard = () => {
               All ({countsSummary.allAccountsCount})
             </button>
           </div>
+
+          <AnalyticsMasterExportButton
+            computed={computed}
+            livePresenceSummary={livePresenceSummary}
+            rawTables={rawTables}
+            audienceMode={audienceMode}
+            planMilestones={PLAN_MILESTONES}
+          />
 
           <button
             onClick={fetchAnalytics}

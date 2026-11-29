@@ -78,25 +78,12 @@ const ALL_CATEGORIES: SaleCategory[] = [
   'Creator Tip'
 ];
 
-const formatMoney = (val: number): string => `$${Number(val || 0).toFixed(2)}`;
+const formatMoney = (val: number): string => `${Number(val || 0).toFixed(2)}`;
 
-export const ItemizedSalesReportSection: React.FC<Props> = ({
-  rawTables,
-  audienceMode,
-  HeaderIcon
-}) => {
-  const [viewMode, setViewMode] = useState<'transactions' | 'grouped_items'>('transactions');
-  const [categoryFilter, setCategoryFilter] = useState<'all' | SaleCategory>('all');
-  const [timePreset, setTimePreset] = useState<TimeRangePreset>('all');
-  const [customStartDate, setCustomStartDate] = useState<string>('');
-  const [customEndDate, setCustomEndDate] = useState<string>('');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [sortField, setSortField] = useState<SortField>('date');
-  const [sortAsc, setSortAsc] = useState<boolean>(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [hasInitializedSelection, setHasInitializedSelection] = useState<boolean>(false);
-
-  const allUnifiedSales = useMemo<UnifiedSaleRow[]>(() => {
+export const buildUnifiedSalesRows = (
+  rawTables: any,
+  audienceMode: 'fans_only' | 'staff_creators_only' | 'all_combined'
+): UnifiedSaleRow[] => {
     if (!rawTables) return [];
 
     const profiles: any[] = rawTables.profiles || [];
@@ -308,8 +295,29 @@ export const ItemizedSalesReportSection: React.FC<Props> = ({
       });
     });
 
-    return rows;
-  }, [rawTables, audienceMode]);
+    return rows.sort((a, b) => b.dateMs - a.dateMs);
+};
+
+export const ItemizedSalesReportSection: React.FC<Props> = ({
+  rawTables,
+  audienceMode,
+  HeaderIcon
+}) => {
+  const [viewMode, setViewMode] = useState<'transactions' | 'grouped_items'>('transactions');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | SaleCategory>('all');
+  const [timePreset, setTimePreset] = useState<TimeRangePreset>('all');
+  const [customStartDate, setCustomStartDate] = useState<string>('');
+  const [customEndDate, setCustomEndDate] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [sortField, setSortField] = useState<SortField>('date');
+  const [sortAsc, setSortAsc] = useState<boolean>(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [hasInitializedSelection, setHasInitializedSelection] = useState<boolean>(false);
+
+  const allUnifiedSales = useMemo<UnifiedSaleRow[]>(
+    () => buildUnifiedSalesRows(rawTables, audienceMode),
+    [rawTables, audienceMode]
+  );
 
   // Filter by Time Range, Category, and Search Query
   const filteredTransactions = useMemo(() => {
