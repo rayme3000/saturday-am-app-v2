@@ -8,6 +8,8 @@ import { HouseAdBuilder } from './HouseAdBuilder';
 import { AvatarMaker } from './AvatarMaker';
 import { StickerMaker } from './StickerMaker';
 import { CardSkinMaker } from './CardSkinMaker';
+import { TradingCardMaker } from './TradingCardMaker';
+import { isStagingEnvironment } from '../stagingFlag';
 import { FrameMaker } from './FrameMaker';
 import { ModerationDashboard } from './ModerationDashboard';
 import { UserManager } from './UserManager';
@@ -3443,7 +3445,7 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
   const [activeTab, setActiveTab] = useState('analytics');
   const [mangaSubTab, setMangaSubTab] = useState<'series' | 'chapters'>('series');
   const [loadoutSubTab, setLoadoutSubTab] = useState<
-    'avatars' | 'frames' | 'stickers' | 'cardskins' | 'signatures' | 'bingocodes'
+    'avatars' | 'frames' | 'stickers' | 'cardskins' | 'tradingcards' | 'signatures' | 'bingocodes'
   >('avatars');
   const [usersSubTab, setUsersSubTab] = useState<'users' | 'moderation' | 'accesskeys'>('users');
   const [marketingSubTab, setMarketingSubTab] = useState<
@@ -3591,7 +3593,8 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                     { id: 'avatars', label: 'Avatars' },
                     { id: 'frames', label: 'Border Frames' },
                     { id: 'stickers', label: 'Club Stickers' },
-                    { id: 'cardskins', label: 'Card Skins' }
+                    { id: 'cardskins', label: 'Card Skins' },
+                    ...(isStagingEnvironment() ? [{ id: 'tradingcards', label: '🃏 Trading Cards & Packs' }] : [])
                   ].map(item => (
                     <button
                       key={item.id}
@@ -3648,6 +3651,9 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                 />
               )}
               {loadoutSubTab === 'cardskins' && <CardSkinMaker />}
+              {isStagingEnvironment() && loadoutSubTab === 'tradingcards' && (
+                <TradingCardMaker Dropzone={Dropzone} setIsDirty={setIsDirty} />
+              )}
               {loadoutSubTab === 'signatures' && <MasterSignatureManager Dropzone={Dropzone} />}
               {loadoutSubTab === 'bingocodes' && <BingoCodeManager />}
             </div>
