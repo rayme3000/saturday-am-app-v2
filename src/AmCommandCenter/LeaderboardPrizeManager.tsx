@@ -220,16 +220,26 @@ const getMonthWindowFromKey = (monthKey: string) => {
   };
 };
 
+const getNextMonthKey = (monthKey: string): string => {
+  const parts = monthKey.split('-');
+  const yr = Number(parts[0]) || 2026;
+  const mo = Number(parts[1]) || 11;
+  const d = new Date(yr, mo, 1); // mo is 1-based, so Date(yr, mo, 1) is the 1st of NEXT month!
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+};
+
 const WinnerFulfillmentAndSocialStudio = ({
   config,
   setConfig,
   activeSlice,
-  leaderboardHeroUrl
+  leaderboardHeroUrl,
+  onClearLeaderboardSlides
 }: {
   config: LeaderboardPrizesConfig;
   setConfig: React.Dispatch<React.SetStateAction<LeaderboardPrizesConfig>>;
   activeSlice: any;
   leaderboardHeroUrl?: string;
+  onClearLeaderboardSlides?: (replacementBannerUrl?: string) => Promise<void>;
 }) => {
   const defaultTargetMonth = useMemo(() => {
     const now = new Date();
@@ -881,10 +891,63 @@ const WinnerFulfillmentAndSocialStudio = ({
         : [];
       const updatedHistory = [newHistoryEntry, ...existingHistory].slice(0, 6);
 
-      const nextConfig: LeaderboardPrizesConfig = {
-        ...config,
-        pastWinnersHistory: updatedHistory
-      };
+      const nextContestMonthKey = getNextMonthKey(targetMonthInfo.monthKey);
+      const nextScheduledSlice = config.scheduledMonths?.[nextContestMonthKey];
+      const nextSliceHasPublishedPrizes =
+        Boolean(nextScheduledSlice) &&
+        nextScheduledSlice!.status !== 'draft' &&
+        !nextScheduledSlice!.cookingPrizesMode &&
+        Array.isArray(nextScheduledSlice!.tiers) &&
+        nextScheduledSlice!.tiers.some(
+          (t: any) => t.place <= 4 && Array.isArray(t.prizeItems) && t.prizeItems.length > 0
+        );
+
+      const cleanedMonthsMap = { ...(config.scheduledMonths || {}) };
+      delete cleanedMonthsMap[targetMonthInfo.monthKey];
+
+      let nextConfig: LeaderboardPrizesConfig;
+      const rolloverIso = new Date().toISOString();
+
+      if (nextSliceHasPublishedPrizes && nextScheduledSlice) {
+        // Automatically promote next month's published/scheduled contest!
+        nextConfig = {
+          ...config,
+          ...nextScheduledSlice,
+          cookingPrizesMode: false,
+          status: 'published',
+          publishedAt: rolloverIso,
+          scheduledMonths: cleanedMonthsMap,
+          pastWinnersHistory: updatedHistory
+        };
+        if (onClearLeaderboardSlides) {
+          await onClearLeaderboardSlides(nextScheduledSlice.heroBannerUrl || '');
+        }
+      } else {
+        // No prizes published for the new month yet -> clear closed contest & turn on "We're cooking..." mode!
+        const emptyCookingTiers = (config.tiers || DEFAULT_LEADERBOARD_PRIZES_CONFIG.tiers).map(
+          (t: LeaderboardPrizeTierConfig) => ({
+            ...t,
+            title: '',
+            storeDiscountLabel: '',
+            perks: [],
+            prizeItems: []
+          })
+        );
+        nextConfig = {
+          ...config,
+          cookingPrizesMode: true,
+          heroBannerUrl: '',
+          grandPrizeItems: [],
+          tiers: emptyCookingTiers,
+          publishedAt: rolloverIso,
+          scheduledMonths: cleanedMonthsMap,
+          scheduledRelease: null,
+          pastWinnersHistory: updatedHistory
+        };
+        if (onClearLeaderboardSlides) {
+          await onClearLeaderboardSlides('');
+        }
+      }
 
       setConfig(nextConfig);
       localStorage.setItem('am_leaderboard_prizes_config', JSON.stringify(nextConfig));
@@ -3870,8 +3933,16 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
         }
       }
 
+      const hasAnyPrizeItems = syncedTiers
+        .filter(t => t.place <= 4)
+        .some(t => Array.isArray(t.prizeItems) && t.prizeItems.length > 0);
+      const resolvedCookingFlag =
+        mode === 'publish_now' && hasAnyPrizeItems
+          ? false
+          : Boolean(activeSlice.explicitCookingToggle) || !hasAnyPrizeItems;
+
       const currentSlicePayload = {
-        cookingPrizesMode: Boolean(activeSlice.explicitCookingToggle),
+        cookingPrizesMode: resolvedCookingFlag,
         contestTheme: activeSlice.contestTheme,
         seasonTitle: activeSlice.seasonTitle,
         seasonSubtitle: activeSlice.seasonSubtitle,
@@ -6111,6 +6182,26 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
         setConfig={setConfig}
         activeSlice={activeSlice}
         leaderboardHeroUrl={activeLeaderboardHeroUrl}
+        onClearLeaderboardSlides={async (replacementBannerUrl?: string) => {
+          const nonLb = slides.filter((s: any) => s.placement !== 'leaderboard');
+          const nextSlides = replacementBannerUrl
+            ? [
+                ...nonLb,
+                {
+                  id: Date.now(),
+                  placement: 'leaderboard',
+                  desktop_url: replacementBannerUrl,
+                  mobile_url: replacementBannerUrl,
+                  linkType: 'external',
+                  linkTarget: '/?view=leaderboard',
+                  startsAt: '',
+                  endsAt: ''
+                }
+              ]
+            : nonLb;
+          setSlides(nextSlides);
+          await persistSlidesToDatabase(nextSlides);
+        }}
       />
     </div>
   );

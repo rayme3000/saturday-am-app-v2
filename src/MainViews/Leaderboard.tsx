@@ -844,6 +844,35 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
         nowMs < new Date(scheduled!.publishAt).getTime()
       );
 
+    // Check if a past contest was finalized AFTER the root config was last published,
+    // while no explicit contest is live for the current month (e.g. Nov finalized -> Dec cooking!)
+    const pastList: PastWinnersMonthEntry[] = Array.isArray(prizesConfig?.pastWinnersHistory)
+      ? prizesConfig.pastWinnersHistory
+      : [];
+    const currentMonthAlreadyFinalized = pastList.some(h => h.monthKey === activeMonthKey);
+    const latestFinalizedEntry = pastList.reduce((latest: PastWinnersMonthEntry | null, entry) => {
+      if (!latest) return entry;
+      return new Date(entry.finalizedAt || 0).getTime() > new Date(latest.finalizedAt || 0).getTime()
+        ? entry
+        : latest;
+    }, null);
+
+    const latestFinalizedMs = latestFinalizedEntry?.finalizedAt
+      ? new Date(latestFinalizedEntry.finalizedAt).getTime()
+      : 0;
+    const rootPublishedMs = prizesConfig?.publishedAt
+      ? new Date(prizesConfig.publishedAt).getTime()
+      : 0;
+
+    // Root fallback belongs to an older finalized month unless admin published a new root contest AFTER finalizing!
+    const closedOutByFinalization =
+      currentMonthAlreadyFinalized ||
+      (!isPendingRelLive &&
+        !isScheduledMonthLive &&
+        latestFinalizedMs > 0 &&
+        latestFinalizedEntry?.monthKey !== activeMonthKey &&
+        (rootPublishedMs === 0 || rootPublishedMs <= latestFinalizedMs));
+
     const src = isPendingRelLive
       ? pendingRel!.slice
       : isScheduledMonthLive
@@ -874,17 +903,21 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
     const totalConfiguredPrizeItems = resolvedTiers
       .filter(t => t.place <= 4)
       .reduce((sum, t) => sum + (Array.isArray(t.prizeItems) ? t.prizeItems.length : 0), 0);
-    const isCookingPrizes = Boolean(src.cookingPrizesMode) || totalConfiguredPrizeItems === 0;
+    const isCookingPrizes =
+      closedOutByFinalization ||
+      Boolean(src.cookingPrizesMode) ||
+      totalConfiguredPrizeItems === 0;
 
     return {
       cookingPrizesMode: isCookingPrizes,
       contestTheme: resolvedTheme,
       seasonTitle: src.seasonTitle || prizesConfig.seasonTitle,
       seasonSubtitle: src.seasonSubtitle || prizesConfig.seasonSubtitle,
-      heroBannerUrl:
-        src.heroBannerUrl ||
-        prizesConfig.heroBannerUrl ||
-        DEFAULT_LEADERBOARD_PRIZES_CONFIG.heroBannerUrl,
+      heroBannerUrl: isCookingPrizes
+        ? ''
+        : src.heroBannerUrl ||
+          prizesConfig.heroBannerUrl ||
+          DEFAULT_LEADERBOARD_PRIZES_CONFIG.heroBannerUrl,
       heroPosX: Number(src.heroPosX ?? prizesConfig.heroPosX ?? 50),
       heroPosY: Number(src.heroPosY ?? prizesConfig.heroPosY ?? 50),
       heroZoom: Number(src.heroZoom ?? prizesConfig.heroZoom ?? 100),
