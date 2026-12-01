@@ -28,6 +28,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { supabase } from '../supabase';
+import { GraphicAssetLibraryPicker } from '../Components/GraphicAssetLibraryPicker';
 import { useSeriesData } from '../userSeriesData';
 import {
   isRewardedAdsFeatureEnabled,
@@ -1502,6 +1503,12 @@ export const HouseAdBuilder: React.FC<{
                   </button>
                 )}
               </div>
+              <GraphicAssetLibraryPicker
+                defaultCategory="video_reward"
+                buttonLabel="Choose Reward / Ad Image from Graphic Library"
+                currentUrl={activeCampaign.backgroundImageUrl || ''}
+                onSelect={url => updateActiveCampaign({ backgroundImageUrl: url })}
+              />
               <div className="flex gap-2">
                 <input
                   type="text"

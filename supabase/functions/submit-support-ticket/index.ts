@@ -90,7 +90,7 @@ Deno.serve(async (req: Request) => {
 
     const resendKey = (
       Deno.env.get("RESEND_API_KEY") ??
-      settings?.resend_api_key ??
+      settings?.resend_api_key ?? settings?.leaderboard_prizes_config?.resendApiKey ??
       ""
     ).trim();
 
@@ -174,11 +174,23 @@ Deno.serve(async (req: Request) => {
           }),
         });
 
-      let emailRes = await sendWithFrom("Saturday AM Manga Hype <support@mangahype.com>");
-      if (!emailRes.ok) {
-        emailRes = await sendWithFrom("Saturday AM Support <onboarding@resend.dev>");
+      for (const singleRecipient of SUPPORT_RECIPIENTS) {
+        const sendSingle = async (fromAddr: string) =>
+          fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + resendKey, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: fromAddr,
+              to: [singleRecipient],
+              reply_to: email,
+              subject: `[AM Support • ${category}] ${subject} (${name || username || email})`,
+              html: htmlBody,
+            }),
+          });
+        let r = await sendSingle("Saturday AM Manga Hype <support@mangahype.com>");
+        if (!r.ok) r = await sendSingle("Saturday AM Support <onboarding@resend.dev>");
+        if (r.ok) emailDispatched = true;
       }
-      emailDispatched = emailRes.ok;
     }
 
     return new Response(

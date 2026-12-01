@@ -24,6 +24,7 @@ import {
   Calendar
 } from 'lucide-react';
 import { supabase } from '../supabase';
+import { GraphicAssetLibraryPicker } from '../Components/GraphicAssetLibraryPicker';
 import { useSeriesData } from '../userSeriesData';
 import { invalidateHomeHeroCache } from '../MainViews/HomePage';
 
@@ -1835,6 +1836,12 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
                         className="w-full aspect-[3/1] object-cover rounded-lg mb-2 border border-zinc-700"
                       />
                     )}
+                    <GraphicAssetLibraryPicker
+                      defaultCategory="home_banner_desktop"
+                      buttonLabel="Choose PC Banner from Graphic Library"
+                      currentUrl={slide.desktop_url}
+                      onSelect={url => updateSlide(slide.id, 'desktop_url', url)}
+                    />
                     <Dropzone
                       label={slide.desktop_url ? 'Replace Desktop' : '+ Upload Desktop Banner'}
                       height="p-4"
@@ -1854,6 +1861,12 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
                         className="w-32 aspect-[2/3] object-cover rounded-lg mb-2 border border-zinc-700 mx-auto"
                       />
                     )}
+                    <GraphicAssetLibraryPicker
+                      defaultCategory="home_banner_mobile"
+                      buttonLabel="Choose Mobile Banner from Graphic Library"
+                      currentUrl={slide.mobile_url}
+                      onSelect={url => updateSlide(slide.id, 'mobile_url', url)}
+                    />
                     <Dropzone
                       label={slide.mobile_url ? 'Replace Mobile' : '+ Upload Mobile Banner'}
                       height="p-4"

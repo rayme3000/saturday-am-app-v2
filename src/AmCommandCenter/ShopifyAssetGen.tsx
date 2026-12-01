@@ -1,8 +1,7 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Download,
   Upload,
-  CreditCard,
   Layout,
   RefreshCw,
   Layers,
@@ -16,12 +15,32 @@ import {
   BookmarkPlus,
   FolderOpen,
   ArrowLeft,
-  Sliders
+  Sliders,
+  Eye,
+  EyeOff,
+  Plus,
+  Users,
+  PenTool,
+  Type,
+  Check,
+  FlipHorizontal,
+  CloudUpload,
+  Loader2
 } from 'lucide-react';
+import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
+import {
+  GRAPHIC_ASSET_CATEGORIES,
+  saveGraphicAssetRecord,
+  type GraphicAssetCategory
+} from '../Components/GraphicAssetLibraryPicker';
+
+type PresetGroup = 'in_app' | 'shopify' | 'social';
 
 interface AssetPreset {
   id: string;
+  group: PresetGroup;
+  defaultLibraryCategory: GraphicAssetCategory;
   name: string;
   width: number;
   height: number;
@@ -31,52 +50,111 @@ interface AssetPreset {
 const PRESETS: AssetPreset[] = [
   {
     id: 'app_hero_desktop_3_1',
+    group: 'in_app',
+    defaultLibraryCategory: 'home_banner_desktop',
     name: 'App Homepage Hero — Desktop (3:1)',
     width: 1800,
     height: 600,
-    desc: 'Exact zero-crop fit for Saturday AM App PC Hero Carousel (1800×600)'
+    desc: 'Zero-crop fit for Saturday AM App PC Hero Carousel'
   },
   {
     id: 'app_hero_mobile_2_3',
+    group: 'in_app',
+    defaultLibraryCategory: 'home_banner_mobile',
     name: 'App Homepage Hero — Mobile (2:3)',
     width: 900,
     height: 1350,
-    desc: 'Exact zero-crop fit for Saturday AM App Mobile Hero Carousel (900×1350)'
+    desc: 'Zero-crop fit for Saturday AM App Mobile Hero Carousel'
+  },
+  {
+    id: 'app_contest_banner',
+    group: 'in_app',
+    defaultLibraryCategory: 'contest_banner',
+    name: 'Leaderboard Contest Banner (1.58:1)',
+    width: 1580,
+    height: 1000,
+    desc: 'Exact Hype Card ratio for Leaderboard Contest Hero'
+  },
+  {
+    id: 'app_prize_card',
+    group: 'in_app',
+    defaultLibraryCategory: 'prize_image',
+    name: 'Contest Prize Card Image (7:5)',
+    width: 1400,
+    height: 1000,
+    desc: 'Fits Ranks #1–#5 Prize Showcase Cards'
   },
   {
     id: 'promo_16_9',
-    name: 'App Upsell Popup / Social Spotlight (16:9)',
+    group: 'in_app',
+    defaultLibraryCategory: 'upsell_ad',
+    name: 'Upsell Popup & Video Reward Ad (16:9)',
     width: 1200,
     height: 675,
-    desc: 'Exact 16:9 header fit for App Upsell Popups & social cards (1200×675)'
+    desc: 'Fits Rotating Upsell Popups & 15s Rewarded Ad Spotlights'
   },
   {
     id: 'listing_4_3',
+    group: 'shopify',
+    defaultLibraryCategory: 'shopify_graphic',
     name: 'Shopify Product Shot (4:3)',
     width: 1200,
     height: 900,
-    desc: 'Standard AM Shop catalog listing card (1200×900)'
+    desc: 'Standard AM Shop catalog listing card'
   },
   {
     id: 'listing_square',
-    name: 'Shopify Square Listing / IG Feed (1:1)',
+    group: 'shopify',
+    defaultLibraryCategory: 'shopify_graphic',
+    name: 'Shopify Square Product Shot (1:1)',
     width: 1200,
     height: 1200,
-    desc: 'Square product shot or Instagram feed post (1200×1200)'
+    desc: 'Square catalog card for print books, apparel & art prints'
   },
   {
     id: 'banner_desktop',
+    group: 'shopify',
+    defaultLibraryCategory: 'shopify_graphic',
     name: 'Shopify Wide Collection Hero Banner',
     width: 1920,
     height: 720,
-    desc: 'Split left/right Shopify storefront & collection banner (1920×720)'
+    desc: 'Split left/right Shopify storefront & collection banner'
+  },
+  {
+    id: 'social_square_1_1',
+    group: 'social',
+    defaultLibraryCategory: 'social_media',
+    name: 'Instagram / Discord Square Post (1:1)',
+    width: 1200,
+    height: 1200,
+    desc: 'Square feed graphic for IG, Threads & Discord'
+  },
+  {
+    id: 'social_portrait_4_5',
+    group: 'social',
+    defaultLibraryCategory: 'social_media',
+    name: 'Instagram Portrait Feed Post (4:5)',
+    width: 1080,
+    height: 1350,
+    desc: 'High-engagement vertical feed post'
   },
   {
     id: 'promo_story',
-    name: 'IG / TikTok Vertical Promo Story (9:16)',
+    group: 'social',
+    defaultLibraryCategory: 'social_media',
+    name: 'IG Reels / TikTok Vertical Story (9:16)',
     width: 1080,
     height: 1920,
-    desc: 'Full-screen vertical promo story (1080×1920)'
+    desc: 'Full-screen vertical story graphic'
+  },
+  {
+    id: 'social_x_landscape',
+    group: 'social',
+    defaultLibraryCategory: 'social_media',
+    name: 'X (Twitter) / YouTube Community (16:9)',
+    width: 1600,
+    height: 900,
+    desc: 'Crisp widescreen announcement post'
   }
 ];
 
@@ -86,7 +164,9 @@ interface ThemePalette {
   inner: string;
   outer: string;
   accent: string;
+  headlineColor: string;
   subColor: string;
+  isLightTheme?: boolean;
 }
 
 const THEME_PALETTES: ThemePalette[] = [
@@ -96,6 +176,7 @@ const THEME_PALETTES: ThemePalette[] = [
     inner: '#fe9a00',
     outer: '#c24e00',
     accent: '#ffdf00',
+    headlineColor: '#ffffff',
     subColor: '#000000'
   },
   {
@@ -104,7 +185,38 @@ const THEME_PALETTES: ThemePalette[] = [
     inner: '#27272a',
     outer: '#09090b',
     accent: '#fe9a00',
+    headlineColor: '#ffffff',
     subColor: '#fe9a00'
+  },
+  {
+    id: 'gallery_alabaster',
+    name: 'Gallery Alabaster (Soft Off-White)',
+    inner: '#fafaf7',
+    outer: '#e4e2da',
+    accent: '#fe9a00',
+    headlineColor: '#09090b',
+    subColor: '#3f3f46',
+    isLightTheme: true
+  },
+  {
+    id: 'manga_ivory',
+    name: 'Warm Manga Ivory (Paper Cream)',
+    inner: '#fdf8ee',
+    outer: '#e8dcc6',
+    accent: '#fe9a00',
+    headlineColor: '#18181b',
+    subColor: '#78350f',
+    isLightTheme: true
+  },
+  {
+    id: 'cool_platinum',
+    name: 'Platinum Studio Mist',
+    inner: '#f4f6f9',
+    outer: '#cbd5e1',
+    accent: '#fe9a00',
+    headlineColor: '#0f172a',
+    subColor: '#334155',
+    isLightTheme: true
   },
   {
     id: 'crimson_hype',
@@ -112,6 +224,7 @@ const THEME_PALETTES: ThemePalette[] = [
     inner: '#ef4444',
     outer: '#7f1d1d',
     accent: '#ffdf00',
+    headlineColor: '#ffffff',
     subColor: '#ffffff'
   },
   {
@@ -120,19 +233,93 @@ const THEME_PALETTES: ThemePalette[] = [
     inner: '#4f46e5',
     outer: '#1e1b4b',
     accent: '#38bdf8',
+    headlineColor: '#ffffff',
     subColor: '#ffffff'
+  },
+  {
+    id: 'emerald_surge',
+    name: 'Cyber Emerald Surge',
+    inner: '#10b981',
+    outer: '#064e3b',
+    accent: '#fde047',
+    headlineColor: '#ffffff',
+    subColor: '#ecfdf5'
+  },
+  {
+    id: 'royal_violet',
+    name: 'Amethyst Overdrive',
+    inner: '#9333ea',
+    outer: '#3b0764',
+    accent: '#fe9a00',
+    headlineColor: '#ffffff',
+    subColor: '#f3e8ff'
   }
 ];
 
-type LayoutMode =
-  | 'single_book'
-  | 'bundle_3'
-  | 'bundle_5'
-  | 'complete_merch'
-  | 'gift_cards'
-  | 'flat_poster';
+export type MockupItemFormat = 'book_3d' | 'print_85x11' | 'print_12x18';
 
-type LayerKey = 'art' | 'headline' | 'subtext' | 'badge' | 'flame';
+type LayoutMode =
+  | 'book_1'
+  | 'book_2'
+  | 'book_3'
+  | 'book_4'
+  | 'book_5'
+  | 'print_85x11_1'
+  | 'print_85x11_2'
+  | 'print_85x11_3'
+  | 'print_85x11_4'
+  | 'print_85x11_5'
+  | 'print_12x18_1'
+  | 'print_12x18_2'
+  | 'print_12x18_3'
+  | 'print_12x18_4'
+  | 'print_12x18_5'
+  | 'mix_prints'
+  | 'mix_books_prints'
+  | 'complete_merch'
+  | 'gift_cards';
+
+interface UploadedArtwork {
+  id: string;
+  name: string;
+  dataUrl: string;
+  itemFormat: MockupItemFormat;
+  hidden?: boolean;
+}
+
+interface CharacterLayer {
+  id: string;
+  name: string;
+  imageUrl: string;
+  x: number;
+  y: number;
+  scale: number;
+  flipX?: boolean;
+  hidden?: boolean;
+}
+
+interface SignatureLayer {
+  id: string;
+  creatorName: string;
+  signatureUrl: string;
+  x: number;
+  y: number;
+  scale: number;
+  colorMode: 'gold' | 'white' | 'black';
+  hidden?: boolean;
+}
+
+interface ExtraCopyBlock {
+  id: string;
+  headline: string;
+  subtext: string;
+  x: number;
+  y: number;
+  scale: number;
+  hidden?: boolean;
+}
+
+type BaseLayerKey = 'art' | 'headline' | 'subtext' | 'badge' | 'flame';
 
 interface LayerTransform {
   x: number;
@@ -140,33 +327,7 @@ interface LayerTransform {
   scale: number;
 }
 
-type LayerTransformMap = Record<LayerKey, LayerTransform>;
-
-interface SavedShopifyTemplate {
-  id: string;
-  name: string;
-  createdAt: string;
-  presetId: string;
-  layoutMode: LayoutMode;
-  themeId: string;
-  usePhotoOwnBg: boolean;
-  merchFitMode: 'contain' | 'cover';
-  showFlameWatermark: boolean;
-  flameOpacity: number;
-  headlineWrapMode: 'auto' | 'two_line' | 'single_line';
-  promoText: string;
-  subText: string;
-  showPriceBadge: boolean;
-  badgeValue: string;
-  badgeSubLabel: string;
-  transforms: LayerTransformMap;
-}
-
-interface UploadedArtwork {
-  id: string;
-  name: string;
-  dataUrl: string;
-}
+type LayerTransformMap = Record<BaseLayerKey, LayerTransform>;
 
 interface LayerBoundingBox {
   x: number;
@@ -177,26 +338,63 @@ interface LayerBoundingBox {
   cy: number;
 }
 
-const TEMPLATES_STORAGE_KEY = 'am_shopify_saved_templates_v1';
+interface CharacterLibraryItem {
+  id: string;
+  name: string;
+  seriesTitle: string;
+  imageUrl: string;
+  isCustom?: boolean;
+}
+
+const TEMPLATES_STORAGE_KEY = 'am_banner_ad_designer_templates_v2';
+const LOCAL_CHAR_PNG_STORAGE_KEY = 'am_custom_character_pngs_v1';
 const HYPE_FLAME_R2_URL =
   'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png';
+const SAT_AM_SHOP_LOGO_URL =
+  'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Sat%20AM%20Shop%20LOGO.png';
+const SAT_AM_MAIN_LOGO_URL =
+  'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/logos/SATURDAY%20AM%20Logo.png';
 
-const LAYER_LABELS: Record<LayerKey, string> = {
-  art: 'Books / Merch',
-  headline: 'Headline',
-  subtext: 'Subtext',
-  badge: 'Price Tag',
+interface BrandLogoLayer {
+  id: string;
+  label: string;
+  imageUrl: string;
+  x: number;
+  y: number;
+  scale: number;
+  hidden?: boolean;
+}
+
+const BASE_LAYER_LABELS: Record<BaseLayerKey, string> = {
+  art: 'Product Mockups',
+  headline: 'Main Headline',
+  subtext: 'Main Subtext',
+  badge: 'Price / Promo Sticker',
   flame: 'Hype Flame'
+};
+
+const isMultiSlotMode = (mode: LayoutMode): boolean =>
+  !['book_1', 'print_85x11_1', 'print_12x18_1', 'complete_merch'].includes(mode);
+
+const getTargetSlotCountForMode = (mode: LayoutMode, selectedCount: number): number => {
+  if (mode === 'book_1' || mode === 'print_85x11_1' || mode === 'print_12x18_1') return 1;
+  if (mode === 'book_2' || mode === 'print_85x11_2' || mode === 'print_12x18_2') return 2;
+  if (mode === 'book_3' || mode === 'print_85x11_3' || mode === 'print_12x18_3') return 3;
+  if (mode === 'book_4' || mode === 'print_85x11_4' || mode === 'print_12x18_4') return 4;
+  if (mode === 'book_5' || mode === 'print_85x11_5' || mode === 'print_12x18_5') return 5;
+  if (mode === 'mix_prints' || mode === 'mix_books_prints') {
+    return Math.min(5, Math.max(2, selectedCount || 2));
+  }
+  return Math.max(1, selectedCount);
 };
 
 const buildDefaultTransforms = (preset: AssetPreset, mode: LayoutMode): LayerTransformMap => {
   const ratio = preset.width / preset.height;
-  const isMulti = mode === 'bundle_3' || mode === 'bundle_5';
+  const isMulti = isMultiSlotMode(mode);
 
-  // Ultra-wide 3:1 App Desktop Hero (1800x600)
   if (preset.id === 'app_hero_desktop_3_1' || ratio >= 2.8) {
     return {
-      art: { x: isMulti ? 0.28 : 0.22, y: 0.5, scale: 0.96 },
+      art: { x: isMulti ? 0.28 : 0.22, y: 0.52, scale: 0.96 },
       headline: { x: isMulti ? 0.65 : 0.57, y: 0.42, scale: 1.0 },
       subtext: { x: isMulti ? 0.65 : 0.57, y: 0.73, scale: 1.0 },
       badge: { x: 0.89, y: 0.36, scale: 0.95 },
@@ -204,10 +402,9 @@ const buildDefaultTransforms = (preset: AssetPreset, mode: LayoutMode): LayerTra
     };
   }
 
-  // 16:9 App Upsell Popup Header (1200x675) — keeps clear of top badge, top-right X, and bottom gradient
   if (preset.id === 'promo_16_9') {
     return {
-      art: { x: isMulti ? 0.29 : 0.22, y: 0.5, scale: 0.9 },
+      art: { x: isMulti ? 0.29 : 0.23, y: 0.52, scale: 0.9 },
       headline: { x: isMulti ? 0.66 : 0.58, y: 0.44, scale: 0.92 },
       subtext: { x: isMulti ? 0.66 : 0.58, y: 0.7, scale: 0.92 },
       badge: { x: 0.86, y: 0.38, scale: 0.88 },
@@ -215,41 +412,31 @@ const buildDefaultTransforms = (preset: AssetPreset, mode: LayoutMode): LayerTra
     };
   }
 
-  // Standard Wide (1920x720)
-  if (ratio >= 1.55) {
+  if (ratio >= 1.5) {
     return {
-      art: { x: isMulti ? 0.27 : 0.19, y: 0.5, scale: 1.0 },
-      headline: { x: isMulti ? 0.66 : 0.56, y: 0.43, scale: 1.0 },
-      subtext: { x: isMulti ? 0.66 : 0.56, y: 0.72, scale: 1.0 },
-      badge: { x: 0.89, y: 0.34, scale: 1.0 },
+      art: { x: isMulti ? 0.29 : 0.22, y: 0.52, scale: 0.96 },
+      headline: { x: isMulti ? 0.66 : 0.58, y: 0.43, scale: 0.96 },
+      subtext: { x: isMulti ? 0.66 : 0.58, y: 0.72, scale: 0.96 },
+      badge: { x: 0.88, y: 0.34, scale: 0.95 },
       flame: { x: 0.48, y: 0.5, scale: 1.0 }
     };
   }
 
-  // 2:3 App Mobile Hero (900x1350) — pulls headline/subtext inside mobile top/bottom UI safe zones
   if (preset.id === 'app_hero_mobile_2_3') {
     return {
-      art: { x: 0.5, y: 0.47, scale: 0.95 },
+      art: { x: 0.5, y: 0.49, scale: 0.95 },
       headline: { x: 0.5, y: 0.16, scale: 1.0 },
       subtext: { x: 0.5, y: 0.82, scale: 1.0 },
-      badge: {
-        x: isMulti ? 0.82 : 0.79,
-        y: isMulti ? 0.69 : 0.62,
-        scale: 0.95
-      },
+      badge: { x: isMulti ? 0.82 : 0.79, y: isMulti ? 0.69 : 0.62, scale: 0.95 },
       flame: { x: 0.25, y: 0.46, scale: 1.0 }
     };
   }
 
   return {
-    art: { x: 0.5, y: 0.51, scale: 1.0 },
-    headline: { x: 0.5, y: 0.085, scale: 1.0 },
-    subtext: { x: 0.5, y: 0.93, scale: 1.0 },
-    badge: {
-      x: isMulti ? 0.84 : 0.8,
-      y: isMulti ? 0.73 : 0.63,
-      scale: 1.0
-    },
+    art: { x: 0.5, y: 0.52, scale: 1.0 },
+    headline: { x: 0.5, y: 0.095, scale: 1.0 },
+    subtext: { x: 0.5, y: 0.92, scale: 1.0 },
+    badge: { x: isMulti ? 0.84 : 0.8, y: isMulti ? 0.73 : 0.63, scale: 1.0 },
     flame: { x: 0.22, y: 0.44, scale: 1.0 }
   };
 };
@@ -313,7 +500,7 @@ const loadOfficialHypeFlameWatermark = (): Promise<HTMLCanvasElement | null> => 
         cachedFlameSilhouetteCanvas = off;
         return off;
       } catch {
-        // try next source
+        // try next
       }
     }
     return null;
@@ -344,6 +531,25 @@ const drawRoundedRectPath = (
   ctx.closePath();
 };
 
+const drawImageCoverClipped = (
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number,
+  verticalFocus = 0.28
+) => {
+  const iw = Math.max(1, img.naturalWidth || dw);
+  const ih = Math.max(1, img.naturalHeight || dh);
+  const scale = Math.max(dw / iw, dh / ih);
+  const sw = dw / scale;
+  const sh = dh / scale;
+  const sx = (iw - sw) * 0.5;
+  const sy = (ih - sh) * verticalFocus;
+  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+};
+
 const draw3DPaperbackVolume = (
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
@@ -363,14 +569,14 @@ const draw3DPaperbackVolume = (
   ctx.translate(cx, cy);
   if (tiltRadians !== 0) ctx.rotate(tiltRadians);
 
-  const pageEdgeWidth = Math.max(4, Math.round(bw * 0.02));
+  const pageEdgeWidth = Math.max(4, Math.round(bw * 0.022));
   ctx.fillStyle = '#f4f4f5';
   ctx.fillRect(bw / 2 - 1, -bh / 2 + 3, pageEdgeWidth, bh - 6);
-  ctx.fillStyle = 'rgba(0,0,0,0.2)';
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
   ctx.fillRect(bw / 2 + pageEdgeWidth - 2, -bh / 2 + 3, 2, bh - 6);
 
   ctx.save();
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.56)';
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
   ctx.shadowBlur = Math.round(bh * 0.08);
   ctx.shadowOffsetX = Math.round(bh * 0.026);
   ctx.shadowOffsetY = Math.round(bh * 0.042);
@@ -390,7 +596,7 @@ const draw3DPaperbackVolume = (
   ctx.fillStyle = spineGrad;
   ctx.fillRect(-bw / 2, -bh / 2, spineWidth, bh);
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
 
@@ -398,23 +604,275 @@ const draw3DPaperbackVolume = (
   return { w: bw, h: bh };
 };
 
-const drawImageCoverClipped = (
+const drawPhysicalArtPrint = (
   ctx: CanvasRenderingContext2D,
   img: HTMLImageElement,
-  dx: number,
-  dy: number,
-  dw: number,
-  dh: number,
-  verticalFocus = 0.28
-) => {
-  const iw = Math.max(1, img.naturalWidth || dw);
-  const ih = Math.max(1, img.naturalHeight || dh);
-  const scale = Math.max(dw / iw, dh / ih);
-  const sw = dw / scale;
-  const sh = dh / scale;
-  const sx = (iw - sw) * 0.5;
-  const sy = (ih - sh) * verticalFocus;
-  ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  cx: number,
+  cy: number,
+  maxWidth: number,
+  maxHeight: number,
+  printType: 'print_85x11' | 'print_12x18',
+  tiltRadians = 0
+): { w: number; h: number } => {
+  const aspect = printType === 'print_85x11' ? 8.5 / 11 : 12 / 18;
+  let bh = maxHeight;
+  let bw = bh * aspect;
+  if (bw > maxWidth) {
+    bw = maxWidth;
+    bh = bw / aspect;
+  }
+
+  const mattePad = Math.max(5, Math.round(Math.min(bw, bh) * 0.032));
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (tiltRadians !== 0) ctx.rotate(tiltRadians);
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+  ctx.shadowBlur = Math.round(bh * 0.075);
+  ctx.shadowOffsetX = Math.round(bh * 0.02);
+  ctx.shadowOffsetY = Math.round(bh * 0.038);
+  ctx.fillStyle = '#fcfcfa';
+  ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+  ctx.restore();
+
+  const innerW = Math.max(10, bw - mattePad * 2);
+  const innerH = Math.max(10, bh - mattePad * 2);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-innerW / 2, -innerH / 2, innerW, innerH);
+  ctx.clip();
+  drawImageCoverClipped(ctx, img, -innerW / 2, -innerH / 2, innerW, innerH, 0.35);
+
+  const sheen = ctx.createLinearGradient(-innerW / 2, -innerH / 2, innerW / 2, innerH / 2);
+  sheen.addColorStop(0, 'rgba(255,255,255,0.14)');
+  sheen.addColorStop(0.5, 'rgba(255,255,255,0)');
+  sheen.addColorStop(1, 'rgba(0,0,0,0.08)');
+  ctx.fillStyle = sheen;
+  ctx.fillRect(-innerW / 2, -innerH / 2, innerW, innerH);
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
+
+  ctx.restore();
+  return { w: bw, h: bh };
+};
+
+const drawSingleMockupSlot = (
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  format: MockupItemFormat,
+  cx: number,
+  cy: number,
+  slotMaxW: number,
+  slotMaxH: number,
+  tiltRadians: number,
+  hasMixedSizes: boolean
+): { w: number; h: number } => {
+  const heightScale = hasMixedSizes
+    ? format === 'print_12x18'
+      ? 1.0
+      : format === 'print_85x11'
+      ? 0.78
+      : 0.74
+    : 1.0;
+
+  const effH = slotMaxH * heightScale;
+  const effW = slotMaxW * (format === 'print_85x11' ? 1.05 : 1.0);
+
+  if (format === 'book_3d') {
+    return draw3DPaperbackVolume(ctx, img, cx, cy, effW, effH, tiltRadians);
+  }
+  return drawPhysicalArtPrint(ctx, img, cx, cy, effW, effH, format, tiltRadians);
+};
+
+const drawMultiItemSpread = (
+  ctx: CanvasRenderingContext2D,
+  items: { img: HTMLImageElement; format: MockupItemFormat }[],
+  artCx: number,
+  artCy: number,
+  stageW: number,
+  stageH: number,
+  isWidePreset: boolean,
+  W: number,
+  scale: number
+): LayerBoundingBox => {
+  const count = Math.min(5, Math.max(1, items.length));
+  const uniqueFormats = new Set(items.slice(0, count).map(i => i.format));
+  const hasMixedSizes = uniqueFormats.size > 1;
+
+  if (count === 1) {
+    const dim = drawSingleMockupSlot(
+      ctx,
+      items[0].img,
+      items[0].format,
+      artCx,
+      artCy,
+      stageW,
+      stageH,
+      0,
+      false
+    );
+    return {
+      x: artCx - dim.w / 2,
+      y: artCy - dim.h / 2,
+      w: dim.w,
+      h: dim.h,
+      cx: artCx,
+      cy: artCy
+    };
+  }
+
+  const groupSpanW = (isWidePreset ? W * 0.5 : W * 0.88) * scale;
+
+  if (count === 2) {
+    const eachW = groupSpanW * 0.48;
+    const spread = groupSpanW * 0.23;
+    drawSingleMockupSlot(
+      ctx,
+      items[0].img,
+      items[0].format,
+      artCx - spread,
+      artCy + stageH * 0.015,
+      eachW,
+      stageH * 0.92,
+      -0.055,
+      hasMixedSizes
+    );
+    const d2 = drawSingleMockupSlot(
+      ctx,
+      items[1].img,
+      items[1].format,
+      artCx + spread,
+      artCy - stageH * 0.01,
+      eachW,
+      stageH * 0.94,
+      0.055,
+      hasMixedSizes
+    );
+    return {
+      x: artCx - spread - eachW * 0.5,
+      y: artCy - Math.max(d2.h, stageH * 0.9) * 0.52,
+      w: (spread + eachW * 0.5) * 2,
+      h: stageH * 0.98,
+      cx: artCx,
+      cy: artCy
+    };
+  }
+
+  if (count === 3) {
+    const eachW = groupSpanW * 0.38;
+    const spread = groupSpanW * 0.31;
+    drawSingleMockupSlot(
+      ctx,
+      items[1].img,
+      items[1].format,
+      artCx - spread,
+      artCy + stageH * 0.03,
+      eachW * 0.92,
+      stageH * 0.86,
+      -0.07,
+      hasMixedSizes
+    );
+    drawSingleMockupSlot(
+      ctx,
+      items[2].img,
+      items[2].format,
+      artCx + spread,
+      artCy + stageH * 0.03,
+      eachW * 0.92,
+      stageH * 0.86,
+      0.07,
+      hasMixedSizes
+    );
+    drawSingleMockupSlot(
+      ctx,
+      items[0].img,
+      items[0].format,
+      artCx,
+      artCy - stageH * 0.015,
+      eachW,
+      stageH * 0.96,
+      0,
+      hasMixedSizes
+    );
+    return {
+      x: artCx - spread - eachW * 0.48,
+      y: artCy - stageH * 0.5,
+      w: (spread + eachW * 0.48) * 2,
+      h: stageH,
+      cx: artCx,
+      cy: artCy
+    };
+  }
+
+  if (count === 4) {
+    const eachW = groupSpanW * 0.31;
+    const step = groupSpanW * 0.21;
+    const drawOrder = [
+      { idx: 0, dx: -step * 1.48, dy: stageH * 0.04, sc: 0.88, tilt: -0.085 },
+      { idx: 3, dx: step * 1.48, dy: stageH * 0.04, sc: 0.88, tilt: 0.085 },
+      { idx: 1, dx: -step * 0.5, dy: stageH * 0.0, sc: 0.95, tilt: -0.03 },
+      { idx: 2, dx: step * 0.5, dy: -stageH * 0.01, sc: 0.96, tilt: 0.03 }
+    ];
+    drawOrder.forEach(s => {
+      const it = items[s.idx];
+      drawSingleMockupSlot(
+        ctx,
+        it.img,
+        it.format,
+        artCx + s.dx,
+        artCy + s.dy,
+        eachW * s.sc,
+        stageH * s.sc,
+        s.tilt,
+        hasMixedSizes
+      );
+    });
+    return {
+      x: artCx - step * 1.48 - eachW * 0.48,
+      y: artCy - stageH * 0.5,
+      w: (step * 1.48 + eachW * 0.48) * 2,
+      h: stageH,
+      cx: artCx,
+      cy: artCy
+    };
+  }
+
+  const eachW = groupSpanW * 0.26;
+  const stepX = groupSpanW * 0.205;
+  const order5 = [
+    { idx: 3, dx: -stepX * 2, dy: stageH * 0.05, sc: 0.8, tilt: -0.095 },
+    { idx: 4, dx: stepX * 2, dy: stageH * 0.05, sc: 0.8, tilt: 0.095 },
+    { idx: 1, dx: -stepX, dy: stageH * 0.02, sc: 0.88, tilt: -0.048 },
+    { idx: 2, dx: stepX, dy: stageH * 0.02, sc: 0.88, tilt: 0.048 },
+    { idx: 0, dx: 0, dy: -stageH * 0.015, sc: 0.96, tilt: 0 }
+  ];
+  order5.forEach(s => {
+    const it = items[s.idx];
+    drawSingleMockupSlot(
+      ctx,
+      it.img,
+      it.format,
+      artCx + s.dx,
+      artCy + s.dy,
+      eachW * (s.sc + 0.08),
+      stageH * s.sc,
+      s.tilt,
+      hasMixedSizes
+    );
+  });
+  return {
+    x: artCx - stepX * 2 - eachW * 0.46,
+    y: artCy - stageH * 0.5,
+    w: (stepX * 2 + eachW * 0.46) * 2,
+    h: stageH,
+    cx: artCx,
+    cy: artCy
+  };
 };
 
 const drawTiltedGiftCard = (
@@ -447,13 +905,6 @@ const drawTiltedGiftCard = (
   drawRoundedRectPath(ctx, -cw / 2, -ch / 2, cw, ch, radius);
   ctx.clip();
   drawImageCoverClipped(ctx, img, -cw / 2, -ch / 2, cw, ch, 0.25);
-
-  const sheen = ctx.createLinearGradient(-cw / 2, -ch / 2, cw / 2, ch / 2);
-  sheen.addColorStop(0, 'rgba(255,255,255,0.22)');
-  sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
-  sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(-cw / 2, -ch / 2, cw, ch);
   ctx.restore();
 
   drawRoundedRectPath(ctx, -cw / 2, -ch / 2, cw, ch, radius);
@@ -462,6 +913,51 @@ const drawTiltedGiftCard = (
   ctx.stroke();
 
   ctx.restore();
+};
+
+const drawTintedSignatureCanvas = (
+  ctx: CanvasRenderingContext2D,
+  sigImg: HTMLImageElement,
+  cx: number,
+  cy: number,
+  targetWidth: number,
+  colorMode: 'gold' | 'white' | 'black'
+): { w: number; h: number } => {
+  const nw = Math.max(1, sigImg.naturalWidth || 400);
+  const nh = Math.max(1, sigImg.naturalHeight || 180);
+  const w = Math.max(24, Math.round(targetWidth));
+  const h = Math.max(14, Math.round(w * (nh / nw)));
+
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  if (!octx) return { w, h };
+
+  octx.drawImage(sigImg, 0, 0, w, h);
+  octx.globalCompositeOperation = 'source-in';
+
+  if (colorMode === 'gold') {
+    const grad = octx.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#fef08a');
+    grad.addColorStop(0.5, '#fe9a00');
+    grad.addColorStop(1, '#facc15');
+    octx.fillStyle = grad;
+  } else if (colorMode === 'white') {
+    octx.fillStyle = '#ffffff';
+  } else {
+    octx.fillStyle = '#09090b';
+  }
+  octx.fillRect(0, 0, w, h);
+
+  ctx.save();
+  ctx.shadowColor = colorMode === 'black' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.75)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 3;
+  ctx.drawImage(off, cx - w / 2, cy - h / 2, w, h);
+  ctx.restore();
+
+  return { w, h };
 };
 
 const sampleCornerColor = (img: HTMLImageElement): string => {
@@ -521,33 +1017,56 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
 }) => {
   const { seriesList = [] } = useSeriesData();
 
+  const [presetTab, setPresetTab] = useState<PresetGroup>('in_app');
   const [selectedPreset, setSelectedPreset] = useState<AssetPreset>(PRESETS[0]);
-  const [layoutMode, setLayoutMode] = useState<LayoutMode>('single_book');
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>('book_1');
   const [selectedTheme, setSelectedTheme] = useState<ThemePalette>(THEME_PALETTES[0]);
 
   const [usePhotoOwnBg, setUsePhotoOwnBg] = useState<boolean>(true);
   const [merchFitMode, setMerchFitMode] = useState<'contain' | 'cover'>('contain');
 
+  const [hideArtGroup, setHideArtGroup] = useState<boolean>(false);
+  const [hideMainHeadline, setHideMainHeadline] = useState<boolean>(false);
+  const [hideMainSubtext, setHideMainSubtext] = useState<boolean>(false);
+  const [showPriceBadge, setShowPriceBadge] = useState<boolean>(true);
   const [showFlameWatermark, setShowFlameWatermark] = useState<boolean>(true);
+
   const [flameOpacity, setFlameOpacity] = useState<number>(0.13);
   const [headlineWrapMode, setHeadlineWrapMode] = useState<'auto' | 'two_line' | 'single_line'>(
     'auto'
   );
 
   const [promoText, setPromoText] = useState('OUT NOW IN THE AM SHOP!');
-  const [subText, setSubText] = useState('FREE SHIPPING ON ORDERS OVER $75 • +BONUS HYPES!');
-  const [showPriceBadge, setShowPriceBadge] = useState(true);
+  const [subText, setSubText] = useState('FREE SHIPPING ON ORDERS OVER $75 • +VAULTED HYPES!');
   const [badgeValue, setBadgeValue] = useState('$14.99');
   const [badgeSubLabel, setBadgeSubLabel] = useState('');
 
-  const [transforms, setTransforms] = useState<LayerTransformMap>(() =>
-    buildDefaultTransforms(PRESETS[0], 'single_book')
-  );
-  const [activeLayer, setActiveLayer] = useState<LayerKey>('art');
-  const [draggingLayer, setDraggingLayer] = useState<LayerKey | null>(null);
-  const [hoverLayer, setHoverLayer] = useState<LayerKey | null>(null);
+  const [uploadedArt, setUploadedArt] = useState<UploadedArtwork[]>([]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-  const [savedTemplates, setSavedTemplates] = useState<SavedShopifyTemplate[]>(() => {
+  const [characterLayers, setCharacterLayers] = useState<CharacterLayer[]>([]);
+  const [customCharLibrary, setCustomCharLibrary] = useState<CharacterLibraryItem[]>([]);
+  const [uploadingCharPng, setUploadingCharPng] = useState(false);
+
+  const [masterSignatures, setMasterSignatures] = useState<
+    { creator_name: string; signature_url: string }[]
+  >([]);
+  const [signatureLayers, setSignatureLayers] = useState<SignatureLayer[]>([]);
+  const [selectedSigCreator, setSelectedSigCreator] = useState<string>('');
+  const [logoLayers, setLogoLayers] = useState<BrandLogoLayer[]>([]);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [extraCopyBlocks, setExtraCopyBlocks] = useState<ExtraCopyBlock[]>([]);
+
+  const [transforms, setTransforms] = useState<LayerTransformMap>(() =>
+    buildDefaultTransforms(PRESETS[0], 'book_1')
+  );
+
+  const [activeLayerKey, setActiveLayerKey] = useState<string>('art');
+  const [draggingKey, setDraggingKey] = useState<string | null>(null);
+  const [hoverKey, setHoverKey] = useState<string | null>(null);
+
+  const [savedTemplates, setSavedTemplates] = useState<any[]>(() => {
     try {
       const raw = localStorage.getItem(TEMPLATES_STORAGE_KEY);
       return raw ? JSON.parse(raw) : [];
@@ -556,60 +1075,410 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     }
   });
   const [templateNameInput, setTemplateNameInput] = useState('');
-  const [templateSavedNotice, setTemplateSavedNotice] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
-  const [uploadedArt, setUploadedArt] = useState<UploadedArtwork[]>([]);
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [libraryAssetTitle, setLibraryAssetTitle] = useState('');
+  const [libraryCategory, setLibraryCategory] = useState<GraphicAssetCategory>('home_banner_desktop');
+  const [savingToLibrary, setSavingToLibrary] = useState(false);
+
   const [isExportingBatch, setIsExportingBatch] = useState(false);
   const [flameReadyTick, setFlameReadyTick] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const layerBoxesRef = useRef<Partial<Record<LayerKey, LayerBoundingBox>>>({});
+  const charPngInputRef = useRef<HTMLInputElement | null>(null);
+  const layerBoxesRef = useRef<Record<string, LayerBoundingBox>>({});
   const dragOffsetRef = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
 
-  const isWidePreset = selectedPreset.width / selectedPreset.height >= 1.55;
+  const isWidePreset = selectedPreset.width / selectedPreset.height >= 1.5;
+
+  const flashNotice = (msg: string) => {
+    setStatusNotice(msg);
+    setTimeout(() => setStatusNotice(null), 3500);
+  };
 
   useEffect(() => {
     loadOfficialHypeFlameWatermark().then(canvas => {
       if (canvas) setFlameReadyTick(t => t + 1);
     });
+
+    Promise.all([
+      supabase
+        .from('creator_signatures')
+        .select('creator_name, signature_url')
+        .order('creator_name', { ascending: true }),
+      supabase
+        .from('character_png_library')
+        .select('*')
+        .order('created_at', { ascending: false })
+    ]).then(([sigsRes, charsRes]) => {
+      if (Array.isArray(sigsRes.data)) {
+        const valid = sigsRes.data.filter((r: any) => r.creator_name && r.signature_url);
+        setMasterSignatures(valid);
+        if (valid[0]) setSelectedSigCreator(valid[0].creator_name);
+      }
+
+      let localChars: CharacterLibraryItem[] = [];
+      try {
+        localChars = JSON.parse(localStorage.getItem(LOCAL_CHAR_PNG_STORAGE_KEY) || '[]');
+      } catch {
+        localChars = [];
+      }
+
+      const dbChars: CharacterLibraryItem[] = Array.isArray(charsRes.data)
+        ? charsRes.data.map((r: any) => ({
+            id: String(r.id),
+            name: r.name || 'Character PNG',
+            seriesTitle: r.series_title || 'Custom Upload',
+            imageUrl: r.image_url,
+            isCustom: true
+          }))
+        : [];
+
+      const merged = new Map<string, CharacterLibraryItem>();
+      [...dbChars, ...localChars].forEach(c => {
+        if (c?.imageUrl) merged.set(c.imageUrl, c);
+      });
+      setCustomCharLibrary(Array.from(merged.values()));
+    });
   }, []);
+
+  const allCharacterPngLibrary = useMemo<CharacterLibraryItem[]>(() => {
+    const builtInFromSeries: CharacterLibraryItem[] = (seriesList || [])
+      .filter((s: any) => Boolean(s?.character_url))
+      .map((s: any) => ({
+        id: `series_char_${s.slug}`,
+        name: s.title || s.slug,
+        seriesTitle: s.title || '',
+        imageUrl: s.character_url,
+        isCustom: false
+      }));
+
+    const seen = new Set<string>();
+    const out: CharacterLibraryItem[] = [];
+    [...customCharLibrary, ...builtInFromSeries].forEach(item => {
+      if (!item.imageUrl || seen.has(item.imageUrl)) return;
+      seen.add(item.imageUrl);
+      out.push(item);
+    });
+    return out;
+  }, [seriesList, customCharLibrary]);
 
   const handlePresetSelect = (preset: AssetPreset) => {
     setSelectedPreset(preset);
+    setLibraryCategory(preset.defaultLibraryCategory);
     setTransforms(buildDefaultTransforms(preset, layoutMode));
   };
 
   const handleModeSelect = (mode: LayoutMode) => {
     setLayoutMode(mode);
     setTransforms(buildDefaultTransforms(selectedPreset, mode));
+
+    if (mode.startsWith('book_')) {
+      setUploadedArt(prev => prev.map(a => ({ ...a, itemFormat: 'book_3d' })));
+    } else if (mode.startsWith('print_85x11_')) {
+      setUploadedArt(prev => prev.map(a => ({ ...a, itemFormat: 'print_85x11' })));
+    } else if (mode.startsWith('print_12x18_')) {
+      setUploadedArt(prev => prev.map(a => ({ ...a, itemFormat: 'print_12x18' })));
+    } else if (mode === 'mix_prints') {
+      setUploadedArt(prev =>
+        prev.map((a, idx) => ({
+          ...a,
+          itemFormat:
+            a.itemFormat === 'book_3d'
+              ? idx % 2 === 0
+                ? 'print_12x18'
+                : 'print_85x11'
+              : a.itemFormat
+        }))
+      );
+    } else if (mode === 'mix_books_prints') {
+      setUploadedArt(prev =>
+        prev.map((a, idx) => ({
+          ...a,
+          itemFormat: idx === 0 ? 'book_3d' : idx % 2 === 1 ? 'print_12x18' : 'print_85x11'
+        }))
+      );
+    }
   };
 
-  const updateLayerScale = (layer: LayerKey, nextScale: number) => {
-    setTransforms(prev => ({
-      ...prev,
-      [layer]: { ...prev[layer], scale: nextScale }
-    }));
+  const defaultFormatForCurrentMode = (): MockupItemFormat => {
+    if (layoutMode.startsWith('print_85x11')) return 'print_85x11';
+    if (layoutMode.startsWith('print_12x18')) return 'print_12x18';
+    return 'book_3d';
   };
 
-  const resetSingleLayer = (layer: LayerKey) => {
-    const def = buildDefaultTransforms(selectedPreset, layoutMode)[layer];
-    setTransforms(prev => ({ ...prev, [layer]: def }));
+  const handleLocalFilesSelected = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const defaultFmt = defaultFormatForCurrentMode();
+    Array.from(files).forEach(file => {
+      if (!file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = async ev => {
+        const dataUrl = String(ev.target?.result || '');
+        if (!dataUrl) return;
+        await loadImageCached(dataUrl);
+        const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
+        const newItem: UploadedArtwork = {
+          id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name: cleanName,
+          dataUrl,
+          itemFormat: defaultFmt,
+          hidden: false
+        };
+        setUploadedArt(prev => [...prev, newItem]);
+        setSelectedIds(prev =>
+          !isMultiSlotMode(layoutMode) ? [newItem.id] : [...prev, newItem.id].slice(-5)
+        );
+      };
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const addCatalogSeriesCover = async (seriesItem: any) => {
+    if (!seriesItem?.cover_url) return;
+    const id = `series_${seriesItem.slug}_${Date.now().toString().slice(-4)}`;
+    await loadImageCached(seriesItem.cover_url);
+    const newItem: UploadedArtwork = {
+      id,
+      name: seriesItem.title || seriesItem.slug,
+      dataUrl: seriesItem.cover_url,
+      itemFormat: defaultFormatForCurrentMode(),
+      hidden: false
+    };
+    setUploadedArt(prev => [...prev, newItem]);
+    setSelectedIds(prev => (!isMultiSlotMode(layoutMode) ? [id] : [...prev, id].slice(-5)));
+  };
+
+  const toggleSelectArt = (id: string) => {
+    setSelectedIds(prev => {
+      if (prev.includes(id)) {
+        return prev.length > 1 ? prev.filter(item => item !== id) : prev;
+      }
+      if (!isMultiSlotMode(layoutMode)) return [id];
+      return [...prev, id].slice(-5);
+    });
+  };
+
+  const handleAddCharacterToCanvas = async (charItem: CharacterLibraryItem) => {
+    await loadImageCached(charItem.imageUrl);
+    const offsetIdx = characterLayers.length;
+    const newId = `char_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const newLayer: CharacterLayer = {
+      id: newId,
+      name: charItem.name,
+      imageUrl: charItem.imageUrl,
+      x: Math.min(0.88, (isWidePreset ? 0.44 : 0.72) + offsetIdx * 0.06),
+      y: 0.56,
+      scale: 1.0,
+      flipX: false,
+      hidden: false
+    };
+    setCharacterLayers(prev => [...prev, newLayer]);
+    setActiveLayerKey(newId);
+  };
+
+  const handleUploadNewCharacterPng = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setUploadingCharPng(true);
+    try {
+      const cleanLabel =
+        window.prompt(
+          'Name this Character PNG for the Library:',
+          file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ')
+        ) || 'Custom Character';
+
+      const ext = (file.name.split('.').pop() || 'png').toLowerCase();
+      const path = `character-cutouts/char_${Date.now()}_${Math.random()
+        .toString(36)
+        .slice(2, 6)}.${ext}`;
+
+      let finalUrl = '';
+      const { error: upErr } = await supabase.storage
+        .from('assets')
+        .upload(path, file, { upsert: true, contentType: file.type || 'image/png' });
+
+      if (!upErr) {
+        finalUrl = supabase.storage.from('assets').getPublicUrl(path).data?.publicUrl || '';
+      }
+
+      if (!finalUrl) {
+        finalUrl = await new Promise<string>(resolve => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result || ''));
+          r.readAsDataURL(file);
+        });
+      }
+
+      const libItem: CharacterLibraryItem = {
+        id: `custom_char_${Date.now()}`,
+        name: cleanLabel.trim(),
+        seriesTitle: 'Uploaded PNG',
+        imageUrl: finalUrl,
+        isCustom: true
+      };
+
+      setCustomCharLibrary(prev => {
+        const next = [libItem, ...prev];
+        try {
+          localStorage.setItem(LOCAL_CHAR_PNG_STORAGE_KEY, JSON.stringify(next.slice(0, 80)));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+
+      if (finalUrl.startsWith('http')) {
+        await supabase.from('character_png_library').insert([
+          { name: libItem.name, series_title: 'Custom Upload', image_url: finalUrl }
+        ]);
+      }
+
+      await handleAddCharacterToCanvas(libItem);
+      flashNotice(`Added "${libItem.name}" to Character PNG Library!`);
+    } finally {
+      setUploadingCharPng(false);
+    }
+  };
+
+  const handleAddSignatureLayer = async () => {
+    const found = masterSignatures.find(s => s.creator_name === selectedSigCreator);
+    if (!found) return;
+    await loadImageCached(found.signature_url);
+    const newId = `sig_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    const newSig: SignatureLayer = {
+      id: newId,
+      creatorName: found.creator_name,
+      signatureUrl: found.signature_url,
+      x: isWidePreset ? 0.78 : 0.75,
+      y: isWidePreset ? 0.84 : 0.8,
+      scale: 1.0,
+      colorMode: selectedTheme.isLightTheme ? 'black' : 'gold',
+      hidden: false
+    };
+    setSignatureLayers(prev => [...prev, newSig]);
+    setActiveLayerKey(newId);
+  };
+
+  const handleAddBrandLogo = async (label: string, imageUrl: string) => {
+    await loadImageCached(imageUrl);
+    const newId = 'logo_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+    const nextLogo: BrandLogoLayer = {
+      id: newId,
+      label,
+      imageUrl,
+      x: isWidePreset ? 0.88 : 0.82,
+      y: 0.14,
+      scale: 1.0,
+      hidden: false
+    };
+    setLogoLayers(prev => [...prev, nextLogo]);
+    setActiveLayerKey(newId);
+  };
+
+  const handleUploadCustomLogo = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async ev => {
+      const dataUrl = String(ev.target?.result || '');
+      if (!dataUrl) return;
+      const cleanName = file.name.replace(/\.[^/.]+$/, '').slice(0, 22) || 'Custom Logo';
+      await handleAddBrandLogo(cleanName, dataUrl);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddExtraCopyBlock = () => {
+    const newId = `copy_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+    const nextBlock: ExtraCopyBlock = {
+      id: newId,
+      headline: 'LIMITED EDITION',
+      subtext: 'WHILE SUPPLIES LAST',
+      x: 0.5,
+      y: Math.min(0.86, 0.26 + extraCopyBlocks.length * 0.12),
+      scale: 0.85,
+      hidden: false
+    };
+    setExtraCopyBlocks(prev => [...prev, nextBlock]);
+    setActiveLayerKey(newId);
+  };
+
+  const getLayerLabel = (key: string): string => {
+    if (key in BASE_LAYER_LABELS) return BASE_LAYER_LABELS[key as BaseLayerKey];
+    const lg = logoLayers.find(l => l.id === key);
+    if (lg) return 'Logo: ' + lg.label;
+    const ch = characterLayers.find(c => c.id === key);
+    if (ch) return `Character: ${ch.name}`;
+    const sg = signatureLayers.find(s => s.id === key);
+    if (sg) return `Signature: ${sg.creatorName}`;
+    const cpIdx = extraCopyBlocks.findIndex(c => c.id === key);
+    if (cpIdx !== -1) return `Copy Block #${cpIdx + 2}`;
+    return 'Layer';
+  };
+
+  const getActiveLayerScale = (): number => {
+    if (activeLayerKey in transforms) {
+      return transforms[activeLayerKey as BaseLayerKey].scale;
+    }
+    const ch = characterLayers.find(c => c.id === activeLayerKey);
+    if (ch) return ch.scale;
+    const sg = signatureLayers.find(s => s.id === activeLayerKey);
+    if (sg) return sg.scale;
+    const lg = logoLayers.find(l => l.id === activeLayerKey);
+    if (lg) return lg.scale;
+    const cp = extraCopyBlocks.find(c => c.id === activeLayerKey);
+    if (cp) return cp.scale;
+    return 1;
+  };
+
+  const updateLayerScaleByKey = (key: string, nextScale: number) => {
+    if (key in transforms) {
+      setTransforms(prev => ({
+        ...prev,
+        [key]: { ...prev[key as BaseLayerKey], scale: nextScale }
+      }));
+      return;
+    }
+    setCharacterLayers(prev => prev.map(c => (c.id === key ? { ...c, scale: nextScale } : c)));
+    setSignatureLayers(prev => prev.map(s => (s.id === key ? { ...s, scale: nextScale } : s)));
+    setLogoLayers(prev => prev.map(l => (l.id === key ? { ...l, scale: nextScale } : l)));
+    setExtraCopyBlocks(prev => prev.map(b => (b.id === key ? { ...b, scale: nextScale } : b)));
+  };
+
+  const updateLayerPositionByKey = (key: string, nx: number, ny: number) => {
+    const cx = Math.min(0.97, Math.max(0.03, nx));
+    const cy = Math.min(0.97, Math.max(0.03, ny));
+    if (key in transforms) {
+      setTransforms(prev => ({
+        ...prev,
+        [key]: { ...prev[key as BaseLayerKey], x: cx, y: cy }
+      }));
+      return;
+    }
+    setCharacterLayers(prev => prev.map(c => (c.id === key ? { ...c, x: cx, y: cy } : c)));
+    setSignatureLayers(prev => prev.map(s => (s.id === key ? { ...s, x: cx, y: cy } : s)));
+    setLogoLayers(prev => prev.map(l => (l.id === key ? { ...l, x: cx, y: cy } : l)));
+    setExtraCopyBlocks(prev => prev.map(b => (b.id === key ? { ...b, x: cx, y: cy } : b)));
   };
 
   const resetAllLayers = () => {
     setTransforms(buildDefaultTransforms(selectedPreset, layoutMode));
+    setHideArtGroup(false);
+    setHideMainHeadline(false);
+    setHideMainSubtext(false);
   };
 
   const handleSaveTemplate = () => {
     const cleanName =
       templateNameInput.trim() ||
-      `${selectedPreset.name.split('(')[0].trim()} • ${
-        layoutMode === 'single_book' ? 'Book' : layoutMode.replace('_', ' ')
-      }`;
+      `${selectedPreset.name.split('(')[0].trim()} • ${layoutMode.replace(/_/g, ' ')}`;
 
-    const newTpl: SavedShopifyTemplate = {
+    const newTpl = {
       id: `tpl_${Date.now()}`,
       name: cleanName,
       createdAt: new Date().toISOString(),
@@ -618,6 +1487,9 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       themeId: selectedTheme.id,
       usePhotoOwnBg,
       merchFitMode,
+      hideArtGroup,
+      hideMainHeadline,
+      hideMainSubtext,
       showFlameWatermark,
       flameOpacity,
       headlineWrapMode,
@@ -626,7 +1498,11 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       showPriceBadge,
       badgeValue,
       badgeSubLabel,
-      transforms: JSON.parse(JSON.stringify(transforms))
+      transforms: JSON.parse(JSON.stringify(transforms)),
+      characterLayers: JSON.parse(JSON.stringify(characterLayers)),
+      signatureLayers: JSON.parse(JSON.stringify(signatureLayers)),
+      logoLayers: JSON.parse(JSON.stringify(logoLayers)),
+      extraCopyBlocks: JSON.parse(JSON.stringify(extraCopyBlocks))
     };
 
     const nextList = [newTpl, ...savedTemplates];
@@ -634,32 +1510,39 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     try {
       localStorage.setItem(TEMPLATES_STORAGE_KEY, JSON.stringify(nextList));
     } catch {
-      // ignore storage quota errors
+      // ignore
     }
     setTemplateNameInput('');
-    setTemplateSavedNotice(`Saved template "${cleanName}"!`);
-    setTimeout(() => setTemplateSavedNotice(null), 3000);
+    flashNotice(`Saved template "${cleanName}"!`);
   };
 
-  const handleLoadTemplate = (tpl: SavedShopifyTemplate) => {
+  const handleLoadTemplate = (tpl: any) => {
     const foundPreset = PRESETS.find(p => p.id === tpl.presetId) || PRESETS[0];
     const foundTheme = THEME_PALETTES.find(t => t.id === tpl.themeId) || THEME_PALETTES[0];
     setSelectedPreset(foundPreset);
-    setLayoutMode(tpl.layoutMode);
+    setPresetTab(foundPreset.group);
+    setLibraryCategory(foundPreset.defaultLibraryCategory);
+    setLayoutMode(tpl.layoutMode || 'book_1');
     setSelectedTheme(foundTheme);
-    setUsePhotoOwnBg(tpl.usePhotoOwnBg);
-    setMerchFitMode(tpl.merchFitMode);
-    setShowFlameWatermark(tpl.showFlameWatermark);
+    setUsePhotoOwnBg(Boolean(tpl.usePhotoOwnBg));
+    setMerchFitMode(tpl.merchFitMode || 'contain');
+    setHideArtGroup(Boolean(tpl.hideArtGroup));
+    setHideMainHeadline(Boolean(tpl.hideMainHeadline));
+    setHideMainSubtext(Boolean(tpl.hideMainSubtext));
+    setShowFlameWatermark(tpl.showFlameWatermark !== false);
     setFlameOpacity(tpl.flameOpacity ?? 0.13);
     setHeadlineWrapMode(tpl.headlineWrapMode || 'auto');
-    setPromoText(tpl.promoText);
-    setSubText(tpl.subText);
-    setShowPriceBadge(tpl.showPriceBadge);
-    setBadgeValue(tpl.badgeValue);
-    setBadgeSubLabel(tpl.badgeSubLabel);
-    setTransforms(JSON.parse(JSON.stringify(tpl.transforms)));
-    setTemplateSavedNotice(`Loaded "${tpl.name}"`);
-    setTimeout(() => setTemplateSavedNotice(null), 2200);
+    setPromoText(tpl.promoText ?? '');
+    setSubText(tpl.subText ?? '');
+    setShowPriceBadge(Boolean(tpl.showPriceBadge));
+    setBadgeValue(tpl.badgeValue ?? '');
+    setBadgeSubLabel(tpl.badgeSubLabel ?? '');
+    if (tpl.transforms) setTransforms(JSON.parse(JSON.stringify(tpl.transforms)));
+    setCharacterLayers(Array.isArray(tpl.characterLayers) ? tpl.characterLayers : []);
+    setSignatureLayers(Array.isArray(tpl.signatureLayers) ? tpl.signatureLayers : []);
+    setLogoLayers(Array.isArray(tpl.logoLayers) ? tpl.logoLayers : []);
+    setExtraCopyBlocks(Array.isArray(tpl.extraCopyBlocks) ? tpl.extraCopyBlocks : []);
+    flashNotice(`Loaded "${tpl.name}"!`);
   };
 
   const handleDeleteTemplate = (id: string) => {
@@ -672,55 +1555,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     }
   };
 
-  const handleLocalFilesSelected = (files: FileList | null) => {
-    if (!files || files.length === 0) return;
-    Array.from(files).forEach(file => {
-      if (!file.type.startsWith('image/')) return;
-      const reader = new FileReader();
-      reader.onload = async ev => {
-        const dataUrl = String(ev.target?.result || '');
-        if (!dataUrl) return;
-        await loadImageCached(dataUrl);
-        const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ');
-        const newItem: UploadedArtwork = {
-          id: `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-          name: cleanName,
-          dataUrl
-        };
-        setUploadedArt(prev => [...prev, newItem]);
-        setSelectedIds(prev =>
-          layoutMode === 'single_book' ||
-          layoutMode === 'flat_poster' ||
-          layoutMode === 'complete_merch'
-            ? [newItem.id]
-            : [...prev, newItem.id]
-        );
-      };
-      reader.readAsDataURL(file);
-    });
-  };
-
-  const toggleSelectArt = (id: string) => {
-    setSelectedIds(prev => {
-      if (prev.includes(id)) {
-        return prev.length > 1 ? prev.filter(item => item !== id) : prev;
-      }
-      if (
-        layoutMode === 'single_book' ||
-        layoutMode === 'flat_poster' ||
-        layoutMode === 'complete_merch'
-      ) {
-        return [id];
-      }
-      return [...prev, id];
-    });
-  };
-
-  const removeUploadedArt = (id: string) => {
-    setUploadedArt(prev => prev.filter(a => a.id !== id));
-    setSelectedIds(prev => prev.filter(i => i !== id));
-  };
-
   const renderCanvas = useCallback(
     async (opts?: { overrideArtList?: UploadedArtwork[]; cleanExport?: boolean }) => {
       const canvas = canvasRef.current;
@@ -731,33 +1565,63 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       const W = selectedPreset.width;
       const H = selectedPreset.height;
 
-      const activeItems =
-        opts?.overrideArtList ||
-        selectedIds
-          .map(id => uploadedArt.find(a => a.id === id))
-          .filter((a): a is UploadedArtwork => Boolean(a));
+      const rawPool = opts?.overrideArtList
+        ? opts.overrideArtList
+        : selectedIds
+            .map(id => uploadedArt.find(a => a.id === id))
+            .filter((a): a is UploadedArtwork => Boolean(a && !a.hidden));
 
-      const fallbackPool = activeItems.length > 0 ? activeItems : uploadedArt.slice(0, 5);
-      const loadedImages = (
-        await Promise.all(fallbackPool.map(item => loadImageCached(item.dataUrl)))
-      ).filter((im): im is HTMLImageElement => Boolean(im));
+      const visibleFallback =
+        rawPool.length > 0 ? rawPool : uploadedArt.filter(a => !a.hidden).slice(0, 5);
+
+      const loadedSlotItems = (
+        await Promise.all(
+          visibleFallback.map(async item => {
+            const img = await loadImageCached(item.dataUrl);
+            return img ? { img, format: item.itemFormat || 'book_3d' } : null;
+          })
+        )
+      ).filter((x): x is { img: HTMLImageElement; format: MockupItemFormat } => Boolean(x));
+
+      const visibleChars = characterLayers.filter(c => !c.hidden);
+      const loadedChars = await Promise.all(
+        visibleChars.map(async c => ({
+          layer: c,
+          img: await loadImageCached(c.imageUrl)
+        }))
+      );
+
+      const visibleSigs = signatureLayers.filter(s => !s.hidden);
+      const loadedSigs = await Promise.all(
+        visibleSigs.map(async s => ({
+          layer: s,
+          img: await loadImageCached(s.signatureUrl)
+        }))
+      );
+
+      const visibleLogos = logoLayers.filter(l => !l.hidden);
+      const loadedLogos = await Promise.all(
+        visibleLogos.map(async l => ({
+          layer: l,
+          img: await loadImageCached(l.imageUrl)
+        }))
+      );
 
       if (canvas.width !== W) canvas.width = W;
       if (canvas.height !== H) canvas.height = H;
       ctx.clearRect(0, 0, W, H);
 
-      const nextBoxes: Partial<Record<LayerKey, LayerBoundingBox>> = {};
+      const nextBoxes: Record<string, LayerBoundingBox> = {};
       const isCleanPhotoBg =
-        layoutMode === 'complete_merch' && usePhotoOwnBg && loadedImages.length > 0;
+        layoutMode === 'complete_merch' && usePhotoOwnBg && loadedSlotItems.length > 0;
 
-      // 1. BACKDROP & DRAGGABLE OFFICIAL HYPE FLAME WATERMARK
       if (isCleanPhotoBg) {
-        ctx.fillStyle = sampleCornerColor(loadedImages[0]);
+        ctx.fillStyle = sampleCornerColor(loadedSlotItems[0].img);
         ctx.fillRect(0, 0, W, H);
       } else {
         const grad = ctx.createRadialGradient(
           W * 0.5,
-          H * 0.48,
+          H * 0.46,
           Math.min(W, H) * 0.08,
           W * 0.5,
           H * 0.5,
@@ -768,7 +1632,9 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, W, H);
 
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.075)';
+        ctx.fillStyle = selectedTheme.isLightTheme
+          ? 'rgba(24, 24, 27, 0.045)'
+          : 'rgba(0, 0, 0, 0.08)';
         const step = Math.max(16, Math.round(Math.min(W, H) * 0.02));
         for (let x = step / 2; x < W; x += step) {
           for (let y = step / 2; y < H; y += step) {
@@ -777,7 +1643,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
             const edgeFactor = Math.max(0, (dx * dx + dy * dy - 0.25) * 0.9);
             if (edgeFactor > 0.05) {
               ctx.beginPath();
-              ctx.arc(x, y, Math.min(step * 0.28, edgeFactor * step * 0.35), 0, Math.PI * 2);
+              ctx.arc(x, y, Math.min(step * 0.26, edgeFactor * step * 0.34), 0, Math.PI * 2);
               ctx.fill();
             }
           }
@@ -794,7 +1660,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         const fcy = fTrans.y * H;
 
         ctx.save();
-        ctx.globalAlpha = flameOpacity;
+        ctx.globalAlpha = selectedTheme.isLightTheme ? flameOpacity * 0.65 : flameOpacity;
         ctx.drawImage(
           cachedFlameSilhouetteCanvas,
           fcx - targetW / 2,
@@ -814,256 +1680,167 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         };
       }
 
-      // 2. DRAGGABLE & RESIZABLE BOOKS / MERCH GROUP
-      const artT = transforms.art;
-      const artCx = artT.x * W;
-      const artCy = artT.y * H;
-      const stageH = (isWidePreset ? H * 0.82 : H * 0.70) * artT.scale;
-      const stageW = (isWidePreset ? W * 0.44 : W * 0.82) * artT.scale;
+      if (!hideArtGroup) {
+        const artT = transforms.art;
+        const artCx = artT.x * W;
+        const artCy = artT.y * H;
+        const stageH = (isWidePreset ? H * 0.82 : H * 0.68) * artT.scale;
+        const stageW = (isWidePreset ? W * 0.44 : W * 0.82) * artT.scale;
 
-      if (loadedImages.length === 0) {
-        const ph = Math.min(H * 0.68, stageH * 0.85);
-        const pw = ph * 0.68;
-        ctx.save();
-        ctx.strokeStyle = isCleanPhotoBg ? 'rgba(0,0,0,0.28)' : 'rgba(255,255,255,0.45)';
-        ctx.setLineDash([12, 10]);
-        ctx.lineWidth = 3;
-        ctx.strokeRect(artCx - pw / 2, artCy - ph / 2, pw, ph);
-        ctx.fillStyle = isCleanPhotoBg ? '#18181b' : 'rgba(255,255,255,0.88)';
-        ctx.font = `800 ${Math.round(Math.min(W, H) * 0.025)}px "Plus Jakarta Sans", sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('DROP ARTWORK', artCx, artCy);
-        ctx.restore();
+        if (loadedSlotItems.length === 0) {
+          if (!opts?.cleanExport && characterLayers.length === 0) {
+            const ph = Math.min(H * 0.64, stageH * 0.85);
+            const pw = ph * 0.68;
+            ctx.save();
+            ctx.strokeStyle =
+              isCleanPhotoBg || selectedTheme.isLightTheme
+                ? 'rgba(0,0,0,0.28)'
+                : 'rgba(255,255,255,0.45)';
+            ctx.setLineDash([12, 10]);
+            ctx.lineWidth = 3;
+            ctx.strokeRect(artCx - pw / 2, artCy - ph / 2, pw, ph);
+            ctx.fillStyle =
+              isCleanPhotoBg || selectedTheme.isLightTheme
+                ? '#18181b'
+                : 'rgba(255,255,255,0.88)';
+            ctx.font = `800 ${Math.round(Math.min(W, H) * 0.023)}px "Plus Jakarta Sans", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('DROP COVERS / PRINTS', artCx, artCy);
+            ctx.restore();
 
-        nextBoxes.art = {
-          x: artCx - pw / 2,
-          y: artCy - ph / 2,
-          w: pw,
-          h: ph,
-          cx: artCx,
-          cy: artCy
-        };
-      } else if (layoutMode === 'complete_merch') {
-        const img = loadedImages[0];
-        if (isCleanPhotoBg && merchFitMode === 'cover') {
-          const cw = W * artT.scale;
-          const ch = H * artT.scale;
-          drawImageCoverClipped(ctx, img, artCx - cw / 2, artCy - ch / 2, cw, ch, 0.5);
-          nextBoxes.art = {
-            x: artCx - cw / 2,
-            y: artCy - ch / 2,
-            w: cw,
-            h: ch,
-            cx: artCx,
-            cy: artCy
-          };
-        } else {
-          const maxW = (isCleanPhotoBg ? W * 0.9 : stageW) * 1.05;
-          const maxH = (isCleanPhotoBg ? H * 0.9 : stageH) * 1.05;
-          const scale = Math.min(
-            maxW / Math.max(1, img.naturalWidth),
-            maxH / Math.max(1, img.naturalHeight)
-          );
-          const dw = img.naturalWidth * scale;
-          const dh = img.naturalHeight * scale;
-          ctx.save();
-          if (!isCleanPhotoBg) {
-            ctx.shadowColor = 'rgba(0,0,0,0.45)';
-            ctx.shadowBlur = 28;
-            ctx.shadowOffsetY = 14;
+            nextBoxes.art = {
+              x: artCx - pw / 2,
+              y: artCy - ph / 2,
+              w: pw,
+              h: ph,
+              cx: artCx,
+              cy: artCy
+            };
           }
-          ctx.drawImage(img, artCx - dw / 2, artCy - dh / 2, dw, dh);
-          ctx.restore();
-          nextBoxes.art = {
-            x: artCx - dw / 2,
-            y: artCy - dh / 2,
-            w: dw,
-            h: dh,
-            cx: artCx,
-            cy: artCy
-          };
-        }
-      } else if (layoutMode === 'single_book') {
-        const dim = draw3DPaperbackVolume(ctx, loadedImages[0], artCx, artCy, stageW, stageH, 0);
-        nextBoxes.art = {
-          x: artCx - dim.w / 2,
-          y: artCy - dim.h / 2,
-          w: dim.w,
-          h: dim.h,
-          cx: artCx,
-          cy: artCy
-        };
-      } else if (layoutMode === 'flat_poster') {
-        const img = loadedImages[0];
-        const scale = Math.min(
-          stageW / Math.max(1, img.naturalWidth),
-          stageH / Math.max(1, img.naturalHeight)
-        );
-        const pw = img.naturalWidth * scale;
-        const ph = img.naturalHeight * scale;
-        ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.5)';
-        ctx.shadowBlur = 30;
-        ctx.shadowOffsetY = 16;
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(artCx - pw / 2 - 10, artCy - ph / 2 - 10, pw + 20, ph + 20);
-        ctx.restore();
-        ctx.drawImage(img, artCx - pw / 2, artCy - ph / 2, pw, ph);
-        nextBoxes.art = {
-          x: artCx - pw / 2 - 10,
-          y: artCy - ph / 2 - 10,
-          w: pw + 20,
-          h: ph + 20,
-          cx: artCx,
-          cy: artCy
-        };
-      } else if (layoutMode === 'gift_cards') {
-        const cardW = Math.min(stageW * 0.85, stageH * 1.15);
-        const cardH = cardW / 1.586;
-        if (loadedImages.length >= 2) {
-          drawTiltedGiftCard(
-            ctx,
-            loadedImages[1],
-            artCx - cardW * 0.18,
-            artCy + cardH * 0.14,
-            cardW * 0.9,
-            -0.13
-          );
-          drawTiltedGiftCard(
-            ctx,
-            loadedImages[0],
-            artCx + cardW * 0.18,
-            artCy - cardH * 0.12,
-            cardW * 0.96,
-            0.14
-          );
-          nextBoxes.art = {
-            x: artCx - cardW * 0.72,
-            y: artCy - cardH * 0.72,
-            w: cardW * 1.44,
-            h: cardH * 1.44,
-            cx: artCx,
-            cy: artCy
-          };
+        } else if (layoutMode === 'complete_merch') {
+          const img = loadedSlotItems[0].img;
+          if (isCleanPhotoBg && merchFitMode === 'cover') {
+            const cw = W * artT.scale;
+            const ch = H * artT.scale;
+            drawImageCoverClipped(ctx, img, artCx - cw / 2, artCy - ch / 2, cw, ch, 0.5);
+            nextBoxes.art = { x: artCx - cw / 2, y: artCy - ch / 2, w: cw, h: ch, cx: artCx, cy: artCy };
+          } else {
+            const maxW = (isCleanPhotoBg ? W * 0.9 : stageW) * 1.05;
+            const maxH = (isCleanPhotoBg ? H * 0.9 : stageH) * 1.05;
+            const sc = Math.min(
+              maxW / Math.max(1, img.naturalWidth),
+              maxH / Math.max(1, img.naturalHeight)
+            );
+            const dw = img.naturalWidth * sc;
+            const dh = img.naturalHeight * sc;
+            ctx.save();
+            if (!isCleanPhotoBg) {
+              ctx.shadowColor = 'rgba(0,0,0,0.45)';
+              ctx.shadowBlur = 28;
+              ctx.shadowOffsetY = 14;
+            }
+            ctx.drawImage(img, artCx - dw / 2, artCy - dh / 2, dw, dh);
+            ctx.restore();
+            nextBoxes.art = { x: artCx - dw / 2, y: artCy - dh / 2, w: dw, h: dh, cx: artCx, cy: artCy };
+          }
+        } else if (layoutMode === 'gift_cards') {
+          const cardW = Math.min(stageW * 0.85, stageH * 1.15);
+          const cardH = cardW / 1.586;
+          if (loadedSlotItems.length >= 2) {
+            drawTiltedGiftCard(
+              ctx,
+              loadedSlotItems[1].img,
+              artCx - cardW * 0.18,
+              artCy + cardH * 0.14,
+              cardW * 0.9,
+              -0.13
+            );
+            drawTiltedGiftCard(
+              ctx,
+              loadedSlotItems[0].img,
+              artCx + cardW * 0.18,
+              artCy - cardH * 0.12,
+              cardW * 0.96,
+              0.14
+            );
+            nextBoxes.art = {
+              x: artCx - cardW * 0.72,
+              y: artCy - cardH * 0.72,
+              w: cardW * 1.44,
+              h: cardH * 1.44,
+              cx: artCx,
+              cy: artCy
+            };
+          } else {
+            drawTiltedGiftCard(ctx, loadedSlotItems[0].img, artCx, artCy, cardW * 1.05, -0.07);
+            nextBoxes.art = {
+              x: artCx - cardW * 0.56,
+              y: artCy - cardH * 0.6,
+              w: cardW * 1.12,
+              h: cardH * 1.2,
+              cx: artCx,
+              cy: artCy
+            };
+          }
         } else {
-          drawTiltedGiftCard(ctx, loadedImages[0], artCx, artCy, cardW * 1.05, -0.07);
-          nextBoxes.art = {
-            x: artCx - cardW * 0.56,
-            y: artCy - cardH * 0.6,
-            w: cardW * 1.12,
-            h: cardH * 1.2,
-            cx: artCx,
-            cy: artCy
-          };
-        }
-      } else if (layoutMode === 'bundle_3') {
-        const picks = [
-          loadedImages[0],
-          loadedImages[1] || loadedImages[0],
-          loadedImages[2] || loadedImages[0]
-        ];
-        const groupSpanW = (isWidePreset ? W * 0.46 : W * 0.86) * artT.scale;
-        const maxEachW = groupSpanW * 0.36;
-        const spreadX = groupSpanW * 0.32;
-        draw3DPaperbackVolume(
-          ctx,
-          picks[1],
-          artCx - spreadX,
-          artCy + stageH * 0.03,
-          maxEachW * 0.92,
-          stageH * 0.84,
-          -0.07
-        );
-        draw3DPaperbackVolume(
-          ctx,
-          picks[2],
-          artCx + spreadX,
-          artCy + stageH * 0.03,
-          maxEachW * 0.92,
-          stageH * 0.84,
-          0.07
-        );
-        const centerDim = draw3DPaperbackVolume(
-          ctx,
-          picks[0],
-          artCx,
-          artCy - stageH * 0.01,
-          maxEachW,
-          stageH * 0.95,
-          0
-        );
-        nextBoxes.art = {
-          x: artCx - spreadX - maxEachW * 0.48,
-          y: artCy - centerDim.h * 0.52,
-          w: (spreadX + maxEachW * 0.48) * 2,
-          h: centerDim.h * 1.06,
-          cx: artCx,
-          cy: artCy
-        };
-      } else if (layoutMode === 'bundle_5') {
-        const picks = Array.from({ length: 5 }, (_, idx) => loadedImages[idx % loadedImages.length]);
-        const groupSpanW = (isWidePreset ? W * 0.52 : W * 0.9) * artT.scale;
-        const maxEachW = groupSpanW * 0.25;
-        const stepX = groupSpanW * 0.205;
+          const slotCount = getTargetSlotCountForMode(layoutMode, loadedSlotItems.length);
+          const expandedSlots = Array.from({ length: slotCount }, (_, idx) => {
+            const base = loadedSlotItems[idx % loadedSlotItems.length];
+            let fmt: MockupItemFormat = base.format;
+            if (layoutMode.startsWith('book_')) fmt = 'book_3d';
+            else if (layoutMode.startsWith('print_85x11_')) fmt = 'print_85x11';
+            else if (layoutMode.startsWith('print_12x18_')) fmt = 'print_12x18';
+            else if (layoutMode === 'mix_prints' && fmt === 'book_3d') {
+              fmt = idx % 2 === 0 ? 'print_12x18' : 'print_85x11';
+            }
+            return { img: base.img, format: fmt };
+          });
 
-        draw3DPaperbackVolume(
-          ctx,
-          picks[3],
-          artCx - stepX * 2,
-          artCy + stageH * 0.05,
-          maxEachW * 0.9,
-          stageH * 0.76,
-          -0.09
-        );
-        draw3DPaperbackVolume(
-          ctx,
-          picks[4],
-          artCx + stepX * 2,
-          artCy + stageH * 0.05,
-          maxEachW * 0.9,
-          stageH * 0.76,
-          0.09
-        );
-        draw3DPaperbackVolume(
-          ctx,
-          picks[1],
-          artCx - stepX,
-          artCy + stageH * 0.02,
-          maxEachW * 0.95,
-          stageH * 0.85,
-          -0.045
-        );
-        draw3DPaperbackVolume(
-          ctx,
-          picks[2],
-          artCx + stepX,
-          artCy + stageH * 0.02,
-          maxEachW * 0.95,
-          stageH * 0.85,
-          0.045
-        );
-        const centerDim = draw3DPaperbackVolume(
-          ctx,
-          picks[0],
-          artCx,
-          artCy - stageH * 0.01,
-          maxEachW,
-          stageH * 0.95,
-          0
-        );
-        nextBoxes.art = {
-          x: artCx - stepX * 2 - maxEachW * 0.46,
-          y: artCy - centerDim.h * 0.52,
-          w: (stepX * 2 + maxEachW * 0.46) * 2,
-          h: centerDim.h * 1.08,
-          cx: artCx,
-          cy: artCy
-        };
+          nextBoxes.art = drawMultiItemSpread(
+            ctx,
+            expandedSlots,
+            artCx,
+            artCy,
+            stageW,
+            stageH,
+            isWidePreset,
+            W,
+            artT.scale
+          );
+        }
       }
 
-      // 3. DRAGGABLE & RESIZABLE HEADLINE COPY
-      if (promoText.trim()) {
+      loadedChars.forEach(({ layer, img }) => {
+        if (!img) return;
+        const baseH = H * 0.78 * layer.scale;
+        const ratio = Math.max(0.2, (img.naturalWidth || 600) / Math.max(1, img.naturalHeight || 900));
+        const cw = baseH * ratio;
+        const ch = baseH;
+        const cx = layer.x * W;
+        const cy = layer.y * H;
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        if (layer.flipX) ctx.scale(-1, 1);
+        ctx.shadowColor = 'rgba(0,0,0,0.52)';
+        ctx.shadowBlur = Math.round(H * 0.032);
+        ctx.shadowOffsetY = Math.round(H * 0.014);
+        ctx.drawImage(img, -cw / 2, -ch / 2, cw, ch);
+        ctx.restore();
+
+        nextBoxes[layer.id] = {
+          x: cx - cw / 2,
+          y: cy - ch / 2,
+          w: cw,
+          h: ch,
+          cx,
+          cy
+        };
+      });
+
+      const useDarkText = isCleanPhotoBg || Boolean(selectedTheme.isLightTheme);
+      if (!hideMainHeadline && promoText.trim()) {
         const hT = transforms.headline;
         const hcx = hT.x * W;
         const hcy = hT.y * H;
@@ -1076,12 +1853,12 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           : [promoText.trim().toUpperCase()];
 
         ctx.save();
-        if (!isCleanPhotoBg) {
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.42)';
+        if (!useDarkText) {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
           ctx.shadowBlur = 16;
           ctx.shadowOffsetY = 4;
         }
-        ctx.fillStyle = isCleanPhotoBg ? '#09090b' : '#ffffff';
+        ctx.fillStyle = useDarkText ? '#09090b' : selectedTheme.headlineColor;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
@@ -1112,8 +1889,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         };
       }
 
-      // 4. DRAGGABLE & RESIZABLE SUBTEXT COPY
-      if (subText.trim()) {
+      if (!hideMainSubtext && subText.trim()) {
         const sT = transforms.subtext;
         const scx = sT.x * W;
         const scy = sT.y * H;
@@ -1143,7 +1919,120 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         };
       }
 
-      // 5. PADDED, DRAGGABLE & RESIZABLE PRICE STICKER
+      extraCopyBlocks.forEach(block => {
+        if (block.hidden || (!block.headline.trim() && !block.subtext.trim())) return;
+        const bcx = block.x * W;
+        const bcy = block.y * H;
+
+        const hSize = Math.max(
+          13,
+          Math.round(
+            (isWidePreset ? H * 0.075 : Math.min(W * 0.042, H * 0.05)) * block.scale
+          )
+        );
+        const sSize = Math.max(
+          10,
+          Math.round(
+            (isWidePreset ? H * 0.028 : Math.min(W * 0.02, H * 0.024)) * block.scale
+          )
+        );
+
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        if (!useDarkText) {
+          ctx.shadowColor = 'rgba(0,0,0,0.45)';
+          ctx.shadowBlur = 12;
+          ctx.shadowOffsetY = 3;
+        }
+
+        let maxW = 80;
+        let totalH = 0;
+
+        if (block.headline.trim() && block.subtext.trim()) {
+          ctx.font = `italic 900 ${hSize}px "Unbounded", Impact, sans-serif`;
+          ctx.fillStyle = useDarkText ? '#09090b' : selectedTheme.headlineColor;
+          const upH = block.headline.trim().toUpperCase();
+          maxW = Math.max(maxW, ctx.measureText(upH).width);
+          ctx.fillText(upH, bcx, bcy - sSize * 0.7);
+
+          ctx.shadowBlur = 0;
+          ctx.font = `900 ${sSize}px "Plus Jakarta Sans", sans-serif`;
+          ctx.fillStyle = isCleanPhotoBg ? '#27272a' : selectedTheme.subColor;
+          const upS = block.subtext.trim().toUpperCase();
+          maxW = Math.max(maxW, ctx.measureText(upS).width);
+          ctx.fillText(upS, bcx, bcy + hSize * 0.62);
+          totalH = hSize + sSize * 1.8;
+        } else if (block.headline.trim()) {
+          ctx.font = `italic 900 ${hSize}px "Unbounded", Impact, sans-serif`;
+          ctx.fillStyle = useDarkText ? '#09090b' : selectedTheme.headlineColor;
+          const upH = block.headline.trim().toUpperCase();
+          maxW = Math.max(maxW, ctx.measureText(upH).width);
+          ctx.fillText(upH, bcx, bcy);
+          totalH = hSize * 1.4;
+        } else {
+          ctx.font = `900 ${sSize}px "Plus Jakarta Sans", sans-serif`;
+          ctx.fillStyle = isCleanPhotoBg ? '#27272a' : selectedTheme.subColor;
+          const upS = block.subtext.trim().toUpperCase();
+          maxW = Math.max(maxW, ctx.measureText(upS).width);
+          ctx.fillText(upS, bcx, bcy);
+          totalH = sSize * 1.6;
+        }
+        ctx.restore();
+
+        nextBoxes[block.id] = {
+          x: bcx - maxW / 2 - 12,
+          y: bcy - totalH / 2 - 8,
+          w: maxW + 24,
+          h: totalH + 16,
+          cx: bcx,
+          cy: bcy
+        };
+      });
+
+      loadedSigs.forEach(({ layer, img }) => {
+        if (!img) return;
+        const sigW = Math.min(W * 0.26, H * 0.34) * layer.scale;
+        const scx = layer.x * W;
+        const scy = layer.y * H;
+        const dim = drawTintedSignatureCanvas(ctx, img, scx, scy, sigW, layer.colorMode);
+        nextBoxes[layer.id] = {
+          x: scx - dim.w / 2 - 6,
+          y: scy - dim.h / 2 - 6,
+          w: dim.w + 12,
+          h: dim.h + 12,
+          cx: scx,
+          cy: scy
+        };
+      });
+
+      loadedLogos.forEach(({ layer, img }) => {
+        if (!img) return;
+        const natW = Math.max(1, img.naturalWidth || 400);
+        const natH = Math.max(1, img.naturalHeight || 200);
+        const baseW = Math.min(W * 0.22, H * 0.28) * layer.scale;
+        const lw = Math.max(24, baseW);
+        const lh = Math.max(16, lw * (natH / natW));
+        const lcx = layer.x * W;
+        const lcy = layer.y * H;
+
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.65)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 4;
+        ctx.drawImage(img, lcx - lw / 2, lcy - lh / 2, lw, lh);
+        ctx.restore();
+
+        nextBoxes[layer.id] = {
+          x: lcx - lw / 2 - 6,
+          y: lcy - lh / 2 - 6,
+          w: lw + 12,
+          h: lh + 12,
+          cx: lcx,
+          cy: lcy
+        };
+      });
+
       if (showPriceBadge && badgeValue.trim()) {
         const bT = transforms.badge;
         const baseRadius = Math.round(
@@ -1170,7 +2059,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         ctx.arc(bx, by, baseRadius - borderWidth / 2, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Enforce 28% inner padding inside the black ring so text never hits the edge
         const innerDiameter = (baseRadius - borderWidth) * 2;
         const maxSafeTextWidth = innerDiameter * 0.72;
         const hasSub = Boolean(badgeSubLabel.trim());
@@ -1185,7 +2073,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           valFontSize -= 1;
           ctx.font = `italic 900 ${valFontSize}px "Unbounded", Impact, sans-serif`;
         }
-
         ctx.fillText(badgeValue.trim(), bx, hasSub ? by - baseRadius * 0.13 : by + 2);
 
         if (hasSub) {
@@ -1214,22 +2101,18 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
 
       layerBoxesRef.current = nextBoxes;
 
-      // 6. INTERACTIVE SELECTION BOX GUIDE (Automatically omitted on JPG download!)
       if (!opts?.cleanExport) {
-        const guideLayer = draggingLayer || hoverLayer;
-        const box = guideLayer ? nextBoxes[guideLayer] : nextBoxes[activeLayer];
-        const targetKey = guideLayer || activeLayer;
+        const targetKey = draggingKey || hoverKey;
+        const box = targetKey ? nextBoxes[targetKey] : undefined;
 
-        if (box && (draggingLayer || hoverLayer)) {
+        if (box && targetKey) {
           ctx.save();
           ctx.strokeStyle = '#fe9a00';
           ctx.lineWidth = Math.max(2, Math.round(Math.min(W, H) * 0.003));
           ctx.setLineDash([10, 8]);
           ctx.strokeRect(box.x, box.y, box.w, box.h);
 
-          const tagText = `${LAYER_LABELS[targetKey]} (${Math.round(
-            transforms[targetKey].scale * 100
-          )}%)`;
+          const tagText = getLayerLabel(targetKey);
           ctx.font = `800 ${Math.max(12, Math.round(Math.min(W, H) * 0.016))}px "Plus Jakarta Sans", sans-serif`;
           const tw = ctx.measureText(tagText).width + 16;
           const th = Math.max(22, Math.round(Math.min(W, H) * 0.028));
@@ -1255,6 +2138,9 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       layoutMode,
       usePhotoOwnBg,
       merchFitMode,
+      hideArtGroup,
+      hideMainHeadline,
+      hideMainSubtext,
       showFlameWatermark,
       flameOpacity,
       headlineWrapMode,
@@ -1264,9 +2150,12 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       badgeValue,
       badgeSubLabel,
       transforms,
-      activeLayer,
-      draggingLayer,
-      hoverLayer,
+      characterLayers,
+      signatureLayers,
+      logoLayers,
+      extraCopyBlocks,
+      draggingKey,
+      hoverKey,
       uploadedArt,
       selectedIds,
       flameReadyTick
@@ -1277,10 +2166,19 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     renderCanvas();
   }, [renderCanvas]);
 
-  // Hit-test topmost interactive layer under cursor (Z-order: Badge → Headline → Subtext → Art → Flame)
-  const hitTestLayerAt = (ptX: number, ptY: number): LayerKey | null => {
-    const order: LayerKey[] = ['badge', 'headline', 'subtext', 'art', 'flame'];
-    for (const key of order) {
+  const hitTestLayerAt = (ptX: number, ptY: number): string | null => {
+    const zOrder: string[] = [
+      'badge',
+      ...[...logoLayers].reverse().map(l => l.id),
+      ...[...signatureLayers].reverse().map(s => s.id),
+      ...[...extraCopyBlocks].reverse().map(b => b.id),
+      'headline',
+      'subtext',
+      ...[...characterLayers].reverse().map(c => c.id),
+      'art',
+      'flame'
+    ];
+    for (const key of zOrder) {
       const b = layerBoxesRef.current[key];
       if (!b) continue;
       if (key === 'badge') {
@@ -1306,15 +2204,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     const pt = clientToCanvasCoords(e.clientX, e.clientY);
     const hit = hitTestLayerAt(pt.x, pt.y);
     if (!hit) return;
-
     const box = layerBoxesRef.current[hit];
     if (!box) return;
 
     e.preventDefault();
     (e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId);
     dragOffsetRef.current = { dx: pt.x - box.cx, dy: pt.y - box.cy };
-    setActiveLayer(hit);
-    setDraggingLayer(hit);
+    setActiveLayerKey(hit);
+    setDraggingKey(hit);
   };
 
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -1322,33 +2219,26 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     if (!canvas) return;
     const pt = clientToCanvasCoords(e.clientX, e.clientY);
 
-    if (draggingLayer) {
+    if (draggingKey) {
       e.preventDefault();
       const nx = (pt.x - dragOffsetRef.current.dx) / canvas.width;
       const ny = (pt.y - dragOffsetRef.current.dy) / canvas.height;
-      setTransforms(prev => ({
-        ...prev,
-        [draggingLayer]: {
-          ...prev[draggingLayer],
-          x: Math.min(0.96, Math.max(0.04, nx)),
-          y: Math.min(0.96, Math.max(0.04, ny))
-        }
-      }));
+      updateLayerPositionByKey(draggingKey, nx, ny);
       return;
     }
 
     const hovered = hitTestLayerAt(pt.x, pt.y);
-    if (hovered !== hoverLayer) setHoverLayer(hovered);
+    if (hovered !== hoverKey) setHoverKey(hovered);
   };
 
   const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (draggingLayer) {
+    if (draggingKey) {
       try {
         (e.currentTarget as HTMLCanvasElement).releasePointerCapture(e.pointerId);
       } catch {
         // ignore
       }
-      setDraggingLayer(null);
+      setDraggingKey(null);
     }
   };
 
@@ -1369,11 +2259,70 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     await renderCanvas();
   };
 
+  const handleSaveToAppAssetLibrary = async () => {
+    setSavingToLibrary(true);
+    try {
+      await renderCanvas({ cleanExport: true });
+      const canvas = canvasRef.current;
+      if (!canvas) throw new Error('Canvas not ready');
+
+      const cleanTitle =
+        libraryAssetTitle.trim() ||
+        promoText.trim() ||
+        `${selectedPreset.name.split('(')[0].trim()} (${new Date().toLocaleDateString()})`;
+
+      const blob: Blob | null = await new Promise(resolve =>
+        canvas.toBlob(b => resolve(b), 'image/webp', 0.92)
+      );
+      if (!blob) throw new Error('Could not encode image');
+
+      const filePath = `graphic-library/${libraryCategory}_${Date.now()}_${Math.random()
+        .toString(36)
+        .slice(2, 6)}.webp`;
+
+      let finalUrl = '';
+      const { error: upErr } = await supabase.storage
+        .from('assets')
+        .upload(filePath, blob, {
+          upsert: true,
+          contentType: 'image/webp',
+          cacheControl: '31536000'
+        });
+
+      if (!upErr) {
+        finalUrl = supabase.storage.from('assets').getPublicUrl(filePath).data?.publicUrl || '';
+      }
+      if (!finalUrl) {
+        finalUrl = canvas.toDataURL('image/jpeg', 0.9);
+      }
+
+      await saveGraphicAssetRecord({
+        title: cleanTitle,
+        category: libraryCategory,
+        image_url: finalUrl,
+        width: selectedPreset.width,
+        height: selectedPreset.height,
+        preset_id: selectedPreset.id
+      });
+
+      setLibraryAssetTitle('');
+      const catLabel =
+        GRAPHIC_ASSET_CATEGORIES.find(c => c.id === libraryCategory)?.label || libraryCategory;
+      flashNotice(`Saved "${cleanTitle}" to Graphic Assets Library (${catLabel})!`);
+    } catch (err: any) {
+      alert('Could not save graphic to library: ' + (err.message || 'Try again.'));
+    } finally {
+      await renderCanvas();
+      setSavingToLibrary(false);
+    }
+  };
+
   const handleBatchExportAllSingleShots = async () => {
-    if (uploadedArt.length === 0) return;
+    const visible = uploadedArt.filter(a => !a.hidden);
+    if (visible.length === 0) return;
     setIsExportingBatch(true);
     try {
-      for (const art of uploadedArt) {
+      for (const art of visible) {
         await exportCleanJpg(art.name, [art]);
         await new Promise(r => setTimeout(r, 240));
       }
@@ -1382,46 +2331,23 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     }
   };
 
-  const addCatalogSeriesCover = async (seriesItem: any) => {
-    if (!seriesItem?.cover_url) return;
-    const id = `series_${seriesItem.slug}`;
-    if (uploadedArt.some(a => a.id === id)) {
-      toggleSelectArt(id);
-      return;
-    }
-    await loadImageCached(seriesItem.cover_url);
-    const newItem: UploadedArtwork = {
-      id,
-      name: seriesItem.title || seriesItem.slug,
-      dataUrl: seriesItem.cover_url
-    };
-    setUploadedArt(prev => [...prev, newItem]);
-    setSelectedIds(prev =>
-      layoutMode === 'single_book' ||
-      layoutMode === 'flat_poster' ||
-      layoutMode === 'complete_merch'
-        ? [id]
-        : [...prev, id]
-    );
-  };
-
-  const activeScalePct = Math.round((transforms[activeLayer]?.scale || 1) * 100);
+  const activeScalePct = Math.round(getActiveLayerScale() * 100);
+  const filteredPresets = PRESETS.filter(p => p.group === presetTab);
 
   return (
     <div className={isStandalonePortal ? 'min-h-screen bg-black/95 p-4 sm:p-8' : ''}>
       <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 text-white space-y-6 shadow-xl animate-fade-in max-w-6xl mx-auto">
-        {/* TOP BAR */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-800 pb-5">
           <div>
             <div className="flex items-center gap-2 text-[#fe9a00] text-[10px] font-black uppercase tracking-widest mb-1">
-              <Sparkles className="w-3.5 h-3.5" /> Saturday AM • Interactive Multi-Layer Ad Studio
+              <Sparkles className="w-3.5 h-3.5" /> Saturday AM • Universal Graphic Studio
             </div>
             <h2 className="text-xl sm:text-2xl font-black uppercase italic tracking-wider text-white flex items-center gap-2.5">
               <Layout className="w-6 h-6 text-[#fe9a00]" />
-              Shopify Product Shot &amp; Banner Maker
+              Banner &amp; Ad Designer
             </h2>
             <p className="text-xs text-zinc-400 font-bold mt-1">
-              Click and drag any layer directly on the canvas (Books, Headline, Subtext, Price Tag, or Hype Flame), adjust sizes, and save reusable templates.
+              Build Home Banners, Contest Graphics, Prize Cards, Upsell Popups, Video Reward Ads &amp; Shopify Mockups — drag any layer and save straight to the App Graphic Library!
             </p>
           </div>
 
@@ -1440,7 +2366,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
               onClick={resetAllLayers}
               className="bg-black hover:border-[#fe9a00] border border-zinc-700 text-zinc-300 font-black uppercase tracking-widest px-3.5 py-2.5 rounded-xl text-[10px] flex items-center gap-1.5 cursor-pointer"
             >
-              <RotateCcw className="w-3.5 h-3.5 text-[#fe9a00]" /> Reset All Positions
+              <RotateCcw className="w-3.5 h-3.5 text-[#fe9a00]" /> Reset Positions
             </button>
             <button
               type="button"
@@ -1452,19 +2378,20 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           </div>
         </div>
 
-        {/* SAVED TEMPLATES BAR */}
+        {statusNotice && (
+          <div className="bg-emerald-950/90 border border-emerald-500 rounded-xl px-4 py-3 text-xs font-black uppercase tracking-wider text-emerald-200 flex items-center gap-2">
+            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{statusNotice}</span>
+          </div>
+        )}
+
         <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <FolderOpen className="w-4 h-4 text-[#fe9a00]" />
               <span className="text-[10px] font-black uppercase tracking-widest text-white">
-                Saved Custom Templates ({savedTemplates.length})
+                Reusable Layout Templates ({savedTemplates.length})
               </span>
-              {templateSavedNotice && (
-                <span className="text-[10px] font-black text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 rounded-full">
-                  ✓ {templateSavedNotice}
-                </span>
-              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -1472,7 +2399,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                 type="text"
                 value={templateNameInput}
                 onChange={e => setTemplateNameInput(e.target.value)}
-                placeholder="Template name (e.g. Wide Hero Book Drop)..."
+                placeholder="Template name (e.g. Monthly Contest Drop)..."
                 className="w-full sm:w-64 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:border-[#fe9a00] outline-none"
               />
               <button
@@ -1480,7 +2407,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                 onClick={handleSaveTemplate}
                 className="px-3.5 py-2 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
-                <BookmarkPlus className="w-3.5 h-3.5" /> Save Template
+                <BookmarkPlus className="w-3.5 h-3.5" /> Save Layout
               </button>
             </div>
           </div>
@@ -1503,7 +2430,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                     type="button"
                     onClick={() => handleDeleteTemplate(tpl.id)}
                     className="text-zinc-500 hover:text-red-400 cursor-pointer ml-1"
-                    title="Delete saved template"
+                    title="Delete template"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -1514,17 +2441,24 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* LEFT CONTROLS */}
           <div className="xl:col-span-5 space-y-5">
-            {/* STEP 1: ARTWORK UPLOAD */}
             <div className="bg-black border border-[#fe9a00]/50 rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00]">
-                  1. Drop Book Covers or Merch Photos
+                  1. Books, Art Prints &amp; Merch Artwork
                 </span>
-                <span className="text-[9px] font-bold text-zinc-500">
-                  {uploadedArt.length} Loaded
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setHideArtGroup(prev => !prev)}
+                  className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase flex items-center gap-1 border cursor-pointer ${
+                    hideArtGroup
+                      ? 'bg-zinc-900 text-zinc-500 border-zinc-800'
+                      : 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                  }`}
+                >
+                  {hideArtGroup ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                  {hideArtGroup ? 'Mockups Hidden' : 'Mockups Visible'}
+                </button>
               </div>
 
               <input
@@ -1543,118 +2477,366 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   handleLocalFilesSelected(e.dataTransfer.files);
                 }}
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-zinc-700 hover:border-[#fe9a00] bg-zinc-950/80 rounded-xl p-5 text-center cursor-pointer transition-colors"
+                className="border-2 border-dashed border-zinc-700 hover:border-[#fe9a00] bg-zinc-950/80 rounded-xl p-4 text-center cursor-pointer transition-colors"
               >
-                <Upload className="w-6 h-6 text-[#fe9a00] mx-auto mb-1.5" />
+                <Upload className="w-5 h-5 text-[#fe9a00] mx-auto mb-1" />
                 <p className="text-xs font-black uppercase tracking-wider text-white">
-                  Click or Drag Covers / Shirt Photos Here
+                  Click or Drag Covers / Art Prints / Merch Photos
                 </p>
                 <p className="text-[10px] text-zinc-400 font-bold mt-0.5">
-                  Multi-file select supported • Proportional zero-squish rendering
+                  Multi-file supported • Toggle each slot between Book, 8.5×11&quot;, or 12×18&quot; below!
                 </p>
               </div>
 
+              {seriesList.length > 0 && (
+                <select
+                  defaultValue=""
+                  onChange={e => {
+                    const found = seriesList.find((s: any) => s.slug === e.target.value);
+                    if (found) addCatalogSeriesCover(found);
+                    e.target.value = '';
+                  }}
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-[11px] font-bold text-zinc-300 cursor-pointer focus:outline-none focus:border-[#fe9a00]"
+                >
+                  <option value="">+ Pull Series Cover Art from App Database...</option>
+                  {seriesList.map((s: any) => (
+                    <option key={s.id || s.slug} value={s.slug}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+
               {uploadedArt.length > 0 && (
-                <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 pt-1 max-h-44 overflow-y-auto custom-scrollbar pr-1">
+                <div className="space-y-2 max-h-56 overflow-y-auto custom-scrollbar pr-1 pt-1">
                   {uploadedArt.map((art, idx) => {
                     const selIdx = selectedIds.indexOf(art.id);
                     const isSelected = selIdx !== -1;
                     return (
                       <div
                         key={art.id}
-                        onClick={() => toggleSelectArt(art.id)}
-                        className={`relative group rounded-lg overflow-hidden border-2 cursor-pointer aspect-[3/4] bg-zinc-900 ${
-                          isSelected
-                            ? 'border-[#fe9a00]'
-                            : 'border-zinc-800 opacity-65 hover:opacity-100'
+                        className={`flex items-center justify-between gap-2 p-2 rounded-xl border ${
+                          art.hidden
+                            ? 'bg-zinc-950/40 border-zinc-900 opacity-50'
+                            : isSelected
+                            ? 'bg-zinc-950 border-[#fe9a00]/70'
+                            : 'bg-zinc-950 border-zinc-800'
                         }`}
-                        title={art.name}
                       >
-                        <img src={art.dataUrl} alt={art.name} className="w-full h-full object-cover" />
-                        {isSelected && (
-                          <span className="absolute top-1 left-1 w-5 h-5 rounded-full bg-[#fe9a00] text-black text-[9px] font-black flex items-center justify-center shadow">
-                            {selIdx + 1}
-                          </span>
-                        )}
+                        <div
+                          onClick={() => toggleSelectArt(art.id)}
+                          className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
+                        >
+                          <div className="relative w-9 h-12 rounded overflow-hidden bg-zinc-900 border border-zinc-700 shrink-0">
+                            <img src={art.dataUrl} alt={art.name} className="w-full h-full object-cover" />
+                            {isSelected && !art.hidden && (
+                              <span className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-[#fe9a00] text-black text-[8px] font-black flex items-center justify-center">
+                                {selIdx + 1}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[10px] font-black text-white truncate">
+                              {art.name || `Artwork #${idx + 1}`}
+                            </p>
+                            <span className="text-[8px] font-bold uppercase text-zinc-400">
+                              {isSelected ? '✓ Active in Mockup' : 'Click to Activate'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <select
+                          value={art.itemFormat}
+                          onChange={e => {
+                            const nextFmt = e.target.value as MockupItemFormat;
+                            setUploadedArt(prev =>
+                              prev.map(x => (x.id === art.id ? { ...x, itemFormat: nextFmt } : x))
+                            );
+                          }}
+                          className="bg-black border border-zinc-700 rounded-lg px-2 py-1 text-[9px] font-black uppercase text-[#fe9a00] cursor-pointer"
+                          title="Mockup Item Type"
+                        >
+                          <option value="book_3d">3D Book</option>
+                          <option value="print_85x11">8.5×11&quot; Print</option>
+                          <option value="print_12x18">12×18&quot; Print</option>
+                        </select>
+
                         <button
                           type="button"
-                          onClick={e => {
-                            e.stopPropagation();
-                            removeUploadedArt(art.id);
-                          }}
-                          className="absolute top-1 right-1 p-1 rounded bg-black/80 text-zinc-300 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-opacity"
+                          onClick={() =>
+                            setUploadedArt(prev =>
+                              prev.map(x => (x.id === art.id ? { ...x, hidden: !x.hidden } : x))
+                            )
+                          }
+                          className="p-1.5 rounded bg-zinc-900 text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
+                          title={art.hidden ? 'Unhide Item' : 'Hide Item'}
                         >
-                          <Trash2 className="w-3 h-3" />
+                          {art.hidden ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         </button>
-                        <span className="absolute inset-x-0 bottom-0 bg-black/80 text-[8px] font-bold text-white truncate px-1 py-0.5">
-                          {art.name || `Item ${idx + 1}`}
-                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setUploadedArt(prev => prev.filter(x => x.id !== art.id));
+                            setSelectedIds(prev => prev.filter(i => i !== art.id));
+                          }}
+                          className="p-1.5 rounded bg-zinc-900 text-zinc-500 hover:text-red-400 cursor-pointer"
+                          title="Remove"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     );
                   })}
                 </div>
               )}
+            </div>
 
-              {seriesList.length > 0 && (
-                <div className="pt-1">
-                  <select
-                    defaultValue=""
-                    onChange={e => {
-                      const found = seriesList.find((s: any) => s.slug === e.target.value);
-                      if (found) addCatalogSeriesCover(found);
-                      e.target.value = '';
-                    }}
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-[11px] font-bold text-zinc-300 cursor-pointer focus:outline-none focus:border-[#fe9a00]"
+            <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5" /> Character PNG Cutout Library ({allCharacterPngLibrary.length})
+                </span>
+                <input
+                  ref={charPngInputRef}
+                  type="file"
+                  accept="image/png,image/webp"
+                  className="hidden"
+                  onChange={handleUploadNewCharacterPng}
+                />
+                <button
+                  type="button"
+                  disabled={uploadingCharPng}
+                  onClick={() => charPngInputRef.current?.click()}
+                  className="px-2.5 py-1 rounded-lg bg-[#fe9a00] hover:bg-white text-black text-[9px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3 stroke-[3]" />
+                  {uploadingCharPng ? 'Uploading...' : 'Add PNG to Library'}
+                </button>
+              </div>
+
+              <p className="text-[10px] text-zinc-400 font-bold">
+                Click any character below to drop them onto the banner (add multiple, drag &amp; resize on canvas):
+              </p>
+
+              <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 max-h-44 overflow-y-auto custom-scrollbar pr-1">
+                {allCharacterPngLibrary.map(ch => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => handleAddCharacterToCanvas(ch)}
+                    className="group relative bg-zinc-950 hover:bg-zinc-900 border border-zinc-800 hover:border-[#fe9a00] rounded-xl p-1.5 flex flex-col items-center cursor-pointer transition-all"
+                    title={`Drop ${ch.name} onto Canvas`}
                   >
-                    <option value="">+ Or Pull Existing Series Cover from App Database...</option>
-                    {seriesList.map((s: any) => (
-                      <option key={s.id || s.slug} value={s.slug}>
-                        {s.title}
-                      </option>
-                    ))}
-                  </select>
+                    <div className="w-full aspect-square flex items-center justify-center overflow-hidden">
+                      <img
+                        src={ch.imageUrl}
+                        alt={ch.name}
+                        loading="lazy"
+                        className="max-w-full max-h-full object-contain group-hover:scale-110 transition-transform"
+                      />
+                    </div>
+                    <span className="text-[8px] font-black uppercase text-zinc-300 truncate w-full text-center mt-1">
+                      {ch.name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {characterLayers.length > 0 && (
+                <div className="space-y-1.5 pt-2 border-t border-zinc-800">
+                  <span className="text-[9px] font-black uppercase tracking-widest text-zinc-400 block">
+                    Active Characters on Canvas ({characterLayers.length}):
+                  </span>
+                  {characterLayers.map(cl => (
+                    <div
+                      key={cl.id}
+                      onClick={() => setActiveLayerKey(cl.id)}
+                      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border cursor-pointer ${
+                        activeLayerKey === cl.id
+                          ? 'bg-zinc-900 border-[#fe9a00]'
+                          : 'bg-zinc-950 border-zinc-800'
+                      }`}
+                    >
+                      <span className="text-[10px] font-black text-white truncate flex-1">
+                        {cl.name} ({Math.round(cl.scale * 100)}%)
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setCharacterLayers(prev =>
+                              prev.map(x => (x.id === cl.id ? { ...x, flipX: !x.flipX } : x))
+                            );
+                          }}
+                          className="p-1 rounded bg-black text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
+                          title="Flip Horizontal"
+                        >
+                          <FlipHorizontal className="w-3 h-3" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setCharacterLayers(prev =>
+                              prev.map(x => (x.id === cl.id ? { ...x, hidden: !x.hidden } : x))
+                            );
+                          }}
+                          className="p-1 rounded bg-black text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
+                          title={cl.hidden ? 'Unhide Character' : 'Hide Character'}
+                        >
+                          {cl.hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setCharacterLayers(prev => prev.filter(x => x.id !== cl.id));
+                          }}
+                          className="p-1 rounded bg-black text-zinc-500 hover:text-red-400 cursor-pointer"
+                          title="Remove Character"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
 
-            {/* STEP 2: PRODUCT & MOCKUP STYLE */}
-            <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3">
+            <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-4">
               <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] block">
                 2. Product &amp; Mockup Style
               </span>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {[
-                  { id: 'single_book', label: 'Single 3D Book', icon: BookOpen },
-                  { id: 'bundle_3', label: '3-Book Showcase', icon: Layers },
-                  { id: 'bundle_5', label: '5-Book Collection', icon: Layers },
-                  { id: 'complete_merch', label: 'Photo / T-Shirt', icon: ImageIcon },
-                  { id: 'gift_cards', label: 'Tilted Gift Cards', icon: CreditCard },
-                  { id: 'flat_poster', label: 'Framed Art Print', icon: ImageIcon }
-                ].map(mode => {
-                  const Icon = mode.icon;
-                  const active = layoutMode === mode.id;
-                  return (
+
+              <div className="space-y-1.5">
+                <span className="text-[9px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1">
+                  <BookOpen className="w-3 h-3 text-[#fe9a00]" /> 3D Graphic Novel / Book Mockups:
+                </span>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {(
+                    [
+                      { id: 'book_1', label: '1x Book' },
+                      { id: 'book_2', label: '2x Books' },
+                      { id: 'book_3', label: '3x Books' },
+                      { id: 'book_4', label: '4x Books' },
+                      { id: 'book_5', label: '5x Books' }
+                    ] as const
+                  ).map(m => (
                     <button
-                      key={mode.id}
+                      key={m.id}
                       type="button"
-                      onClick={() => handleModeSelect(mode.id as LayoutMode)}
-                      className={`p-2.5 rounded-xl border text-left flex items-center gap-2 text-[10px] font-black uppercase tracking-wider cursor-pointer transition-all ${
-                        active
+                      onClick={() => handleModeSelect(m.id)}
+                      className={`py-2 px-1.5 rounded-lg border text-[9px] font-black uppercase text-center cursor-pointer transition-all ${
+                        layoutMode === m.id
                           ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
                           : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{mode.label}</span>
+                      {m.label}
                     </button>
-                  );
-                })}
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[9px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1">
+                  <ImageIcon className="w-3 h-3 text-emerald-400" /> 8.5×11&quot; Physical Art Prints (1x–5x):
+                </span>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {(
+                    [
+                      { id: 'print_85x11_1', label: '1x 8.5×11' },
+                      { id: 'print_85x11_2', label: '2x 8.5×11' },
+                      { id: 'print_85x11_3', label: '3x 8.5×11' },
+                      { id: 'print_85x11_4', label: '4x 8.5×11' },
+                      { id: 'print_85x11_5', label: '5x 8.5×11' }
+                    ] as const
+                  ).map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => handleModeSelect(m.id)}
+                      className={`py-2 px-1 rounded-lg border text-[8px] sm:text-[9px] font-black uppercase text-center cursor-pointer transition-all ${
+                        layoutMode === m.id
+                          ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                          : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[9px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1">
+                  <ImageIcon className="w-3 h-3 text-cyan-400" /> 12×18&quot; Physical Art Prints (1x–5x):
+                </span>
+                <div className="grid grid-cols-5 gap-1.5">
+                  {(
+                    [
+                      { id: 'print_12x18_1', label: '1x 12×18' },
+                      { id: 'print_12x18_2', label: '2x 12×18' },
+                      { id: 'print_12x18_3', label: '3x 12×18' },
+                      { id: 'print_12x18_4', label: '4x 12×18' },
+                      { id: 'print_12x18_5', label: '5x 12×18' }
+                    ] as const
+                  ).map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => handleModeSelect(m.id)}
+                      className={`py-2 px-1 rounded-lg border text-[8px] sm:text-[9px] font-black uppercase text-center cursor-pointer transition-all ${
+                        layoutMode === m.id
+                          ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                          : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <span className="text-[9px] font-black uppercase tracking-wider text-zinc-400 flex items-center gap-1">
+                  <Layers className="w-3 h-3 text-purple-400" /> Mix &amp; Match Bundles, Apparel &amp; Cards:
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { id: 'mix_prints', label: 'Mix 8.5×11" + 12×18" Prints' },
+                    { id: 'mix_books_prints', label: 'Mix Books + Art Prints' },
+                    { id: 'complete_merch', label: 'Photo / T-Shirt / Merch' },
+                    { id: 'gift_cards', label: 'Tilted Hype / Gift Cards' }
+                  ].map(m => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => handleModeSelect(m.id as LayoutMode)}
+                      className={`p-2.5 rounded-xl border text-[9px] font-black uppercase tracking-wider cursor-pointer transition-all text-center ${
+                        layoutMode === m.id
+                          ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                          : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+                {(layoutMode === 'mix_prints' || layoutMode === 'mix_books_prints') && (
+                  <p className="text-[9px] text-emerald-300 font-bold pt-0.5">
+                    ✓ Use the per-item dropdown in Step 1 above to assign each uploaded slot as a 3D Book, 8.5×11&quot; Print, or 12×18&quot; Poster!
+                  </p>
+                )}
               </div>
 
               {layoutMode === 'complete_merch' && (
-                <div className="bg-zinc-950 border border-emerald-500/30 rounded-xl p-3 space-y-2.5">
+                <div className="bg-zinc-950 border border-emerald-500/30 rounded-xl p-3 space-y-2">
                   <label className="flex items-center justify-between gap-2 cursor-pointer text-[10px] font-black uppercase tracking-wider text-emerald-300">
-                    <span>Keep Photo&apos;s Own Background (Skip AM Pattern)</span>
+                    <span>Keep Photo&apos;s Own Background</span>
                     <input
                       type="checkbox"
                       checked={usePhotoOwnBg}
@@ -1663,43 +2845,254 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                     />
                   </label>
                   {usePhotoOwnBg && (
-                    <div className="grid grid-cols-2 gap-2 pt-1">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => setMerchFitMode('contain')}
-                        className={`py-1.5 px-2.5 rounded-lg text-[9px] font-black uppercase border cursor-pointer ${
+                        className={`py-1.5 rounded-lg text-[9px] font-black uppercase border cursor-pointer ${
                           merchFitMode === 'contain'
                             ? 'bg-white text-black border-white'
                             : 'bg-black text-zinc-400 border-zinc-800'
                         }`}
                       >
-                        Fit Whole Shirt/Product
+                        Fit Whole Product
                       </button>
                       <button
                         type="button"
                         onClick={() => setMerchFitMode('cover')}
-                        className={`py-1.5 px-2.5 rounded-lg text-[9px] font-black uppercase border cursor-pointer ${
+                        className={`py-1.5 rounded-lg text-[9px] font-black uppercase border cursor-pointer ${
                           merchFitMode === 'cover'
                             ? 'bg-white text-black border-white'
                             : 'bg-black text-zinc-400 border-zinc-800'
                         }`}
                       >
-                        Fill Frame Edge-to-Edge
+                        Fill Edge-to-Edge
                       </button>
                     </div>
                   )}
                 </div>
               )}
+
+              <div className="pt-3 border-t border-zinc-800 space-y-2">
+                <span className="text-[9px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                  <Sparkles className="w-3 h-3" /> Official Brand Logos — Click to Drop onto Canvas ({logoLayers.length})
+                </span>
+                <input
+                  ref={logoInputRef}
+                  type="file"
+                  accept="image/png,image/webp,image/svg+xml"
+                  className="hidden"
+                  onChange={handleUploadCustomLogo}
+                />
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleAddBrandLogo('AM Shop Logo', SAT_AM_SHOP_LOGO_URL)}
+                    className="py-2 px-2 rounded-xl bg-[#fe9a00] hover:bg-white text-black text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shadow"
+                  >
+                    <img src={SAT_AM_SHOP_LOGO_URL} alt="" className="h-3.5 w-auto object-contain bg-black rounded px-0.5" />
+                    <span>+ AM Shop</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAddBrandLogo('Saturday AM Logo', SAT_AM_MAIN_LOGO_URL)}
+                    className="py-2 px-2 rounded-xl bg-zinc-900 hover:bg-[#fe9a00] text-white hover:text-black border border-zinc-700 text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    + Sat AM Logo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="py-2 px-2 rounded-xl bg-zinc-950 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    + Custom Logo
+                  </button>
+                </div>
+
+                {logoLayers.map(lg => (
+                  <div
+                    key={lg.id}
+                    onClick={() => setActiveLayerKey(lg.id)}
+                    className={
+                      'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border cursor-pointer ' +
+                      (activeLayerKey === lg.id
+                        ? 'bg-zinc-900 border-[#fe9a00]'
+                        : 'bg-zinc-950 border-zinc-800')
+                    }
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <img src={lg.imageUrl} alt="" className="h-4 w-auto object-contain shrink-0" />
+                      <span className="text-[10px] font-black text-white truncate">
+                        {lg.label} ({Math.round(lg.scale * 100)}%)
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setLogoLayers(prev =>
+                            prev.map(x => (x.id === lg.id ? { ...x, hidden: !x.hidden } : x))
+                          );
+                        }}
+                        className="p-1 rounded bg-black text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
+                        title={lg.hidden ? 'Unhide Logo' : 'Hide Logo'}
+                      >
+                        {lg.hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setLogoLayers(prev => prev.filter(x => x.id !== lg.id));
+                        }}
+                        className="p-1 rounded bg-black text-zinc-500 hover:text-red-400 cursor-pointer"
+                        title="Remove Logo"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-3 border-t border-zinc-800 space-y-2">
+                <span className="text-[9px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                  <PenTool className="w-3 h-3" /> Drop-In Creator Signatures ({signatureLayers.length})
+                </span>
+                <div className="flex gap-2">
+                  <select
+                    value={selectedSigCreator}
+                    onChange={e => setSelectedSigCreator(e.target.value)}
+                    className="flex-1 bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                  >
+                    {masterSignatures.length === 0 ? (
+                      <option value="">No signatures in Vault</option>
+                    ) : (
+                      masterSignatures.map(s => (
+                        <option key={s.creator_name} value={s.creator_name}>
+                          {s.creator_name}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!selectedSigCreator}
+                    onClick={handleAddSignatureLayer}
+                    className="px-3.5 py-2 rounded-xl bg-[#fe9a00] hover:bg-white text-black text-[10px] font-black uppercase tracking-widest cursor-pointer shrink-0 disabled:opacity-40"
+                  >
+                    + Drop Sig
+                  </button>
+                </div>
+
+                {logoLayers.map(lg => (
+                  <button
+                    key={lg.id}
+                    type="button"
+                    onClick={() => setActiveLayerKey(lg.id)}
+                    className={
+                      'px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider border cursor-pointer ' +
+                      (activeLayerKey === lg.id
+                        ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                        : 'bg-zinc-950 text-emerald-300 border-emerald-500/40')
+                    }
+                  >
+                    🏷️ {lg.label}
+                  </button>
+                ))}
+                {signatureLayers.map(sl => (
+                  <div
+                    key={sl.id}
+                    onClick={() => setActiveLayerKey(sl.id)}
+                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border cursor-pointer ${
+                      activeLayerKey === sl.id
+                        ? 'bg-zinc-900 border-[#fe9a00]'
+                        : 'bg-zinc-950 border-zinc-800'
+                    }`}
+                  >
+                    <span className="text-[10px] font-black text-white truncate flex-1">
+                      ✒️ {sl.creatorName}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {(['gold', 'white', 'black'] as const).map(cm => (
+                        <button
+                          key={cm}
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setSignatureLayers(prev =>
+                              prev.map(x => (x.id === sl.id ? { ...x, colorMode: cm } : x))
+                            );
+                          }}
+                          className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase border cursor-pointer ${
+                            sl.colorMode === cm
+                              ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                              : 'bg-black text-zinc-400 border-zinc-700'
+                          }`}
+                        >
+                          {cm}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setSignatureLayers(prev =>
+                            prev.map(x => (x.id === sl.id ? { ...x, hidden: !x.hidden } : x))
+                          );
+                        }}
+                        className="p-1 rounded bg-black text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
+                      >
+                        {sl.hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setSignatureLayers(prev => prev.filter(x => x.id !== sl.id));
+                        }}
+                        className="p-1 rounded bg-black text-zinc-500 hover:text-red-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
 
-            {/* STEP 3: DIMENSIONS, BACKDROP & FLAME WATERMARK */}
             <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-4">
               <div>
                 <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] block mb-2">
-                  3. Shopify Dimensions Preset
+                  3. Dimensions Presets (Organized by Destination)
                 </span>
+
+                <div className="grid grid-cols-3 gap-1.5 bg-zinc-950 p-1 rounded-xl border border-zinc-800 mb-2.5">
+                  {(
+                    [
+                      { id: 'in_app', label: '📱 In-App Presets' },
+                      { id: 'shopify', label: '🛍️ Shopify Presets' },
+                      { id: 'social', label: '📣 Social Media' }
+                    ] as const
+                  ).map(tab => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setPresetTab(tab.id)}
+                      className={`py-2 px-2 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                        presetTab === tab.id
+                          ? 'bg-[#fe9a00] text-black shadow'
+                          : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="space-y-1.5">
-                  {PRESETS.map(p => (
+                  {filteredPresets.map(p => (
                     <button
                       key={p.id}
                       type="button"
@@ -1723,8 +3116,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
               </div>
 
               {!(layoutMode === 'complete_merch' && usePhotoOwnBg) && (
-                <div className="space-y-3 pt-1">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-zinc-400 flex items-center gap-1.5">
+                <div className="space-y-3 pt-2 border-t border-zinc-800">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-zinc-300 flex items-center gap-1.5">
                     <Palette className="w-3.5 h-3.5 text-[#fe9a00]" /> Backdrop Theme &amp; Hype Flame
                   </span>
                   <div className="grid grid-cols-2 gap-2">
@@ -1736,11 +3129,11 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                         className={`px-3 py-2 rounded-xl border flex items-center gap-2 text-[10px] font-black uppercase cursor-pointer ${
                           selectedTheme.id === tp.id
                             ? 'border-[#fe9a00] bg-zinc-900 text-white'
-                            : 'border-zinc-800 bg-zinc-950 text-zinc-400'
+                            : 'border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-white'
                         }`}
                       >
                         <span
-                          className="w-4 h-4 rounded-full border border-white/30 shrink-0"
+                          className="w-4 h-4 rounded-full border border-zinc-500 shrink-0"
                           style={{
                             background: `linear-gradient(135deg, ${tp.inner}, ${tp.outer})`
                           }}
@@ -1751,15 +3144,23 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   </div>
 
                   <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2">
-                    <label className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-zinc-300 cursor-pointer">
-                      <span>Show Official Hype Flame Watermark</span>
-                      <input
-                        type="checkbox"
-                        checked={showFlameWatermark}
-                        onChange={e => setShowFlameWatermark(e.target.checked)}
-                        className="accent-[#fe9a00] w-3.5 h-3.5"
-                      />
-                    </label>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-zinc-300">
+                        Official Hype Flame Watermark
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowFlameWatermark(prev => !prev)}
+                        className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase flex items-center gap-1 border cursor-pointer ${
+                          showFlameWatermark
+                            ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                            : 'bg-black text-zinc-500 border-zinc-800'
+                        }`}
+                      >
+                        {showFlameWatermark ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                        {showFlameWatermark ? 'Visible' : 'Hidden'}
+                      </button>
+                    </div>
                     {showFlameWatermark && (
                       <div className="flex items-center gap-3">
                         <span className="text-[9px] font-bold uppercase text-zinc-400 shrink-0">
@@ -1781,63 +3182,24 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
               )}
             </div>
 
-            {/* STEP 4: COPY & PRICE STICKER */}
-            <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3">
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] block">
-                4. Copy &amp; Price Sticker Content
-              </span>
-
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  {
-                    label: 'New Vol Drop',
-                    top: 'OUT NOW IN THE AM SHOP!',
-                    sub: 'FREE SHIPPING ON ORDERS OVER $75 • +BONUS HYPES!',
-                    price: '$14.99'
-                  },
-                  {
-                    label: 'Apparel / Merch',
-                    top: '',
-                    sub: '',
-                    price: '$24.99'
-                  },
-                  {
-                    label: 'AM Gift Cards',
-                    top: 'SATURDAY AM DIGITAL GIFT CARDS',
-                    sub: 'INSTANT DELIVERY • BONUS VAULTED HYPES INCLUDED!',
-                    price: '$10–$100'
-                  },
-                  {
-                    label: 'Clean Product Only',
-                    top: '',
-                    sub: '',
-                    price: ''
-                  }
-                ].map((qp, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => {
-                      setPromoText(qp.top);
-                      setSubText(qp.sub);
-                      if (qp.price) {
-                        setShowPriceBadge(true);
-                        setBadgeValue(qp.price);
-                      } else {
-                        setShowPriceBadge(false);
-                      }
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-[#fe9a00] text-zinc-300 hover:text-black border border-zinc-800 text-[9px] font-black uppercase tracking-wider cursor-pointer"
-                  >
-                    {qp.label}
-                  </button>
-                ))}
+            <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00]">
+                  4. Copy Blocks &amp; Price Sticker
+                </span>
+                <button
+                  type="button"
+                  onClick={handleAddExtraCopyBlock}
+                  className="px-2.5 py-1 rounded-lg bg-[#fe9a00] hover:bg-white text-black text-[9px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3 stroke-[3]" /> Add Copy Block
+                </button>
               </div>
 
-              <div>
+              <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <label className="text-[9px] font-black uppercase tracking-widest text-zinc-400">
-                    Headline Copy
+                    Main Headline
                   </label>
                   <div className="flex items-center gap-1">
                     {[
@@ -1849,7 +3211,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                         key={wm.id}
                         type="button"
                         onClick={() => setHeadlineWrapMode(wm.id as any)}
-                        className={`px-2 py-0.5 rounded text-[8px] font-black uppercase cursor-pointer ${
+                        className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase cursor-pointer ${
                           headlineWrapMode === wm.id
                             ? 'bg-[#fe9a00] text-black'
                             : 'bg-zinc-900 text-zinc-400'
@@ -1858,38 +3220,126 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                         {wm.label}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => setHideMainHeadline(p => !p)}
+                      className="p-1 rounded bg-zinc-900 text-zinc-300 hover:text-[#fe9a00] cursor-pointer ml-1"
+                      title={hideMainHeadline ? 'Unhide Headline' : 'Hide Headline'}
+                    >
+                      {hideMainHeadline ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                    </button>
                   </div>
                 </div>
                 <input
                   type="text"
                   value={promoText}
                   onChange={e => setPromoText(e.target.value)}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-white focus:border-[#fe9a00] outline-none mt-1"
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-white focus:border-[#fe9a00] outline-none"
                 />
               </div>
 
-              <div>
-                <label className="text-[9px] font-black uppercase tracking-widest text-zinc-400">
-                  Subtext Copy
-                </label>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[9px] font-black uppercase tracking-widest text-zinc-400">
+                    Main Subtext
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setHideMainSubtext(p => !p)}
+                    className="p-1 rounded bg-zinc-900 text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
+                    title={hideMainSubtext ? 'Unhide Subtext' : 'Hide Subtext'}
+                  >
+                    {hideMainSubtext ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                  </button>
+                </div>
                 <input
                   type="text"
                   value={subText}
                   onChange={e => setSubText(e.target.value)}
-                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-white focus:border-[#fe9a00] outline-none mt-1"
+                  className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs font-bold text-white focus:border-[#fe9a00] outline-none"
                 />
               </div>
 
-              <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2.5">
-                <label className="flex items-center gap-2 cursor-pointer text-[10px] font-black uppercase tracking-wider text-zinc-200">
+              {extraCopyBlocks.map((blk, bIdx) => (
+                <div
+                  key={blk.id}
+                  onClick={() => setActiveLayerKey(blk.id)}
+                  className={`bg-zinc-950 border rounded-xl p-3 space-y-2 ${
+                    activeLayerKey === blk.id ? 'border-[#fe9a00]' : 'border-zinc-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-[9px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1">
+                      <Type className="w-3 h-3" /> Copy Block #{bIdx + 2} (Drag on Canvas)
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setExtraCopyBlocks(prev =>
+                            prev.map(x => (x.id === blk.id ? { ...x, hidden: !x.hidden } : x))
+                          );
+                        }}
+                        className="p-1 rounded bg-black text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
+                      >
+                        {blk.hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setExtraCopyBlocks(prev => prev.filter(x => x.id !== blk.id));
+                        }}
+                        className="p-1 rounded bg-black text-zinc-500 hover:text-red-400 cursor-pointer"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
                   <input
-                    type="checkbox"
-                    checked={showPriceBadge}
-                    onChange={e => setShowPriceBadge(e.target.checked)}
-                    className="accent-[#fe9a00] w-3.5 h-3.5"
+                    type="text"
+                    placeholder="Additional Headline..."
+                    value={blk.headline}
+                    onChange={e =>
+                      setExtraCopyBlocks(prev =>
+                        prev.map(x => (x.id === blk.id ? { ...x, headline: e.target.value } : x))
+                      )
+                    }
+                    className="w-full bg-black border border-zinc-800 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white"
                   />
-                  <span>Show Price Tag</span>
-                </label>
+                  <input
+                    type="text"
+                    placeholder="Additional Subtext (optional)..."
+                    value={blk.subtext}
+                    onChange={e =>
+                      setExtraCopyBlocks(prev =>
+                        prev.map(x => (x.id === blk.id ? { ...x, subtext: e.target.value } : x))
+                      )
+                    }
+                    className="w-full bg-black border border-zinc-800 rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-zinc-300"
+                  />
+                </div>
+              ))}
+
+              <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-zinc-200">
+                    Price / Promo Badge Sticker
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowPriceBadge(p => !p)}
+                    className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase flex items-center gap-1 border cursor-pointer ${
+                      showPriceBadge
+                        ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                        : 'bg-black text-zinc-500 border-zinc-800'
+                    }`}
+                  >
+                    {showPriceBadge ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                    {showPriceBadge ? 'Visible' : 'Hidden'}
+                  </button>
+                </div>
 
                 {showPriceBadge && (
                   <div className="grid grid-cols-2 gap-2">
@@ -1897,7 +3347,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                       type="text"
                       value={badgeValue}
                       onChange={e => setBadgeValue(e.target.value)}
-                      placeholder="$14.99"
+                      placeholder="$14.99 or $50 OFF"
                       className="w-full bg-black border border-zinc-700 rounded-lg px-2.5 py-1.5 text-xs font-black text-[#fe9a00] text-center focus:border-[#fe9a00] outline-none"
                     />
                     <input
@@ -1913,64 +3363,96 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
             </div>
           </div>
 
-          {/* RIGHT INTERACTIVE CANVAS + LAYER SIZE INSPECTOR */}
           <div className="xl:col-span-7 space-y-4 xl:sticky xl:top-6">
-            {/* MULTI-LAYER SELECTOR & SIZE SLIDER BAR */}
             <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
-                  <Sliders className="w-3.5 h-3.5" /> Select &amp; Resize Any Layer (Or Click &amp; Drag on Canvas!)
+                  <Sliders className="w-3.5 h-3.5" /> Click Any Layer Pill or Drag Directly on Canvas to Position &amp; Scale
                 </span>
-                <button
-                  type="button"
-                  onClick={() => resetSingleLayer(activeLayer)}
-                  className="text-[9px] font-black uppercase tracking-wider text-zinc-400 hover:text-[#fe9a00] flex items-center gap-1 cursor-pointer"
-                >
-                  <RotateCcw className="w-3 h-3" /> Reset {LAYER_LABELS[activeLayer]}
-                </button>
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {(['art', 'headline', 'subtext', 'badge', 'flame'] as LayerKey[]).map(key => (
+                {(['art', 'headline', 'subtext', 'badge', 'flame'] as BaseLayerKey[]).map(key => (
                   <button
                     key={key}
                     type="button"
-                    onClick={() => setActiveLayer(key)}
-                    className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider border cursor-pointer transition-all ${
-                      activeLayer === key
+                    onClick={() => setActiveLayerKey(key)}
+                    className={`px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider border cursor-pointer transition-all ${
+                      activeLayerKey === key
                         ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
                         : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
                     }`}
                   >
-                    {LAYER_LABELS[key]}
+                    {BASE_LAYER_LABELS[key]}
+                  </button>
+                ))}
+                {characterLayers.map(cl => (
+                  <button
+                    key={cl.id}
+                    type="button"
+                    onClick={() => setActiveLayerKey(cl.id)}
+                    className={`px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider border cursor-pointer ${
+                      activeLayerKey === cl.id
+                        ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                        : 'bg-zinc-950 text-cyan-300 border-cyan-500/40'
+                    }`}
+                  >
+                    🧍 {cl.name}
+                  </button>
+                ))}
+                {signatureLayers.map(sl => (
+                  <button
+                    key={sl.id}
+                    type="button"
+                    onClick={() => setActiveLayerKey(sl.id)}
+                    className={`px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider border cursor-pointer ${
+                      activeLayerKey === sl.id
+                        ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                        : 'bg-zinc-950 text-yellow-300 border-yellow-500/40'
+                    }`}
+                  >
+                    ✒️ {sl.creatorName}
+                  </button>
+                ))}
+                {extraCopyBlocks.map((cp, idx) => (
+                  <button
+                    key={cp.id}
+                    type="button"
+                    onClick={() => setActiveLayerKey(cp.id)}
+                    className={`px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider border cursor-pointer ${
+                      activeLayerKey === cp.id
+                        ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                        : 'bg-zinc-950 text-purple-300 border-purple-500/40'
+                    }`}
+                  >
+                    📝 Copy #{idx + 2}
                   </button>
                 ))}
               </div>
 
               <div className="flex items-center gap-3 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-white min-w-[140px]">
-                  {LAYER_LABELS[activeLayer]} Size: <strong className="text-[#fe9a00]">{activeScalePct}%</strong>
+                <span className="text-[10px] font-black uppercase tracking-wider text-white min-w-[165px] truncate">
+                  {getLayerLabel(activeLayerKey)}: <strong className="text-[#fe9a00]">{activeScalePct}%</strong>
                 </span>
                 <input
                   type="range"
-                  min="0.4"
-                  max="2.2"
+                  min="0.25"
+                  max="2.5"
                   step="0.05"
-                  value={transforms[activeLayer]?.scale || 1}
-                  onChange={e => updateLayerScale(activeLayer, Number(e.target.value))}
+                  value={getActiveLayerScale()}
+                  onChange={e => updateLayerScaleByKey(activeLayerKey, Number(e.target.value))}
                   className="flex-1 accent-[#fe9a00] cursor-pointer"
                 />
               </div>
             </div>
 
-            {/* INTERACTIVE CANVAS STAGE */}
             <div className="bg-black border-2 border-zinc-800 rounded-2xl p-4 flex flex-col items-center">
               <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
                 <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00]">
-                  Live Interactive Canvas ({selectedPreset.width} × {selectedPreset.height} px)
+                  Live Canvas ({selectedPreset.width} × {selectedPreset.height} px)
                 </span>
                 <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2.5 py-1 rounded-full flex items-center gap-1.5">
-                  <Move className="w-3 h-3" /> Drag Books, Text, Flame &amp; Price Tag
+                  <Move className="w-3 h-3" /> Drag Any Book, Print, Character, Signature or Text
                 </span>
               </div>
 
@@ -1983,23 +3465,64 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   onPointerMove={handleCanvasPointerMove}
                   onPointerUp={handleCanvasPointerUp}
                   onPointerCancel={handleCanvasPointerUp}
-                  onPointerLeave={() => setHoverLayer(null)}
+                  onPointerLeave={() => setHoverKey(null)}
                   style={{
                     aspectRatio: `${selectedPreset.width} / ${selectedPreset.height}`,
                     maxHeight: '540px',
                     maxWidth: '100%',
                     width: 'auto',
                     height: 'auto',
-                    touchAction: draggingLayer ? 'none' : 'auto'
+                    touchAction: draggingKey ? 'none' : 'auto'
                   }}
                   className={`block rounded-lg shadow-2xl border border-zinc-800 select-none ${
-                    draggingLayer
-                      ? 'cursor-grabbing'
-                      : hoverLayer
-                      ? 'cursor-grab'
-                      : 'cursor-default'
+                    draggingKey ? 'cursor-grabbing' : hoverKey ? 'cursor-grab' : 'cursor-default'
                   }`}
                 />
+              </div>
+            </div>
+
+            <div className="bg-gradient-to-r from-zinc-950 via-amber-950/25 to-zinc-950 border-2 border-[#fe9a00] rounded-2xl p-4 space-y-3 shadow-[0_0_30px_rgba(254,154,0,0.15)]">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                  <CloudUpload className="w-4 h-4" /> Save Directly to App Graphic Assets Library
+                </span>
+                <span className="text-[9px] font-bold text-zinc-400">
+                  Instantly selectable in Home Editor, Contest Studio, Upsells &amp; Video Ads!
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <input
+                  type="text"
+                  value={libraryAssetTitle}
+                  onChange={e => setLibraryAssetTitle(e.target.value)}
+                  placeholder="Asset title (e.g. December Contest Banner)..."
+                  className="sm:col-span-5 bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:border-[#fe9a00] outline-none"
+                />
+                <select
+                  value={libraryCategory}
+                  onChange={e => setLibraryCategory(e.target.value as GraphicAssetCategory)}
+                  className="sm:col-span-4 bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-bold text-white cursor-pointer focus:border-[#fe9a00] outline-none"
+                >
+                  {GRAPHIC_ASSET_CATEGORIES.map(cat => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={savingToLibrary}
+                  onClick={handleSaveToAppAssetLibrary}
+                  className="sm:col-span-3 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-white text-black font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-1.5 cursor-pointer shadow-lg disabled:opacity-50"
+                >
+                  {savingToLibrary ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <CloudUpload className="w-3.5 h-3.5" />
+                  )}
+                  {savingToLibrary ? 'Saving...' : 'Save to Library'}
+                </button>
               </div>
             </div>
 
@@ -2008,23 +3531,23 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                 type="button"
                 onClick={() => {
                   const activeOne = uploadedArt.find(a => a.id === selectedIds[0]);
-                  exportCleanJpg(activeOne?.name || layoutMode);
+                  exportCleanJpg(libraryAssetTitle || activeOne?.name || layoutMode);
                 }}
                 className="w-full py-4 bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_25px_rgba(254,154,0,0.35)] transition-colors"
               >
-                <Download className="w-4 h-4" /> Download This Shopify JPG
+                <Download className="w-4 h-4" /> Download Clean JPG
               </button>
 
               <button
                 type="button"
-                disabled={uploadedArt.length === 0 || isExportingBatch}
+                disabled={uploadedArt.filter(a => !a.hidden).length === 0 || isExportingBatch}
                 onClick={handleBatchExportAllSingleShots}
                 className="w-full py-4 bg-zinc-950 hover:bg-emerald-500 text-emerald-400 hover:text-black border border-emerald-500/40 font-black uppercase tracking-widest text-xs rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-40"
               >
                 <Layers className="w-4 h-4" />
                 {isExportingBatch
                   ? 'Batch Exporting...'
-                  : `Batch Export All (${uploadedArt.length}) Items`}
+                  : `Batch Export All (${uploadedArt.filter(a => !a.hidden).length}) Items`}
               </button>
             </div>
           </div>

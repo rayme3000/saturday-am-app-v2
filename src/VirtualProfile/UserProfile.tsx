@@ -21,6 +21,7 @@ import { supabase, trackTelemetry } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
 import { APP_ICONS } from '../appIcons';
 import { GlobalFlexCard } from '../Components/GlobalFlexCard';
+import { WinnerPrizeClaimBanner } from './WinnerPrizeClaimBanner';
 import { isDefaultBuiltInSkin, isFreeStoreSkin } from '../MainViews/InAppStoreSection';
 
 const fullIconUrl =
@@ -1111,6 +1112,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
       </div>
 
       <div className="max-w-4xl mx-auto relative pt-6 sm:pt-8">
+        {isLoggedIn && <WinnerPrizeClaimBanner />}
         <div className="flex flex-col sm:flex-row items-center sm:items-end gap-6 mb-8 px-6">
           <div className="relative group cursor-pointer" onClick={() => openEditor('frame')}>
             {renderAvatarWithFrame(userProfile.avatarUrl, userProfile.frameId)}

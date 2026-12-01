@@ -92,6 +92,7 @@ let memRecentCharacters: any = null;
 let lastHomeFetchTime = 0;
 
 export const invalidateHomeHeroCache = () => {
+  try { localStorage.removeItem("am_notifications_cache"); } catch {}
   memHeroSlides = null;
   memHomeSections = null;
   lastHomeFetchTime = 0;
@@ -113,6 +114,16 @@ const homeTutorialSlides = [
 ];
 
 export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, userTier }: any) => {
+  const [notifRefreshTick, setNotifRefreshTick] = useState(0);
+  useEffect(() => {
+    const onNotifRefresh = () => { memNotifications = null; setNotifRefreshTick(t => t + 1); };
+    window.addEventListener('notificationsUpdated', onNotifRefresh);
+    window.addEventListener('focus', onNotifRefresh);
+    return () => {
+      window.removeEventListener('notificationsUpdated', onNotifRefresh);
+      window.removeEventListener('focus', onNotifRefresh);
+    };
+  }, []);
   const { seriesList = [], vaultAvatars = [], cardSkins = [], vaultFrames = [], isLoading } = useSeriesData();
   const { trackEvent } = useTelemetry(currentUser?.id);
 
@@ -672,7 +683,7 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
       })
       .slice(0, 20);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [notifications, personalWinnerNotifs, visibleLatestChapters, latestChapters, recentCreators, recentCharacters, cardSkins, vaultAvatars, vaultFrames, seriesList, dismissedNotifs, nowTick, isPlusSubscriber, currentUser?.id]);
+  }, [notifications, personalWinnerNotifs, visibleLatestChapters, latestChapters, recentCreators, recentCharacters, cardSkins, vaultAvatars, vaultFrames, seriesList, dismissedNotifs, nowTick, isPlusSubscriber, currentUser?.id, notifRefreshTick]);
 
   const hasUnreadWinnerGoldNotif = useMemo(
     () => visibleNotifications.some((n: any) => Boolean(n.isContestWinnerNotif)),

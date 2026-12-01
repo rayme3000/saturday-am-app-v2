@@ -308,7 +308,7 @@ export const HamburgerMenu = memo(
               }}
               className="flex items-center gap-4 text-2xl sm:text-3xl font-black uppercase italic tracking-tighter text-[#fe9a00] hover:text-white text-left transition-colors mt-4 cursor-pointer"
             >
-              Shopify Ad Studio <Layout className="w-5 h-5 sm:w-6 sm:h-6" />
+              Banner & Ad Designer <Layout className="w-5 h-5 sm:w-6 sm:h-6" />
             </button>
           )}
         </div>

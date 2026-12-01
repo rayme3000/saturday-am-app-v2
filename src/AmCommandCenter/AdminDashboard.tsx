@@ -13,6 +13,7 @@ import { ModerationDashboard } from './ModerationDashboard';
 import { UserManager } from './UserManager';
 import { StoreManager } from './StoreManager';
 import { ShopifyAssetGen } from './ShopifyAssetGen';
+import { GraphicAssetLibraryPicker } from '../Components/GraphicAssetLibraryPicker';
 import { LeaderboardPrizeManager } from './LeaderboardPrizeManager';
 import { CreatorPayoutTracker } from './CreatorPayoutTracker';
 import { resolveCreatorStripeAccountId } from '../MainViews/CreatorsPage';
@@ -3304,6 +3305,12 @@ const UpsellPopupManager = ({ Dropzone, setIsDirty }: any) => {
               <label className="block text-[10px] font-black uppercase tracking-widest text-[#fe9a00] mb-1.5">
                 Upload 16:9 Popup Artwork (Recommended: 1200 x 675 px) *
               </label>
+              <GraphicAssetLibraryPicker
+                defaultCategory="upsell_ad"
+                buttonLabel="Choose 16:9 Upsell Graphic from Library"
+                currentUrl={imageUrl}
+                onSelect={url => setImageUrl(url)}
+              />
               <Dropzone
                 label={imageUrl ? '✓ Art Uploaded (Click to Replace)' : '+ Upload 1200x675 Popup Art'}
                 height="p-5"
@@ -3724,7 +3731,7 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                       : 'bg-black text-emerald-400 hover:text-white border border-emerald-500/40'
                   }`}
                 >
-                  <Layers className="w-3.5 h-3.5" /> Shopify Banner &amp; Mockup Maker
+                  <Layers className="w-3.5 h-3.5" /> Banner &amp; Ad Designer
                 </button>
                 <button
                   type="button"

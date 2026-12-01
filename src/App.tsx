@@ -6,6 +6,7 @@ import { recordReferralClick, getActiveReferralAttribution } from './referralAtt
 
 // --- IMPORT OUR COMPONENTS ---
 import { FloatingPillNav } from './Components/FloatingPillNav';
+import { PrizeNotificationDot } from './Components/PrizeNotificationDot';
 import { HamburgerMenu } from './Components/HamburgerMenu';
 import { ShareModal } from './Components/ShareModal';
 import { PromoModal } from './Components/PromoModal';
@@ -1623,7 +1624,8 @@ export default function App() {
       </AppErrorBoundary>
 
       {!['settings', 'admin', 'ad-studio', 'sub'].includes(currentView) && (
-        <FloatingPillNav 
+        <>
+          <FloatingPillNav 
           currentView={currentView} 
           onNavigate={handleNavigate} 
           currentUser={currentUser} 
@@ -1631,6 +1633,8 @@ export default function App() {
           onOpenFlexCard={() => setIsFlexCardOpen(true)}
           onUpsell={handleTriggerUpsell}
         />
+          <PrizeNotificationDot currentUser={currentUser} currentView={currentView} onNavigate={handleNavigate} />
+        </>
       )}
 
       {!['admin', 'ad-studio', 'sub', 'settings', 'legal'].includes(currentView) && currentUser && userTier !== 'visitor' && (
