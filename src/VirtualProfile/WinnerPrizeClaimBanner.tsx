@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { Package, CheckCircle2, AlertTriangle, Loader2, X, ShieldCheck, Trophy } from 'lucide-react';
+import { Package, CheckCircle2, AlertTriangle, Loader2, X, ShieldCheck, Trophy, Copy, Check, ExternalLink, ShoppingBag } from 'lucide-react';
 import { supabase } from '../supabase';
 
 export const WinnerPrizeClaimBanner: React.FC = () => {
   const [pendingClaims, setPendingClaims] = useState<any[]>([]);
   const [recentSubmitted, setRecentSubmitted] = useState<any | null>(null);
   const [activeClaim, setActiveClaim] = useState<any | null>(null);
+  const [wonShopCoupons, setWonShopCoupons] = useState<{ id: string; title: string; code: string; label: string; createdAt: string }[]>([]);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const [legalFullName, setLegalFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -54,12 +56,31 @@ export const WinnerPrizeClaimBanner: React.FC = () => {
       return;
     }
 
-    const { data, error } = await supabase
-      .from('winner_prize_claims')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false });
-
+    const [{ data, error }, { data: winnerNotifs }] = await Promise.all([
+      supabase.from('winner_prize_claims').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
+      supabase.from('app_notifications').select('id, title, message, source_key, created_at').ilike('source_key', 'winner_%_' + user.id).order('created_at', { ascending: false }).limit(12)
+    ]);
+    const extractedCoupons: { id: string; title: string; code: string; label: string; createdAt: string }[] = [];
+    const seenCodes = new Set<string>();
+    (winnerNotifs || []).forEach((n: any) => {
+      const msg = String(n.message || '');
+      const m = msg.match(/Shop Code(?:\s*\(([^)]+)\))?:\s*([A-Z0-9_-]{3,40})/i);
+      if (m && m[2]) {
+        const cleanCode = m[2].trim();
+        const dismissedKey = 'am_hide_won_coupon_' + n.id;
+        if (!seenCodes.has(cleanCode) && !localStorage.getItem(dismissedKey)) {
+          seenCodes.add(cleanCode);
+          extractedCoupons.push({
+            id: String(n.id),
+            title: String(n.title || 'Contest Winner Reward'),
+            label: (m[1] || 'AM Shop Winner Discount').trim(),
+            code: cleanCode,
+            createdAt: n.created_at || ''
+          });
+        }
+      }
+    });
+    setWonShopCoupons(extractedCoupons);
     if (error || !Array.isArray(data)) return;
 
     const pending = data.filter(r => r.status === 'pending');
@@ -200,13 +221,60 @@ export const WinnerPrizeClaimBanner: React.FC = () => {
     }
   };
 
-  if (pendingClaims.length === 0 && !recentSubmitted && !activeClaim) return null;
+  if (pendingClaims.length === 0 && !recentSubmitted && !activeClaim && wonShopCoupons.length === 0) return null;
 
   const activeIsEmailOnly = activeClaim ? isEmailOnlyShopClaim(activeClaim) : false;
   const activeDiscountLabel = activeClaim ? getDiscountTierText(activeClaim) : '';
 
   return (
     <div className="px-6 mb-6 space-y-3">
+      {wonShopCoupons.map(cp => (
+        <div key={cp.id} className="bg-gradient-to-r from-zinc-950 via-black to-amber-950/40 border-2 border-[#fe9a00]/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-[0_0_25px_rgba(254,154,0,0.22)] animate-fade-in">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="p-3 rounded-xl bg-[#fe9a00]/15 border border-[#fe9a00]/50 text-[#fe9a00] shrink-0">
+              <ShoppingBag className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] block">
+                🛍️ Automatic Winner Reward • {cp.label}
+              </span>
+              <div className="flex flex-wrap items-center gap-2 mt-1">
+                <span className="font-mono font-black text-sm sm:text-base tracking-widest text-white bg-zinc-900 border border-[#fe9a00]/60 px-3 py-1 rounded-lg select-all">
+                  {cp.code}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => { navigator.clipboard.writeText(cp.code); setCopiedCode(cp.code); setTimeout(() => setCopiedCode(null), 2200); }}
+                  className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-[#fe9a00] text-zinc-200 hover:text-black border border-zinc-700 text-[10px] font-black uppercase tracking-wider flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  {copiedCode === cp.code ? <><Check className="w-3.5 h-3.5 text-emerald-400" /> Copied!</> : <><Copy className="w-3.5 h-3.5" /> Copy Code</>}
+                </button>
+              </div>
+              <p className="text-[10px] text-zinc-400 font-bold mt-1">
+                Click &ldquo;Redeem at AM Shop&rdquo; to auto-apply your discount code at checkout!
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={'https://shopsaturdayam.com/discount/' + encodeURIComponent(cp.code) + '?utm_source=saturday_am_app&utm_medium=contest_winner'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-3 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10px] sm:text-xs flex items-center gap-1.5 shadow-[0_0_18px_rgba(254,154,0,0.35)] transition-colors"
+            >
+              Redeem at AM Shop <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            <button
+              type="button"
+              onClick={() => { localStorage.setItem('am_hide_won_coupon_' + cp.id, '1'); setWonShopCoupons(prev => prev.filter(x => x.id !== cp.id)); }}
+              title="Dismiss card (code stays in your Bell Notifications)"
+              className="p-2 rounded-lg text-zinc-500 hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      ))}
       {pendingClaims.map(claim => {
         const emailOnly = isEmailOnlyShopClaim(claim);
         return (

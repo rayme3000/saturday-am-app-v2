@@ -25,6 +25,7 @@ import {
   FolderOpen
 } from 'lucide-react';
 import { supabase } from '../supabase';
+import { invalidateHomeHeroCache } from '../MainViews/HomePage';
 import { GraphicAssetLibraryPicker } from '../Components/GraphicAssetLibraryPicker';
 import { useSeriesData } from '../userSeriesData';
 import {
@@ -83,15 +84,25 @@ const toSlideLocalInput = (iso?: string | null): string => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-const UPCOMING_SCHEDULE_MONTHS = [
-  { key: 'default', label: 'Default / Evergreen Template (Fallback)' },
-  { key: '2026-11', label: 'November 2026 Contest' },
-  { key: '2026-12', label: 'December 2026 Contest' },
-  { key: '2027-01', label: 'January 2027 Contest' },
-  { key: '2027-02', label: 'February 2027 Contest' },
-  { key: '2027-03', label: 'March 2027 Contest' },
-  { key: '2027-04', label: 'April 2027 Contest' }
-];
+const getActiveCalendarMonthKey = (): string => {
+  const now = new Date();
+  return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+};
+
+const buildRollingScheduleMonths = () => {
+  const now = new Date();
+  const list: { key: string; label: string }[] = [];
+  for (let offset = -1; offset <= 6; offset++) {
+    const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+    const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+    const monthName = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    list.push({ key, label: offset === 0 ? monthName + ' Contest (Current Month)' : monthName + ' Contest' });
+  }
+  list.push({ key: 'default', label: 'Default / Evergreen Fallback Template' });
+  return list;
+};
+
+const UPCOMING_SCHEDULE_MONTHS = buildRollingScheduleMonths();
 
 interface StudioAssetOption {
   id: string;
@@ -233,14 +244,24 @@ const WinnerFulfillmentAndSocialStudio = ({
   setConfig,
   activeSlice,
   leaderboardHeroUrl,
-  onClearLeaderboardSlides
+  onClearLeaderboardSlides,
+  onAdvanceStudioMonth
 }: {
   config: LeaderboardPrizesConfig;
   setConfig: React.Dispatch<React.SetStateAction<LeaderboardPrizesConfig>>;
   activeSlice: any;
   leaderboardHeroUrl?: string;
   onClearLeaderboardSlides?: (replacementBannerUrl?: string) => Promise<void>;
+  onAdvanceStudioMonth?: (nextMonthKey: string) => void;
 }) => {
+  const [dbArchives, setDbArchives] = useState<PastWinnersMonthEntry[]>([]);
+  const fetchDbArchives = useCallback(async () => {
+    const { data } = await supabase.from('contest_archives').select('month_key, month_label, season_title, hero_banner_url, winners, finalized_at').order('finalized_at', { ascending: false }).limit(24);
+    if (Array.isArray(data)) {
+      setDbArchives(data.map((r: any) => ({ monthKey: r.month_key, monthLabel: r.month_label, seasonTitle: r.season_title, heroBannerUrl: r.hero_banner_url, finalizedAt: r.finalized_at, winners: Array.isArray(r.winners) ? r.winners : [] })));
+    }
+  }, []);
+  useEffect(() => { fetchDbArchives(); }, [fetchDbArchives]);
   const defaultTargetMonth = useMemo(() => {
     const now = new Date();
     const curKey = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
@@ -261,7 +282,28 @@ const WinnerFulfillmentAndSocialStudio = ({
   const [loadingTop5, setLoadingTop5] = useState(false);
   const [isAwarding, setIsAwarding] = useState(false);
   const [selectedSocialMonthKey, setSelectedSocialMonthKey] = useState<string>('live');
+  const [winnerShopCodes, setWinnerShopCodes] = useState<Record<string, string>>({});
   const [submittedClaimsList, setSubmittedClaimsList] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (liveTop5.length === 0) return;
+    const tiersList: LeaderboardPrizeTierConfig[] = finalizeSlice.tiers || [];
+    const rank4 = tiersList.find(t => t.place === 4);
+    setWinnerShopCodes(prev => {
+      const next = { ...prev };
+      liveTop5.forEach(w => {
+        if (next[w.user_id] !== undefined && next[w.user_id] !== '') return;
+        const tCfg = w.rank === 5 ? rank4 || tiersList.find(t => t.place === 5) : tiersList.find(t => t.place === w.rank);
+        const rawBaked = String(tCfg?.storeDiscountCode || '').trim();
+        if (!rawBaked) return;
+        const parts = rawBaked.split(',').map(s => s.trim()).filter(Boolean);
+        if (w.rank === 4 && parts.length >= 1) next[w.user_id] = parts[0];
+        else if (w.rank === 5 && parts.length >= 2) next[w.user_id] = parts[1];
+        else if (parts[0]) next[w.user_id] = parts[0];
+      });
+      return next;
+    });
+  }, [liveTop5, finalizeSlice]);
   const [resendKeyInput, setResendKeyInput] = useState<string>(() => String(config.resendApiKey || ""));
   const [fulfillmentEmailsInput, setFulfillmentEmailsInput] = useState<string>(() => String(config.fulfillmentEmails || "rayme3000@gmail.com, publisher@saturday-am.com"));
   const [savingResendKey, setSavingResendKey] = useState(false);
@@ -793,57 +835,37 @@ const WinnerFulfillmentAndSocialStudio = ({
         }
 
         const discountLabel = String(tierCfg?.storeDiscountLabel || '').trim();
+        const rawTierCode = String(tierCfg?.storeDiscountCode || '').trim();
+        const tierCodeParts = rawTierCode.split(',').map(s => s.trim()).filter(Boolean);
+        const fallbackTierCode = winner.rank === 5 && tierCodeParts.length >= 2 ? tierCodeParts[1] : tierCodeParts[0] || '';
+        const resolvedShopCode = String(winnerShopCodes[winner.user_id] ?? fallbackTierCode).trim();
+
         const hasPhysicalItems = tierPrizeItems.some(
-          it =>
-            it.itemType === 'physical' ||
-            Boolean(it.shippingNote) ||
-            String(it.linkedStoreProductId || '').startsWith('shopify_')
+          it => it.itemType === 'physical' || Boolean(it.shippingNote) || String(it.linkedStoreProductId || '').startsWith('shopify_')
         );
-        const needsWinnerForm = hasPhysicalItems || Boolean(discountLabel);
 
-        if (needsWinnerForm) {
+        if (hasPhysicalItems) {
           const physicalSummary = tierPrizeItems
-            .filter(
-              it =>
-                it.itemType === 'physical' ||
-                Boolean(it.shippingNote) ||
-                String(it.linkedStoreProductId || '').startsWith('shopify_')
-            )
-            .map(it => it.title)
-            .filter(Boolean)
-            .join(' + ');
-
-          const summaryText = hasPhysicalItems
-            ? (physicalSummary || winner.prizeTitle) + (discountLabel ? ' + ' + discountLabel : '')
-            : discountLabel;
-
-          const metaTag = hasPhysicalItems
-            ? (discountLabel ? 'PHYSICAL_PLUS::' + discountLabel : '')
-            : 'EMAIL_ONLY::' + discountLabel;
-
-          await supabase.from('winner_prize_claims').upsert(
-            [
-              {
-                user_id: winner.user_id,
-                username: winner.username,
-                contest_month_key: targetMonthInfo.monthKey,
-                contest_month_label: targetMonthInfo.monthLabel,
-                rank: winner.rank,
-                prize_summary: summaryText,
-                shop_discount_code: metaTag || null,
-                status: 'pending',
-                is_test: false
-              }
-            ],
-            { onConflict: 'user_id,contest_month_key,is_test' }
-          );
+            .filter(it => it.itemType === 'physical' || Boolean(it.shippingNote) || String(it.linkedStoreProductId || '').startsWith('shopify_'))
+            .map(it => it.title).filter(Boolean).join(' + ');
+          await supabase.from('winner_prize_claims').upsert([{
+            user_id: winner.user_id,
+            username: winner.username,
+            contest_month_key: targetMonthInfo.monthKey,
+            contest_month_label: targetMonthInfo.monthLabel,
+            rank: winner.rank,
+            prize_summary: physicalSummary || winner.prizeTitle,
+            shop_discount_code: null,
+            status: 'pending',
+            is_test: false
+          }], { onConflict: 'user_id,contest_month_key,is_test' });
         }
 
-        const formPromptSentence = hasPhysicalItems
-          ? ' Tap here to submit your shipping address & email so we can ship your prize and email your Shop code!'
-          : discountLabel
-          ? ' Tap here to confirm your email so we can send your ' + discountLabel + '!'
-          : '';
+        const autoCodeSentence = resolvedShopCode
+          ? ' Shop Code (' + (discountLabel || 'Winner Discount') + '): ' + resolvedShopCode + ' — ready to copy & redeem in your Profile!'
+          : discountLabel ? ' Plus you won: ' + discountLabel + '!' : '';
+        const formPromptSentence = hasPhysicalItems ? ' Tap here to complete your Physical Prize Shipping Form!' : '';
+        const combinedExtraSentence = autoCodeSentence + formPromptSentence;
 
         const notifPayload = {
           title: '🏆 Congrats! #' + winner.rank + ' Super Fan Winner!',
@@ -857,7 +879,7 @@ const WinnerFulfillmentAndSocialStudio = ({
             ') and +' +
             tierGoldBonus +
             ' Vaulted Hypes are now unlocked in your Profile!' +
-            formPromptSentence,
+            combinedExtraSentence,
           thumbnail_url:
             winner.avatar_url ||
             'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
@@ -884,12 +906,21 @@ const WinnerFulfillmentAndSocialStudio = ({
         winners: liveTop5
       };
 
+      await supabase.from('contest_archives').upsert([{
+        month_key: targetMonthInfo.monthKey,
+        month_label: targetMonthInfo.monthLabel,
+        season_title: finalizeSlice.seasonTitle || 'Top 5 Super Fans',
+        hero_banner_url: leaderboardHeroUrl || finalizeSlice.heroBannerUrl || '',
+        winners: liveTop5,
+        tiers_snapshot: finalizeSlice.tiers || [],
+        finalized_at: newHistoryEntry.finalizedAt
+      }], { onConflict: 'month_key' });
+      await fetchDbArchives();
+
       const existingHistory = Array.isArray(config.pastWinnersHistory)
-        ? config.pastWinnersHistory.filter(
-            (h: PastWinnersMonthEntry) => h.monthKey !== targetMonthInfo.monthKey
-          )
+        ? config.pastWinnersHistory.filter((h: PastWinnersMonthEntry) => h.monthKey !== targetMonthInfo.monthKey)
         : [];
-      const updatedHistory = [newHistoryEntry, ...existingHistory].slice(0, 6);
+      const updatedHistory = [newHistoryEntry, ...existingHistory].slice(0, 2);
 
       const nextContestMonthKey = getNextMonthKey(targetMonthInfo.monthKey);
       const nextScheduledSlice = config.scheduledMonths?.[nextContestMonthKey];
@@ -898,12 +929,12 @@ const WinnerFulfillmentAndSocialStudio = ({
         nextScheduledSlice!.status !== 'draft' &&
         !nextScheduledSlice!.cookingPrizesMode &&
         Array.isArray(nextScheduledSlice!.tiers) &&
-        nextScheduledSlice!.tiers.some(
-          (t: any) => t.place <= 4 && Array.isArray(t.prizeItems) && t.prizeItems.length > 0
-        );
+        nextScheduledSlice!.tiers.some((t: any) => t.place <= 4 && Array.isArray(t.prizeItems) && t.prizeItems.length > 0);
 
-      const cleanedMonthsMap = { ...(config.scheduledMonths || {}) };
-      delete cleanedMonthsMap[targetMonthInfo.monthKey];
+      const cleanedMonthsMap: Record<string, any> = {};
+      Object.entries(config.scheduledMonths || {}).forEach(([mKey, mVal]) => {
+        if (mKey > targetMonthInfo.monthKey) cleanedMonthsMap[mKey] = mVal;
+      });
 
       let nextConfig: LeaderboardPrizesConfig;
       const rolloverIso = new Date().toISOString();
@@ -958,6 +989,8 @@ const WinnerFulfillmentAndSocialStudio = ({
 
       window.dispatchEvent(new Event('notificationsUpdated'));
       setSelectedSocialMonthKey(targetMonthInfo.monthKey);
+      setTargetFinalizeMonthKey(nextContestMonthKey);
+      if (onAdvanceStudioMonth) onAdvanceStudioMonth(nextContestMonthKey);
       alert(
         'SUCCESS! Finalized ' +
           targetMonthInfo.monthLabel +
@@ -1078,7 +1111,7 @@ const WinnerFulfillmentAndSocialStudio = ({
             contest_month_label: targetMonthInfo.monthLabel + ' (Sandbox Test)',
             rank: 1,
             prize_summary: physSummary,
-            shop_discount_code: rank1?.storeDiscountLabel ? 'PHYSICAL_PLUS::' + rank1.storeDiscountLabel : null,
+            shop_discount_code: null,
             status: 'pending',
             is_test: true
           }
@@ -1101,7 +1134,7 @@ const WinnerFulfillmentAndSocialStudio = ({
           (rank1?.title || 'Maximo Prize Drop') +
           '), +' +
           tierGoldBonus +
-          ' Vaulted Hypes are unlocked! Tap to submit your shipping address & email so we can fulfill your physical prize and email your Shop code.',
+          ' Vaulted Hypes are unlocked! Shop Code (' + (rank1?.storeDiscountLabel || '20% OFF SHOP CODE') + '): ' + (String(rank1?.storeDiscountCode || '').split(',')[0].trim() || 'TEST-VIP-20OFF') + ' — ready to redeem in your Profile! Tap to complete your Physical Prize Shipping Form.',
         thumbnail_url:
           prof.avatar_url ||
           'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
@@ -1164,9 +1197,14 @@ const WinnerFulfillmentAndSocialStudio = ({
     alert('Cleaned up test notification, test shipping claim, and restored your pre-test Hypes/unlocks!');
   };
 
-  const pastHistory: PastWinnersMonthEntry[] = Array.isArray(config.pastWinnersHistory)
-    ? config.pastWinnersHistory
-    : [];
+  const pastHistory: PastWinnersMonthEntry[] = useMemo(() => {
+    const map = new Map<string, PastWinnersMonthEntry>();
+    dbArchives.forEach(a => { if (a?.monthKey) map.set(a.monthKey, a); });
+    (Array.isArray(config.pastWinnersHistory) ? config.pastWinnersHistory : []).forEach(a => {
+      if (a?.monthKey && !map.has(a.monthKey)) map.set(a.monthKey, a);
+    });
+    return Array.from(map.values()).sort((a, b) => new Date(b.finalizedAt || 0).getTime() - new Date(a.finalizedAt || 0).getTime());
+  }, [dbArchives, config.pastWinnersHistory]);
   const activeSocialEntry =
     selectedSocialMonthKey === 'live'
       ? {
@@ -1322,8 +1360,8 @@ const WinnerFulfillmentAndSocialStudio = ({
             <span className="text-[10px] font-black uppercase tracking-widest text-emerald-400">
               ✓ Verified Top 5 Queue for {targetMonthInfo.monthLabel} (Matches Public Leaderboard 100%)
             </span>
-            <span className="text-[9px] font-bold text-zinc-400">
-              Winners receive digital items instantly + fill out the Profile claim form so you can email their Shop Code manually!
+            <span className="text-[9px] font-bold text-emerald-300">
+              100% Hands-Off for #3–#5 (and any non-physical rank): Shop Codes auto-drop straight to their Profile w/ 1-Click AM Shop Redeem! Shipping forms ONLY go to Physical winners.
             </span>
           </div>
 
@@ -1331,18 +1369,23 @@ const WinnerFulfillmentAndSocialStudio = ({
             {liveTop5.map(w => (
               <div
                 key={w.user_id}
-                className="bg-black border border-zinc-800 rounded-xl p-2.5 flex flex-col justify-between gap-1"
+                className="bg-black border border-zinc-800 rounded-xl p-2.5 flex flex-col justify-between gap-2"
               >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-black italic text-[#fe9a00]">#{w.rank}</span>
-                  <span className="text-[9px] font-black text-zinc-400">
-                    {w.score.toLocaleString()} pts
-                  </span>
+                <div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-black italic text-[#fe9a00]">#{w.rank}</span>
+                    <span className="text-[9px] font-black text-zinc-400">{w.score.toLocaleString()} pts</span>
+                  </div>
+                  <p className="text-xs font-black text-white truncate mt-0.5">{w.username}</p>
+                  <p className="text-[8px] font-bold text-zinc-400 line-clamp-2 mt-0.5">{w.prizeTitle}</p>
                 </div>
-                <p className="text-xs font-black text-white truncate">{w.username}</p>
-                <p className="text-[9px] font-bold text-zinc-400 line-clamp-2">
-                  {w.prizeTitle}
-                </p>
+                <input
+                  type="text"
+                  placeholder="Auto Shop Code..."
+                  value={winnerShopCodes[w.user_id] || ''}
+                  onChange={e => setWinnerShopCodes(prev => ({ ...prev, [w.user_id]: e.target.value.toUpperCase() }))}
+                  className="w-full bg-zinc-900 border border-emerald-500/50 rounded-lg px-2 py-1.5 text-[10px] font-mono font-black text-emerald-300 focus:border-[#fe9a00] outline-none"
+                />
               </div>
             ))}
           </div>
@@ -1613,13 +1656,36 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
   const [storeCatalogOptions, setStoreCatalogOptions] = useState<CatalogDropdownOption[]>([]);
   const [shopifyCount, setShopifyCount] = useState<number>(0);
 
-  const [selectedScheduleKey, setSelectedScheduleKey] = useState<string>('default');
+  const [selectedScheduleKey, setSelectedScheduleKey] = useState<string>(() => {
+    const curKey = getActiveCalendarMonthKey();
+    const past = Array.isArray(config?.pastWinnersHistory) ? config.pastWinnersHistory : [];
+    if (past.some(h => h.monthKey === curKey)) {
+      const now = new Date();
+      const nxt = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+      return nxt.getFullYear() + '-' + String(nxt.getMonth() + 1).padStart(2, '0');
+    }
+    return curKey;
+  });
   const [customMonthInput, setCustomMonthInput] = useState<string>('');
   const [scheduledGoLiveAt, setScheduledGoLiveAt] = useState<string>('');
   const [prizePoolTemplateName, setPrizePoolTemplateName] = useState<string>('');
   const [autoSyncBannerOnPublish, setAutoSyncBannerOnPublish] = useState<boolean>(true);
   const [previewAllPrizesModal, setPreviewAllPrizesModal] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState(false);
+  const hasAutoSelectedInitialMonthRef = React.useRef(false);
+
+  useEffect(() => {
+    if (hasAutoSelectedInitialMonthRef.current) return;
+    const past = Array.isArray(config?.pastWinnersHistory) ? config.pastWinnersHistory : [];
+    if (past.length === 0 && Object.keys(config?.scheduledMonths || {}).length === 0) return;
+    hasAutoSelectedInitialMonthRef.current = true;
+    const curKey = getActiveCalendarMonthKey();
+    if (past.some(h => h.monthKey === curKey)) {
+      setSelectedScheduleKey(getNextMonthKey(curKey));
+    } else {
+      setSelectedScheduleKey(curKey);
+    }
+  }, [config?.pastWinnersHistory, config?.scheduledMonths]);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   const fetchPrizeStoreCatalog = useCallback(async () => {
@@ -1997,11 +2063,19 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
   );
 
   const activeSlice = useMemo(() => {
-    const existingMonth =
-      selectedScheduleKey !== 'default'
-        ? config.scheduledMonths?.[selectedScheduleKey]
-        : null;
-    const baseTarget: any = existingMonth || config;
+    const existingMonth = selectedScheduleKey !== 'default' ? config.scheduledMonths?.[selectedScheduleKey] : null;
+    const emptyMonthFallback = !existingMonth && selectedScheduleKey !== 'default' && Boolean(config.cookingPrizesMode)
+      ? {
+          cookingPrizesMode: true,
+          contestTheme: 'Monthly Fandom Prize Pool',
+          seasonTitle: selectedScheduleKey + ' Super Fan Drop',
+          seasonSubtitle: config.seasonSubtitle,
+          heroBannerUrl: '',
+          grandPrizeItems: [],
+          tiers: DEFAULT_LEADERBOARD_PRIZES_CONFIG.tiers.map(t => ({ ...t, title: '', storeDiscountLabel: t.storeDiscountLabel, storeDiscountCode: '', perks: [], prizeItems: [] }))
+        }
+      : null;
+    const baseTarget: any = existingMonth || emptyMonthFallback || config;
     const hasDraft = Boolean(baseTarget?.draftSlice);
     const pendingScheduled =
       selectedScheduleKey === 'default' && config.scheduledRelease
@@ -3091,6 +3165,7 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
       }
       if (slideInsErr) throw slideInsErr;
     }
+    invalidateHomeHeroCache();
   };
 
   const handleGenerateAndApplyBanners = async (slideId: any, silent = false) => {
@@ -6073,19 +6148,24 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
                   </div>
                 </div>
 
-                <div className="md:col-span-5">
-                  <span className="block text-[8px] font-black uppercase tracking-widest text-zinc-500 mb-1">
-                    1-Click Shop Coupon Presets:
-                  </span>
-                  <div className="flex flex-wrap gap-1">
-                    {STORE_DISCOUNT_PRESETS.slice(0, 5).map(preset => (
+                <div className="md:col-span-5 space-y-1.5">
+                  <label className="block text-[9px] font-black uppercase text-emerald-400">
+                    {isConsolidated45 ? 'Auto-Redeem Shopify Code (1 Shared or "CODE4, CODE5")' : 'Auto-Redeem Shopify Code (Hands-Off — Auto-Drops to Winner)'}
+                  </label>
+                  <input
+                    type="text"
+                    value={tier.storeDiscountCode || ''}
+                    onChange={e => updateTierMeta(tier.place, { storeDiscountCode: e.target.value.toUpperCase() })}
+                    placeholder={isConsolidated45 ? 'e.g. SATAM10 or CODE4, CODE5' : 'e.g. DEC-VIP-50 (auto-drops on Finalize)'}
+                    className="w-full bg-zinc-900 border border-emerald-500/50 rounded-lg px-3 py-2 text-xs font-mono font-black text-emerald-300 focus:border-[#fe9a00] outline-none"
+                  />
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {STORE_DISCOUNT_PRESETS.slice(0, 4).map(preset => (
                       <button
                         key={preset}
                         type="button"
-                        onClick={() =>
-                          updateTierMeta(tier.place, { storeDiscountLabel: preset })
-                        }
-                        className="px-2 py-1 rounded bg-zinc-900 hover:bg-[#fe9a00] text-zinc-300 hover:text-black border border-zinc-700 text-[8px] font-black uppercase transition-colors cursor-pointer"
+                        onClick={() => updateTierMeta(tier.place, { storeDiscountLabel: preset })}
+                        className="px-2 py-0.5 rounded bg-zinc-900 hover:bg-[#fe9a00] text-zinc-400 hover:text-black border border-zinc-800 text-[8px] font-black uppercase transition-colors cursor-pointer"
                       >
                         {preset.replace(' SHOP CODE', '')}
                       </button>
@@ -6182,6 +6262,7 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
         setConfig={setConfig}
         activeSlice={activeSlice}
         leaderboardHeroUrl={activeLeaderboardHeroUrl}
+        onAdvanceStudioMonth={(nextMonthKey: string) => setSelectedScheduleKey(nextMonthKey)}
         onClearLeaderboardSlides={async (replacementBannerUrl?: string) => {
           const nonLb = slides.filter((s: any) => s.placement !== 'leaderboard');
           const nextSlides = replacementBannerUrl

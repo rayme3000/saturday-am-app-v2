@@ -25,6 +25,7 @@ import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
 import {
   getOneShotWednesdaySeries,
+  getUpcomingOneShotWednesdaySchedule,
   isInOneShotDebutWindow,
   getOneShotFreeCountdown,
   getScheduledOneShotDebutFutureMs
@@ -1382,6 +1383,8 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
   }, [seriesList, seriesSearch, seriesFilter]);
 
   const currentWednesdayPick = getOneShotWednesdaySeries(seriesList);
+  const upcomingOswSchedule = useMemo(() => getUpcomingOneShotWednesdaySchedule(seriesList, 12), [seriesList]);
+  const [showOswCalendar, setShowOswCalendar] = useState(true);
 
   return (
     <div
@@ -1554,6 +1557,75 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
            TAB 2: SERIES VISIBILITY, COMPLETED RUNS (VAULT) & ONE-SHOT DEBUTS
         =================================================================== */
         <div className="space-y-5">
+          {/* 12-WEEK ONE-SHOT WEDNESDAY ROTATION PREVIEW FOR CREATOR PROMO */}
+          <div className="bg-gradient-to-r from-zinc-950 via-black to-amber-950/25 border-2 border-[#fe9a00]/60 rounded-2xl p-4 sm:p-5 space-y-4 shadow-lg">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 fill-[#fe9a00]" /> Upcoming One-Shot Wednesday Rotation (12-Week Creator Heads-Up)
+                </span>
+                <p className="text-[11px] font-bold text-zinc-300 mt-0.5">
+                  Auto-calculated from your Completed Runs pool — copy &amp; share upcoming dates with creators so they can promote their 24-hour Free Wednesday feature!
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const lines = upcomingOswSchedule.map(row => row.dateLabel + ': ' + (row.series?.title || 'TBD') + (row.series?.creator_name ? ' (by ' + row.series.creator_name + ')' : '')).join('\n');
+                    navigator.clipboard.writeText('⚡ SATURDAY AM ONE-SHOT WEDNESDAY SCHEDULE (24H FREE UNLOCK):\n' + lines);
+                    showNotice('Copied 12-week One-Shot Wednesday schedule to clipboard!');
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-[#fe9a00] hover:bg-white text-black text-[10px] font-black uppercase tracking-widest cursor-pointer shadow"
+                >
+                  📋 Copy 12-Week Schedule
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowOswCalendar(v => !v)}
+                  className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 text-[10px] font-black uppercase tracking-widest cursor-pointer"
+                >
+                  {showOswCalendar ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </div>
+
+            {showOswCalendar && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 pt-1">
+                {upcomingOswSchedule.map((slot, idx) => (
+                  <div
+                    key={slot.dateIso}
+                    className={'rounded-xl p-3 border flex items-center gap-3 ' + (idx === 0 ? 'bg-amber-950/40 border-2 border-[#fe9a00] shadow-[0_0_18px_rgba(254,154,0,0.2)]' : 'bg-zinc-950/90 border-zinc-800')}
+                  >
+                    {slot.series?.cover_url || slot.series?.character_url ? (
+                      <img
+                        src={slot.series.cover_url || slot.series.character_url}
+                        alt={slot.series?.title || 'OSW'}
+                        className="w-11 h-11 rounded-lg object-cover border border-[#fe9a00]/60 shrink-0 bg-zinc-900"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-lg bg-zinc-900 border border-zinc-700 flex items-center justify-center shrink-0 text-[#fe9a00] font-black text-xs">
+                        OSW
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[9px] font-black uppercase tracking-wider text-[#fe9a00]">
+                          {idx === 0 ? '⚡ NEXT UP • ' + slot.dateLabel.replace(', 2026', '').replace(', 2027', '') : slot.dateLabel}
+                        </span>
+                      </div>
+                      <div className="text-xs font-black italic uppercase text-white truncate mt-0.5">
+                        {slot.series?.title || 'No Completed Runs Yet'}
+                      </div>
+                      <div className="text-[10px] font-bold text-zinc-400 truncate">
+                        {slot.series?.creator_name || 'Saturday AM'}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
           <div className="bg-black border border-zinc-800 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               {(

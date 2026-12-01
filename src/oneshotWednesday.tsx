@@ -320,3 +320,41 @@ export const getNextScheduledChapterBadge = (
     isSoon: totalDays <= 3
   };
 };
+// Generates the upcoming N Wednesdays of One-Shot Wednesday picks so admins can notify creators ahead of time!
+export const getUpcomingOneShotWednesdaySchedule = (allSeries: any[], weeksCount: number = 12) => {
+  const results: { weekIndex: number; dateIso: string; dateLabel: string; series: any }[] = [];
+  const RealDate = globalThis.Date;
+  const now = new RealDate();
+  const cursor = new RealDate(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+  while (cursor.getDay() !== 3) {
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  for (let i = 0; i < weeksCount; i++) {
+    const wedDate = new RealDate(cursor.getTime() + i * 7 * 24 * 60 * 60 * 1000);
+    const simIso = wedDate.getFullYear() + '-' + String(wedDate.getMonth() + 1).padStart(2, '0') + '-' + String(wedDate.getDate()).padStart(2, '0') + 'T14:00:00-05:00';
+    const simMs = new RealDate(simIso).getTime();
+    let pick: any = null;
+    try {
+      const MockDate: any = function (...args: any[]) {
+        if (args.length === 0) return new RealDate(simMs);
+        // @ts-ignore
+        return new RealDate(...args);
+      };
+      MockDate.now = () => simMs;
+      MockDate.parse = RealDate.parse;
+      MockDate.UTC = RealDate.UTC;
+      MockDate.prototype = RealDate.prototype;
+      globalThis.Date = MockDate;
+      pick = (getOneShotWednesdaySeries as any)(allSeries, new RealDate(simMs));
+    } finally {
+      globalThis.Date = RealDate;
+    }
+    results.push({
+      weekIndex: i + 1,
+      dateIso: simIso.slice(0, 10),
+      dateLabel: wedDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
+      series: pick
+    });
+  }
+  return results;
+};

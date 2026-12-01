@@ -149,6 +149,10 @@ const EMPTY_PRODUCT_FORM = {
   creator_splits: [] as CreatorSplitRow[],
   available_from: '',
   available_until: '',
+  expiry_action: 'send_to_draft' as 'send_to_draft' | 'revert_price',
+  change_bounty_on_expiry: false,
+  post_expiry_pool_mode: 'flat' as 'flat' | 'percent',
+  post_expiry_pool_value: '' as string | number,
   is_active: true
 };
 
@@ -785,6 +789,10 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
       creator_splits: loadedSplits,
       available_from: toDateTimeLocalInput(prod.available_from),
       available_until: toDateTimeLocalInput(prod.available_until),
+      expiry_action: prod.expiry_action === 'revert_price' ? 'revert_price' : 'send_to_draft',
+      change_bounty_on_expiry: prod.post_expiry_pool_mode === 'flat' || prod.post_expiry_pool_mode === 'percent',
+      post_expiry_pool_mode: prod.post_expiry_pool_mode === 'percent' ? 'percent' : savedMode,
+      post_expiry_pool_value: prod.post_expiry_pool_value !== null && prod.post_expiry_pool_value !== undefined ? String(prod.post_expiry_pool_value) : '',
       is_active: prod.is_active !== false
     });
     setIsComposerOpen(true);
@@ -866,6 +874,19 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
           ? form.background_avatar_url
           : avatarUrls[0] || null;
 
+      if (form.available_until && form.expiry_action === 'revert_price' && (!normalPrice || normalPrice <= listedPrice)) {
+        alert('To use "Return to Regular Price" when the sale ends, please enter a Normal Strikethrough Price ($) higher than the Sale Price!');
+        setSaving(false);
+        return;
+      }
+
+      const resolvedPostExpiryMode =
+        form.available_until && form.expiry_action === 'revert_price' && form.change_bounty_on_expiry && form.post_expiry_pool_value !== ''
+          ? form.post_expiry_pool_mode
+          : 'keep';
+      const resolvedPostExpiryVal =
+        resolvedPostExpiryMode !== 'keep' ? Math.max(0, Number(form.post_expiry_pool_value || 0)) : null;
+
       const payload: Record<string, any> = {
         slug: cleanSlug,
         product_type: form.product_type,
@@ -890,6 +911,9 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
         creator_splits: cleanedCreatorSplits,
         available_from: form.available_from ? new Date(form.available_from).toISOString() : null,
         available_until: form.available_until ? new Date(form.available_until).toISOString() : null,
+        expiry_action: form.expiry_action || 'send_to_draft',
+        post_expiry_pool_mode: resolvedPostExpiryMode,
+        post_expiry_pool_value: resolvedPostExpiryVal,
         is_active: publishActiveStatus
       };
 
@@ -909,6 +933,9 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
           commission_percent,
           split_evenly,
           creator_splits,
+          expiry_action,
+          post_expiry_pool_mode,
+          post_expiry_pool_value,
           ...fallbackPayload
         } = payload;
         const retryRes = await executeUpsert(fallbackPayload);
@@ -1232,9 +1259,16 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
                           );
                         }
                         if (isExpired) {
+                          if (prod.expiry_action === 'revert_price') {
+                            return (
+                              <span className="text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                                Live at Reg Price (${Number(prod.normal_price_dollars || prod.listed_price_dollars).toFixed(2)})
+                              </span>
+                            );
+                          }
                           return (
-                            <span className="text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-red-500/20 text-red-400 border border-red-500/40">
-                              Ended (Expired {new Date(prod.available_until).toLocaleDateString()})
+                            <span className="text-[8px] font-black uppercase tracking-widest px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                              In Vault / Draft (Ended {new Date(prod.available_until).toLocaleDateString()})
                             </span>
                           );
                         }
@@ -2211,31 +2245,140 @@ export const StoreManager: React.FC<{ setIsDirty?: (v: boolean) => void }> = ({ 
               </div>
             </div>
 
-            {/* 5. SCHEDULE TIME LIMIT */}
-            <div className="bg-black border border-zinc-800 rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-              <div>
-                <label className="block text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">
-                  <Calendar className="w-3 h-3 inline mr-1" /> Start Date/Time (Optional)
-                </label>
-                <input
-                  type="datetime-local"
-                  value={form.available_from}
-                  onChange={e => setForm(prev => ({ ...prev, available_from: e.target.value }))}
-                  className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white"
-                />
+            {/* 5. LIMITED-TIME BANNER / FLASH SALE SCHEDULE */}
+            <div className="bg-black border-2 border-amber-500/40 rounded-2xl p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                    <Calendar className="w-4 h-4" /> Limited-Time Banner / Flash Sale Schedule
+                  </span>
+                  <p className="text-[10px] text-zinc-400 font-bold mt-0.5">
+                    Set an End Time to display a live ticking countdown on the product card and trigger automatic post-timer actions!
+                  </p>
+                </div>
+                {form.available_until && (
+                  <button
+                    type="button"
+                    onClick={() => setForm(prev => ({ ...prev, available_from: '', available_until: '', change_bounty_on_expiry: false }))}
+                    className="text-[9px] font-black uppercase text-zinc-400 hover:text-red-400 cursor-pointer"
+                  >
+                    Clear Timer
+                  </button>
+                )}
               </div>
 
-              <div>
-                <label className="block text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">
-                  <Calendar className="w-3 h-3 inline mr-1" /> End Time Limit (Optional)
-                </label>
-                <input
-                  type="datetime-local"
-                  value={form.available_until}
-                  onChange={e => setForm(prev => ({ ...prev, available_until: e.target.value }))}
-                  className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[9px] font-black uppercase tracking-widest text-emerald-400 mb-1">
+                    Go Live At (Optional Auto-Start)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={form.available_from}
+                    onChange={e => setForm(prev => ({ ...prev, available_from: e.target.value }))}
+                    className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:border-[#fe9a00] outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[9px] font-black uppercase tracking-widest text-[#fe9a00] mb-1">
+                    Offer / Banner Ends At (Triggers Live Countdown)
+                  </label>
+                  <input
+                    type="datetime-local"
+                    value={form.available_until}
+                    onChange={e => setForm(prev => ({ ...prev, available_until: e.target.value }))}
+                    className="w-full bg-zinc-900 border border-[#fe9a00]/60 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:border-[#fe9a00] outline-none"
+                  />
+                </div>
               </div>
+
+              {form.available_until && (
+                <div className="pt-3 border-t border-zinc-800 space-y-4 animate-fade-in">
+                  <div>
+                    <label className="block text-[10px] font-black uppercase tracking-widest text-white mb-2">
+                      When the Countdown Hits 00:00:00, Automatically:
+                    </label>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setForm(prev => ({ ...prev, expiry_action: 'send_to_draft' }))}
+                        className={'p-3.5 rounded-xl border text-left transition-all cursor-pointer ' + (form.expiry_action === 'send_to_draft' ? 'bg-red-950/40 border-2 border-[#fe9a00] text-white shadow-[0_0_20px_rgba(254,154,0,0.2)]' : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white')}
+                      >
+                        <div className="text-[11px] font-black uppercase tracking-wider text-[#fe9a00]">
+                          ⏳ Enter the Vault (Send Back to Draft)
+                        </div>
+                        <div className="text-[10px] font-bold text-zinc-300 mt-1 leading-snug">
+                          Shows urgent <strong className="text-amber-300">&ldquo;LEAVING THE SHOP • ENTERING THE VAULT&rdquo;</strong> timer, then hides item in Drafts until you decide to run a future rerun!
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setForm(prev => ({ ...prev, expiry_action: 'revert_price' }))}
+                        className={'p-3.5 rounded-xl border text-left transition-all cursor-pointer ' + (form.expiry_action === 'revert_price' ? 'bg-emerald-950/40 border-2 border-[#fe9a00] text-white shadow-[0_0_20px_rgba(254,154,0,0.2)]' : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white')}
+                      >
+                        <div className="text-[11px] font-black uppercase tracking-wider text-emerald-400">
+                          ⚡ Flash Sale Ends (Return to Regular Price)
+                        </div>
+                        <div className="text-[10px] font-bold text-zinc-300 mt-1 leading-snug">
+                          Shows <strong className="text-emerald-300">&ldquo;SALE ENDS IN...&rdquo;</strong> timer, then stays live at Regular Price (${form.normal_price_dollars || "set Regular Price above"}) + optional new Creator Bounty!
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {form.expiry_action === 'revert_price' && (
+                    <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
+                      <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(form.change_bounty_on_expiry)}
+                          onChange={e => setForm(prev => ({ ...prev, change_bounty_on_expiry: e.target.checked, post_expiry_pool_mode: prev.commission_mode, post_expiry_pool_value: prev.post_expiry_pool_value !== '' ? prev.post_expiry_pool_value : prev.pool_value }))}
+                          className="accent-[#fe9a00] w-4 h-4 cursor-pointer"
+                        />
+                        <span className="text-[11px] font-black uppercase tracking-wider text-white">
+                          Also Change Creator Bounty / Pool Automatically After Sale Ends
+                        </span>
+                      </label>
+
+                      {form.change_bounty_on_expiry && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <div>
+                            <label className="block text-[9px] font-black uppercase text-zinc-400 mb-1">
+                              Post-Sale Bounty Mode
+                            </label>
+                            <select
+                              value={form.post_expiry_pool_mode}
+                              onChange={e => setForm(prev => ({ ...prev, post_expiry_pool_mode: e.target.value as 'flat' | 'percent' }))}
+                              className="w-full bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs font-bold text-white cursor-pointer"
+                            >
+                              <option value="flat">Flat Dollar Pool ($)</option>
+                              <option value="percent">Percentage of Regular Price (% — Max 42.5%)</option>
+                            </select>
+                          </div>
+
+                          <div>
+                            <label className="block text-[9px] font-black uppercase text-[#fe9a00] mb-1">
+                              {form.post_expiry_pool_mode === 'percent' ? 'New Post-Sale Creator Pool % (Max 42.5%)' : 'New Post-Sale Creator Pool ($)'}
+                            </label>
+                            <input
+                              type="number"
+                              step="0.25"
+                              min={0}
+                              max={form.post_expiry_pool_mode === 'percent' ? MAX_CREATOR_POOL_PERCENT : Number(((Math.max(0, Number(form.normal_price_dollars || form.listed_price_dollars || 0)) * MAX_CREATOR_POOL_PERCENT) / 100).toFixed(2))}
+                              value={form.post_expiry_pool_value}
+                              onChange={e => setForm(prev => ({ ...prev, post_expiry_pool_value: e.target.value }))}
+                              placeholder="e.g. 7.50 or 25"
+                              className="w-full bg-black border border-[#fe9a00] rounded-lg px-3 py-2 text-xs font-black text-[#fe9a00]"
+                            />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* BOTTOM ACTION BAR */}

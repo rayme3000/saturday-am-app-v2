@@ -72,18 +72,89 @@ export const isFreeStoreSkin = (skin: any): boolean => {
   return Number(skin.price_cents ?? 99) === 0;
 };
 
-export const isItemWithinSchedule = (item: any): boolean => {
-  if (!item) return false;
-  const now = Date.now();
+export const formatOfferCountdown = (endIso?: string | null, nowMs = Date.now()): string | null => {
+  if (!endIso) return null;
+  const endMs = new Date(endIso).getTime();
+  if (isNaN(endMs)) return null;
+  const diff = endMs - nowMs;
+  if (diff <= 0) return null;
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
+  const mins = Math.floor((diff / (1000 * 60)) % 60);
+  const secs = Math.floor((diff / 1000) % 60);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (days > 0) return days + 'd ' + pad(hours) + 'h ' + pad(mins) + 'm ' + pad(secs) + 's';
+  return pad(hours) + 'h : ' + pad(mins) + 'm : ' + pad(secs) + 's';
+};
+
+export const isItemWithinSchedule = (item: any, nowMs = Date.now()): boolean => {
+  if (!item || !item.is_active) return false;
   if (item.available_from) {
     const startMs = new Date(item.available_from).getTime();
-    if (!isNaN(startMs) && now < startMs) return false;
+    if (!isNaN(startMs) && nowMs < startMs) return false;
   }
   if (item.available_until) {
     const endMs = new Date(item.available_until).getTime();
-    if (!isNaN(endMs) && now > endMs) return false;
+    if (!isNaN(endMs) && nowMs >= endMs) {
+      if (item.expiry_action === 'revert_price') return true;
+      return false;
+    }
   }
   return true;
+};
+
+export const resolveEffectiveStoreProduct = (rawProd: any, nowMs = Date.now()): any => {
+  if (!rawProd) return rawProd;
+  const endMs = rawProd.available_until ? new Date(rawProd.available_until).getTime() : null;
+  const hasEnded = Boolean(endMs && !isNaN(endMs) && nowMs >= endMs);
+  if (!hasEnded || rawProd.expiry_action !== 'revert_price') {
+    return { ...rawProd, hasActiveCountdown: Boolean(endMs && !isNaN(endMs) && nowMs < endMs) };
+  }
+  const regPrice = Number(rawProd.normal_price_dollars || rawProd.listed_price_dollars || 0);
+  const safePrice = Math.max(0.01, regPrice);
+  const maxPoolDollars = Number(((safePrice * MAX_CREATOR_POOL_PERCENT) / 100).toFixed(2));
+  const existingSplits: any[] = Array.isArray(rawProd.creator_splits) ? rawProd.creator_splits : [];
+  const postMode = rawProd.post_expiry_pool_mode;
+  const hasCustomPostPool = (postMode === 'flat' || postMode === 'percent') && rawProd.post_expiry_pool_value !== null && rawProd.post_expiry_pool_value !== undefined;
+  let nextSplits = existingSplits.map(s => ({ ...s }));
+  let nextBountyDollars = Number(rawProd.commission_bounty_dollars || 0);
+  let nextCommPct = Number(rawProd.commission_percent || rawProd.commission_percentage || 0);
+  if (hasCustomPostPool) {
+    const rawPoolVal = Math.max(0, Number(rawProd.post_expiry_pool_value || 0));
+    const targetPoolDollars = postMode === 'percent'
+      ? Math.min(maxPoolDollars, Number(((safePrice * Math.min(MAX_CREATOR_POOL_PERCENT, rawPoolVal)) / 100).toFixed(2)))
+      : Math.min(maxPoolDollars, rawPoolVal);
+    nextBountyDollars = targetPoolDollars;
+    nextCommPct = Number(((targetPoolDollars / safePrice) * 100).toFixed(2));
+    if (nextSplits.length > 0) {
+      const oldSum = nextSplits.reduce((s, r) => s + Math.max(0, Number(r.dollars || 0)), 0);
+      nextSplits = nextSplits.map((r, idx) => {
+        const shareRatio = oldSum > 0 ? Math.max(0, Number(r.dollars || 0)) / oldSum : 1 / nextSplits.length;
+        const d = idx === 0 && nextSplits.length === 1 ? targetPoolDollars : Number((targetPoolDollars * shareRatio).toFixed(2));
+        return { ...r, dollars: d, percent: Number(((d / safePrice) * 100).toFixed(2)) };
+      });
+    }
+  } else if (rawProd.commission_mode === 'percent' && nextSplits.length > 0) {
+    nextSplits = nextSplits.map(r => {
+      const pct = Math.max(0, Number(r.percent || 0));
+      return { ...r, percent: pct, dollars: Number(((safePrice * pct) / 100).toFixed(2)) };
+    });
+    nextBountyDollars = Math.min(maxPoolDollars, Number(nextSplits.reduce((s, r) => s + r.dollars, 0).toFixed(2)));
+    nextCommPct = Number(((nextBountyDollars / safePrice) * 100).toFixed(2));
+  }
+  return {
+    ...rawProd,
+    listed_price_dollars: regPrice,
+    normal_price_dollars: null,
+    available_until: null,
+    hasActiveCountdown: false,
+    wasRevertedFromSale: true,
+    commission_mode: hasCustomPostPool ? postMode : rawProd.commission_mode,
+    commission_bounty_dollars: nextBountyDollars,
+    commission_percent: nextCommPct,
+    commission_percentage: nextCommPct,
+    creator_splits: nextSplits
+  };
 };
 
 interface InAppStoreSectionProps {
@@ -119,8 +190,53 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
   const [activeBundleIdx, setActiveBundleIdx] = useState(0);
   const [inspectedProduct, setInspectedProduct] = useState<any | null>(null);
 
+  const [liveNowMs, setLiveNowMs] = useState<number>(() => Date.now());
+  const syncedExpiredIdsRef = useRef<Set<string>>(new Set());
   const bundleCarouselRef = useRef<HTMLDivElement | null>(null);
   const processedSuccessRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const hasTimedItem = storeProducts.some(p => Boolean(p?.is_active && p?.available_until));
+    if (!hasTimedItem) return;
+    const timer = window.setInterval(() => setLiveNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [storeProducts]);
+
+  useEffect(() => {
+    storeProducts.forEach(rawProd => {
+      if (!rawProd?.is_active || !rawProd?.available_until) return;
+      const endMs = new Date(rawProd.available_until).getTime();
+      if (isNaN(endMs) || liveNowMs < endMs) return;
+      const pid = String(rawProd.id);
+      if (syncedExpiredIdsRef.current.has(pid)) return;
+      syncedExpiredIdsRef.current.add(pid);
+      if (rawProd.expiry_action === 'revert_price') {
+        const reverted = resolveEffectiveStoreProduct(rawProd, liveNowMs);
+        supabase.from('in_app_store_products').update({
+          listed_price_dollars: reverted.listed_price_dollars,
+          normal_price_dollars: null,
+          available_until: null,
+          commission_mode: reverted.commission_mode,
+          commission_bounty_dollars: reverted.commission_bounty_dollars,
+          commission_percent: reverted.commission_percent,
+          commission_percentage: reverted.commission_percentage,
+          creator_splits: reverted.creator_splits
+        }).eq('id', rawProd.id).then(() => {});
+        if (rawProd.product_type === 'bundle') {
+          supabase.from('themed_annual_bundles').update({
+            price_dollars: reverted.listed_price_dollars,
+            original_price_dollars: reverted.listed_price_dollars,
+            available_until: null
+          }).eq('title', rawProd.title).then(() => {});
+        }
+      } else {
+        supabase.from('in_app_store_products').update({ is_active: false }).eq('id', rawProd.id).then(() => {});
+        if (rawProd.product_type === 'bundle') {
+          supabase.from('themed_annual_bundles').update({ is_active: false }).eq('title', rawProd.title).then(() => {});
+        }
+      }
+    });
+  }, [storeProducts, liveNowMs]);
 
   useEffect(() => {
     captureInitialUrlParams();
@@ -551,17 +667,19 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
 
   const visibleProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return storeProducts.filter(p => {
-      if (!p.is_active || !isItemWithinSchedule(p)) return false;
-      if (q) {
-        const matchTitle = String(p.title || '').toLowerCase().includes(q);
-        const matchDesc = String(p.description || '').toLowerCase().includes(q);
-        const matchBadge = String(p.promo_badge || '').toLowerCase().includes(q);
-        if (!matchTitle && !matchDesc && !matchBadge) return false;
-      }
-      return true;
-    });
-  }, [storeProducts, searchQuery]);
+    return storeProducts
+      .filter(p => {
+        if (!p.is_active || !isItemWithinSchedule(p, liveNowMs)) return false;
+        if (q) {
+          const matchTitle = String(p.title || '').toLowerCase().includes(q);
+          const matchDesc = String(p.description || '').toLowerCase().includes(q);
+          const matchBadge = String(p.promo_badge || '').toLowerCase().includes(q);
+          if (!matchTitle && !matchDesc && !matchBadge) return false;
+        }
+        return true;
+      })
+      .map(p => resolveEffectiveStoreProduct(p, liveNowMs));
+  }, [storeProducts, searchQuery, liveNowMs]);
 
   const bundlesList = useMemo(() => {
     if (activeCategory === 'skins' || activeCategory === 'avatars') return [];
@@ -614,14 +732,16 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
     setActiveBundleIdx(Math.max(0, Math.min(bundlesList.length - 1, idx)));
   };
 
-  const handleUnlockOrClaimProduct = async (prod: any, e?: React.MouseEvent) => {
+  const handleUnlockOrClaimProduct = async (rawClickedProd: any, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
-    if (!isItemWithinSchedule(prod)) {
+    const clickNow = Date.now();
+    if (!isItemWithinSchedule(rawClickedProd, clickNow)) {
       setInspectedProduct(null);
-      setStoreToast(`⏰ "${prod?.title || 'This drop'}" has ended and is no longer available.`);
+      setStoreToast('⏳ "' + (rawClickedProd?.title || 'This drop') + '" just entered the Saturday AM Vault! Stay tuned for future reruns.');
       fetchStoreData();
       return;
     }
+    const prod = resolveEffectiveStoreProduct(rawClickedProd, clickNow);
     const {
       data: { user }
     } = await supabase.auth.getUser();
@@ -891,6 +1011,51 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
     );
   };
 
+  const renderOfferCountdownBanner = (item: any, variant: 'bundle' | 'grid' | 'modal' = 'grid') => {
+    const timeStr = formatOfferCountdown(item?.available_until, liveNowMs);
+    if (!timeStr) return null;
+    const isFlashSale = item?.expiry_action === 'revert_price';
+    if (variant === 'grid') {
+      return (
+        <div className={'w-full px-2.5 py-1.5 flex items-center justify-center gap-1.5 text-[8px] sm:text-[9px] font-black uppercase tracking-wider border-t ' + (isFlashSale ? 'bg-gradient-to-r from-amber-950 via-[#2b1700] to-amber-950 text-[#fe9a00] border-[#fe9a00]/50' : 'bg-gradient-to-r from-red-950 via-[#2a070b] to-amber-950 text-amber-200 border-red-500/50')}>
+          <Clock className={'w-3 h-3 shrink-0 animate-pulse ' + (isFlashSale ? 'text-[#fe9a00]' : 'text-red-400')} />
+          <span className="truncate tabular-nums">{isFlashSale ? '⚡ SALE ENDS: ' + timeStr : '⏳ LEAVING SHOP: ' + timeStr}</span>
+        </div>
+      );
+    }
+    if (variant === 'modal') {
+      return (
+        <div className={'rounded-2xl p-3.5 border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-lg ' + (isFlashSale ? 'bg-gradient-to-r from-amber-950/80 via-black to-amber-950/60 border-[#fe9a00]' : 'bg-gradient-to-r from-red-950/85 via-black to-amber-950/70 border-red-500/80')}>
+          <div className="flex items-center gap-2.5">
+            <Clock className={'w-5 h-5 shrink-0 animate-pulse ' + (isFlashSale ? 'text-[#fe9a00]' : 'text-red-400')} />
+            <div>
+              <div className="text-[10px] sm:text-xs font-black uppercase tracking-widest text-white">
+                {isFlashSale ? '⚡ Limited-Time Sale Price Active' : '⏳ Limited Banner Drop • Entering the Vault Soon'}
+              </div>
+              <div className="text-[10px] font-bold text-zinc-300">
+                {isFlashSale ? 'Returns to regular price automatically when the countdown hits zero!' : 'Leaves the shop when the timer ends — future reruns are never guaranteed!'}
+              </div>
+            </div>
+          </div>
+          <div className="px-3.5 py-1.5 rounded-xl bg-black border border-[#fe9a00]/60 text-[#fe9a00] font-black italic text-sm sm:text-base tabular-nums shrink-0 text-center">
+            {timeStr}
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className={'mb-4 rounded-2xl px-4 py-2.5 border flex flex-wrap items-center justify-between gap-2 shadow-md ' + (isFlashSale ? 'bg-gradient-to-r from-amber-950/85 via-black to-amber-950/85 border-[#fe9a00]/80' : 'bg-gradient-to-r from-red-950/85 via-black to-amber-950/80 border-red-500/70')}>
+        <div className="flex items-center gap-2">
+          <Clock className={'w-4 h-4 shrink-0 animate-pulse ' + (isFlashSale ? 'text-[#fe9a00]' : 'text-red-400')} />
+          <span className="text-[10px] sm:text-xs font-black uppercase tracking-widest text-white">
+            {isFlashSale ? '⚡ FLASH SALE ENDS IN:' : '⏳ LEAVING THE SHOP • ENTERING THE VAULT IN:'}
+          </span>
+        </div>
+        <span className="text-xs sm:text-sm font-black italic text-[#fe9a00] tabular-nums">{timeStr}</span>
+      </div>
+    );
+  };
+
   const renderStampedCardPreview = (skin: any, compact = false) => {
     const stamps: any[] = Array.isArray(skin?.signature_stamps) ? skin.signature_stamps : [];
     return (
@@ -1135,12 +1300,7 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                           </span>
                         )
                       )}
-                      {bundle.available_until && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[8px] font-black uppercase tracking-widest">
-                          <Clock className="w-2.5 h-2.5" /> Ends{' '}
-                          {new Date(bundle.available_until).toLocaleDateString()}
-                        </span>
-                      )}
+
                       <h3 className="text-lg sm:text-2xl font-black italic uppercase tracking-tight text-white">
                         {bundle.title}
                       </h3>
@@ -1163,6 +1323,8 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                       )}
                     </div>
                   </div>
+
+                  {renderOfferCountdownBanner(bundle, 'bundle')}
 
                   {bundleSkins.length > 0 && (
                     <div
@@ -1443,6 +1605,7 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                   </div>
 
                   <div className="flex flex-col bg-zinc-950">
+                    {renderOfferCountdownBanner(item, 'grid')}
                     <div className="p-2.5 sm:p-3 flex items-center justify-between gap-2 border-t border-zinc-900 min-h-[52px]">
                       <h3 className="text-[10px] sm:text-xs font-black italic uppercase tracking-wider text-white leading-tight line-clamp-2 break-words flex-1">
                         {item.title}
@@ -1522,7 +1685,7 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
             </button>
 
             {(() => {
-              const prod = inspectedProduct;
+              const prod = resolveEffectiveStoreProduct(inspectedProduct, liveNowMs);
               const skinIds: string[] = Array.isArray(prod.card_skin_ids)
                 ? prod.card_skin_ids
                 : [];
@@ -1588,6 +1751,8 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                       </p>
                     )}
                   </div>
+
+                  {renderOfferCountdownBanner(inspectedProduct, 'modal')}
 
                   {prodSkins.length > 0 && (
                     <div

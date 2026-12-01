@@ -243,6 +243,7 @@ export interface LeaderboardPrizeTierConfig {
   rankLabel: string;
   title: string;
   storeDiscountLabel: string;
+  storeDiscountCode?: string;
   goldHypesBonus?: number;
   description: string;
   perks: string[];
@@ -671,6 +672,7 @@ export const normalizeFivePrizeTiers = (
     return {
       ...fallback,
       ...found,
+      storeDiscountCode: String(found.storeDiscountCode ?? ''),
       place,
       goldHypesBonus: Number(found.goldHypesBonus ?? fallback.goldHypesBonus ?? 0),
       perks: Array.isArray(found.perks) ? found.perks : fallback.perks,
@@ -729,6 +731,23 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
 
   const [showAllPrizesModal, setShowAllPrizesModal] = useState<boolean>(false);
   const [showPastWinnersModal, setShowPastWinnersModal] = useState<boolean>(false);
+  const [archivedWinnersHistory, setArchivedWinnersHistory] = useState<PastWinnersMonthEntry[]>([]);
+
+  useEffect(() => {
+    if (!showPastWinnersModal) return;
+    supabase.from('contest_archives').select('month_key, month_label, season_title, hero_banner_url, winners, finalized_at').order('finalized_at', { ascending: false }).limit(12).then(({ data }) => {
+      if (Array.isArray(data) && data.length > 0) {
+        setArchivedWinnersHistory(data.map((row: any) => ({
+          monthKey: row.month_key,
+          monthLabel: row.month_label,
+          seasonTitle: row.season_title || 'Top 5 Super Fans',
+          heroBannerUrl: row.hero_banner_url || '',
+          finalizedAt: row.finalized_at,
+          winners: Array.isArray(row.winners) ? row.winners : []
+        })));
+      }
+    });
+  }, [showPastWinnersModal]);
   const [leaderboardSlides, setLeaderboardSlides] = useState<any[]>([]);
   const [storeAvatarLookup, setStoreAvatarLookup] = useState<Record<string, string[]>>({});
 
@@ -2287,11 +2306,14 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
 
       {/* PAST WINNERS HALL OF FAME MODAL (LAST 6 MONTHS) */}
       {showPastWinnersModal && (() => {
-        const pastHistory: PastWinnersMonthEntry[] = Array.isArray(
-          prizesConfig?.pastWinnersHistory
-        )
-          ? prizesConfig.pastWinnersHistory.slice(0, 6)
-          : [];
+        const mergedMap = new Map<string, PastWinnersMonthEntry>();
+        archivedWinnersHistory.forEach(item => { if (item?.monthKey) mergedMap.set(item.monthKey, item); });
+        (Array.isArray(prizesConfig?.pastWinnersHistory) ? prizesConfig.pastWinnersHistory : []).forEach(item => {
+          if (item?.monthKey && !mergedMap.has(item.monthKey)) mergedMap.set(item.monthKey, item);
+        });
+        const pastHistory: PastWinnersMonthEntry[] = Array.from(mergedMap.values())
+          .sort((a, b) => new Date(b.finalizedAt || 0).getTime() - new Date(a.finalizedAt || 0).getTime())
+          .slice(0, 12);
 
         return (
           <div

@@ -916,18 +916,18 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
   // Automatically filter Home Hero Slides by optional `starts_at` & `ends_at` schedule timestamps!
   const activeHeroSlides = useMemo(() => {
     const now = Date.now();
-    const filtered = heroSlides.filter((s: any) => {
+    return heroSlides.filter((s: any) => {
       if (s.starts_at) {
         const startMs = new Date(s.starts_at).getTime();
         if (!isNaN(startMs) && now < startMs) return false;
       }
       if (s.ends_at) {
         const endMs = new Date(s.ends_at).getTime();
-        if (!isNaN(endMs) && now > endMs) return false;
+        // Expire the exact second ends_at is reached — never resurrect expired banners!
+        if (!isNaN(endMs) && now >= endMs) return false;
       }
       return true;
     });
-    return filtered.length > 0 ? filtered : heroSlides.filter((s: any) => !s.starts_at);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heroSlides, nowTick]);
 
@@ -1303,6 +1303,7 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
         </div>
 
         {/* Hero Banner Carousel with Left/Right Arrows & Scheduled Auto-Swaps */}
+        {activeHeroSlides.length > 0 && (
         <div className="mb-8 w-full flex flex-col items-center">
           <div className="w-full relative overflow-hidden rounded-lg mb-4 aspect-[2/3] md:aspect-[3/1] bg-zinc-900/80 border border-zinc-800/50 shadow-xl group">
             {activeHeroSlides.map((slide, index) => (
@@ -1346,6 +1347,7 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
             )}
           </div>
         </div>
+        )}
 
         {/* Latest Chapters Slider */}
         {visibleLatestChapters.length > 0 && (
