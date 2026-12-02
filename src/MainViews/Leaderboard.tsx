@@ -2492,8 +2492,6 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
 
               <div className="flex flex-wrap items-center justify-center gap-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-zinc-300">
                 <span className="text-[#fe9a00] italic mr-0.5">Earn Pts:</span>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 italic">100% Free-Play Cap</span>
-                <button type="button" onClick={e => { e.stopPropagation(); onNavigate?.({ action: 'legal' }); }} className="px-2.5 py-1 rounded-full bg-zinc-900 text-[#fe9a00] border border-zinc-700 underline cursor-pointer">Official Rules</button>
 
                 <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-200 italic">
                   Hypes &amp; Reads
@@ -2505,6 +2503,16 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                   Comments
                 </span>
               </div>
+              <p className="text-[9px] text-zinc-500 font-medium tracking-wide">
+                No purchase necessary. Void where prohibited.{' '}
+                <button
+                  type="button"
+                  onClick={() => onNavigate?.({ action: 'legal' })}
+                  className="text-zinc-400 hover:text-[#fe9a00] underline transition-colors cursor-pointer"
+                >
+                  Official Rules &amp; AMOE
+                </button>
+              </p>
             </div>
           </div>
         );
