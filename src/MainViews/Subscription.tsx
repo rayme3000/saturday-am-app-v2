@@ -1460,7 +1460,7 @@ export const Subscription = ({ userTier, onBack, onLoginClick, onNavigate }: any
                 ? hasReferralCode
                   ? 'Includes 3-Day Free Trial ($0 today), then $20/yr (~$1.67/mo). Cancel anytime.'
                   : 'Special Annual Rate (~$1.67/mo instead of $35.99/yr). Cancel anytime.'
-                : 'Special Monthly Rate ($1.99/mo instead of $2.99/mo). Cancel anytime.'}
+                : 'Special Monthly Rate ($1.99/mo instead of $2.99/mo). Instant digital access (waives EU/UK 14-day cooling-off upon unlock). 1-Click Cancel anytime.'}
             </p>
 
             {billingCycle === 'annual' && hasReferralAttribute && (

@@ -541,7 +541,7 @@ export const WinnerPrizeClaimBanner: React.FC = () => {
                     </>
                   ) : (
                     <>
-                      <strong className="text-[#fe9a00] uppercase">Shipping &amp; Liability Release:</strong> I confirm that my contact &amp; shipping information above is accurate, I am 18+ (or submitting with parent/guardian permission), and I cover applicable shipping/customs fees where noted. I understand and agree that once Saturday AM hands off the package to the shipping carrier and provides tracking, Saturday AM is not liable for packages lost in transit, delayed, damaged by the carrier, stolen after delivery, or returned due to an incorrect address.
+                      <strong className="text-[#fe9a00] uppercase">Eligibility, Guardian Co-Sign &amp; 90-Day Auto-Purge:</strong> I confirm I am at least 13 years old (and if aged 13–17, my parent or legal guardian has reviewed and co-signed this prize claim), my shipping details are accurate, and I understand shipping addresses are automatically purged 90 days after fulfillment (or I may request a no-cost digital Shop Code alternative via Support). Once handed off to the carrier with tracking, Saturday AM is not responsible for carrier transit delays or incorrect addresses.
                     </>
                   )}
                 </span>

@@ -3076,7 +3076,7 @@ export const CreatorStudio: React.FC<CreatorStudioProps> = ({ currentUser, onBac
                   onClick={() => copyToClipboard(vipReferralLink, 'link')}
                   className="px-4 py-2.5 bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10px] rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
-                  {copiedKey === 'link' ? <><Check className="w-3.5 h-3.5" /> Copied</> : <><Copy className="w-3.5 h-3.5" /> Copy Link</>}
+                  {copiedKey === 'link' ? <><Check className="w-3.5 h-3.5" /> Copied</> : <><Copy className="w-3.5 h-3.5" /> Copy Link (Include #SaturdayAMPartner on social posts)</>}
                 </button>
               </div>
             )}

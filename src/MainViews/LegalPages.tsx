@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { ArrowLeft, Shield, FileText, Scale } from 'lucide-react';
 
 export const LegalPages = ({ onBack }: any) => {
-  const [activeTab, setActiveTab] = useState<'privacy' | 'terms' | 'dmca_ai'>('privacy');
+  const [activeTab, setActiveTab] = useState<'privacy' | 'terms' | 'dmca_ai' | 'contest_global'>('privacy');
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -55,6 +55,16 @@ export const LegalPages = ({ onBack }: any) => {
         >
           <Scale className="w-4 h-4 shrink-0" /> DMCA, AI & Safety
         </button>
+        <button
+          onClick={() => setActiveTab('contest_global')}
+          className={`flex-1 flex items-center justify-center gap-2 py-4 px-3 text-[10px] font-black uppercase tracking-widest transition-colors whitespace-nowrap cursor-pointer ${
+            activeTab === 'contest_global'
+              ? 'bg-zinc-900 text-[#fe9a00] border-b-2 border-[#fe9a00]'
+              : 'text-zinc-500 hover:text-white hover:bg-zinc-900/50'
+          }`}
+        >
+          <FileText className="w-4 h-4 shrink-0" /> Contest & Global Store
+        </button>
       </div>
 
       <div className="max-w-3xl mx-auto px-6 py-8">
@@ -94,8 +104,9 @@ export const LegalPages = ({ onBack }: any) => {
                 </section>
 
                 <section>
-                  <h3 className="text-[#fe9a00] text-lg mb-2">4. Data Retention & Your Right to Delete (GDPR / CCPA / CPRA)</h3>
-                  <p>We retain your account and reading history data for as long as your account remains active. Under the California Consumer Privacy Act (CCPA/CPRA), the EU General Data Protection Regulation (GDPR), and Apple/Google App Store policies, you have the right to access, export, or permanently delete your personal data at any time:</p>
+                  <h3 className="text-[#fe9a00] text-lg mb-2">4. Data Retention Schedules, Cross-Border Transfers & Your Rights (GDPR / CCPA / NDPA / POPIA / DPDP)</h3>
+                  <p><strong>Specific Retention & Auto-Purge Schedules:</strong> Account profile and reading history are retained while your account is active (inactive accounts with zero logins for 24 months are slated for deletion). Physical contest winner shipping addresses and phone numbers are <strong>automatically redacted 90 days after fulfillment</strong>. Security/telemetry logs rotate within 12 months. Sensitive date-of-birth and guardian records are isolated in encrypted private storage under written information security controls.</p>
+                  <p className="mt-3"><strong>International Cross-Border Data Transfers (EEA/UK, Nigeria NDPA, South Africa POPIA, India DPDP, Japan APPI):</strong> Saturday AM / MyFutprint Entertainment LLC is headquartered in the United States. By using the Service, you acknowledge that necessary operational data is transferred to and processed in the United States under Standard Contractual Clauses (SCCs) and strict sub-processor agreements. You have the right to <strong>1-Click Export Your Data (JSON)</strong> or <strong>Permanently Delete Your Account</strong> anytime in Settings:</p>
                   <ul className="list-disc pl-5 mt-2 space-y-2 text-sm font-bold text-zinc-400">
                     <li><strong>Instant In-App Account & Data Deletion:</strong> You can permanently scrub your account, profile, reading history, likes, comments, and authentication credentials at any time by going to <strong>Settings &rarr; Data &amp; Privacy Rights &rarr; Delete Account</strong> inside the App.</li>
                     <li><strong>Do Not Sell or Share My Personal Information:</strong> Saturday AM does not sell personal information as defined under CCPA/CPRA and honors Global Privacy Control (GPC) browser signals.</li>
@@ -201,6 +212,45 @@ export const LegalPages = ({ onBack }: any) => {
                     <p><strong>• U.K.:</strong> Call <strong>111</strong> (NHS) or <strong>116 123</strong> (Samaritans)</p>
                     <p><strong>• International Resources:</strong> Find support in your country at <strong>findahelpline.com</strong></p>
                   </div>
+                </section>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'contest_global' && (
+            <div className="animate-fade-in">
+              <h2>Official Monthly Contest Rules & Global Commerce Disclosures</h2>
+              <p>Last Updated: December 2026 • NO PURCHASE OR PAYMENT NECESSARY TO ENTER OR WIN. A PURCHASE OR TIP WILL NOT INCREASE YOUR CHANCES OF WINNING.</p>
+              <div className="mt-8 space-y-8">
+                <section>
+                  <h3 className="text-[#fe9a00] text-lg mb-2">1. Sponsor, Contest Period & Eligibility</h3>
+                  <p><strong>Sponsor:</strong> MyFutprint Entertainment LLC d/b/a Saturday AM (North Carolina, USA; Contact: publisher@saturday-am.com). Each Monthly Fandom Prize Pool runs from the 1st day of the calendar month at 12:00:00 AM Eastern Time through the last day of the calendar month at 11:59:59 PM Eastern Time.</p>
+                  <p className="mt-2"><strong>Eligibility:</strong> Open to registered Saturday AM readers aged 13 or older (ages 13–17 require parent/legal guardian consent to claim physical prizes). Void where prohibited or restricted by law. Employees, contractors, official creators, and staff of Saturday AM are excluded from Monthly Contest rankings.</p>
+                </section>
+                <section>
+                  <h3 className="text-[#fe9a00] text-lg mb-2">2. 100% Free-Play Scoring & Tie-Breaker Rules</h3>
+                  <p>Free and PLUS accounts compete under identical monthly point caps—paid Creator Tips and extra paid/Vaulted Hypes award <strong>0 Monthly Contest points</strong> (they apply only to All-Time Profile Fandom Scores). Monthly Contest points are earned via: Completed Chapter Reads (+10 pts per unique chapter), Weekly Hypes (+10 pts each, capped equally at 5 Hypes / 50 pts per month for all tiers), Daily Login (+5 pts/day), Constructive Comments (+3 pts), Smart Reactions (+2 pts), Likes (+1 pt), Author Note Reads (+1 pt, max 15/day), and Social Shares (+5 pts, max 3/day with #SaturdayAMContest). Ties are broken by earliest timestamp reaching the tied score.</p>
+                </section>
+                <section>
+                  <h3 className="text-[#fe9a00] text-lg mb-2">3. Prizes, ARV, Shipping & Taxes</h3>
+                  <p>Top 5 monthly finishers receive the digital cosmetics, Saturday AM Shop discount codes, and/or physical merchandise displayed in that month's "See All Prizes" showcase (Approximate Retail Value: Rank #1 $50–$95 USD; Rank #2 $35 USD; Rank #3 $15 USD; Ranks #4–#5 $5–$10 USD). Physical winners who prefer not to cover international customs/carrier shipping may elect a 100% free digital Shop Code & Vaulted Hype equivalent at zero cost. Winners are responsible for any applicable taxes (IRS Form 1099-MISC issued if annual prizes reach $600+).</p>
+                </section>
+                <section>
+                  <h3 className="text-[#fe9a00] text-lg mb-2">4. EU / UK 14-Day Digital Right of Withdrawal & Loot Box Fairness</h3>
+                  <p><strong>EU/UK Digital Waiver:</strong> Under the EU Consumer Rights Directive and UK Consumer Contracts Regulations, digital subscriptions, bundles, skins, and avatars unlock immediately upon checkout; by completing checkout, you expressly consent to immediate performance and acknowledge waiving the 14-day statutory cooling-off period once unlocked.</p>
+                  <p className="mt-2"><strong>Digital Collectibles & Booster Packs:</strong> Any randomized collectible packs display exact server-enforced drop probabilities prior to purchase, hold $0 cash/fiat value, cannot be traded or cashed out, are disabled in restricted jurisdictions (including Belgium) and for accounts under 18, and can be hidden anytime in Settings.</p>
+                </section>
+                <section>
+                  <h3 className="text-[#fe9a00] text-lg mb-2">5. Japan Specified Commercial Transactions Act (特定商取引法に基づく表記)</h3>
+                  <ul className="list-disc pl-5 mt-2 space-y-1.5 text-sm font-bold text-zinc-400">
+                    <li><strong>Seller / Distributor:</strong> MyFutprint Entertainment LLC (Saturday AM)</li>
+                    <li><strong>Operations Representative:</strong> Frederick L. Jones (Publisher)</li>
+                    <li><strong>Contact & Address Disclosure:</strong> support@mangahype.com / publisher@saturday-am.com (Physical business address & telephone disclosed promptly upon electronic request)</li>
+                    <li><strong>Selling Price:</strong> Displayed in USD on each checkout screen (inclusive of digital access; card issuer FX fees may apply)</li>
+                    <li><strong>Payment Timing & Method:</strong> Immediate credit/debit card settlement via Stripe Checkout</li>
+                    <li><strong>Delivery Timing:</strong> Instant digital unlock upon payment confirmation</li>
+                    <li><strong>Returns / Cancellations:</strong> Subscriptions can be canceled anytime in 1 click in Settings (stops all future renewals). Digital items are non-refundable once unlocked except in cases of technical defect.</li>
+                  </ul>
                 </section>
               </div>
             </div>

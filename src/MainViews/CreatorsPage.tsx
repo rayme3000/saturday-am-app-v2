@@ -644,7 +644,7 @@ export const CreatorsPage = ({ currentUser, onNavigate, onLoginClick }: any) => 
                 <h3 className="text-2xl font-black italic uppercase text-white mb-2">Thank You!</h3>
                 <p className="text-xs sm:text-sm text-zinc-400 font-bold mb-8 leading-relaxed max-w-xs">
                   Your ${donationAmount} tip and fanmail have been delivered to {donationCreator.name}.{' '}
-                  <span className="text-[#fe9a00]">Your Fandom Score has been boosted!</span>
+                  <span className="text-[#fe9a00]">Your All-Time Profile Fandom Score has been boosted! (Voluntary tips never affect Monthly Contest standings.)</span>
                 </p>
                 <button
                   onClick={() => {

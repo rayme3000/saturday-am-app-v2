@@ -32,7 +32,7 @@ const leaderboardTutorialSlides = [
     id: 'leaderboard-1',
     title: 'Global Rankings',
     description:
-      'Boost series and creators by supporting creators, completing chapters, dropping Hypes, logging in daily, commenting on series, leaving Smart Comments, and liking content! Your monthly interactions earn Monthly Fandom Points, helping you climb into the Top 5 Most Hype Fans to win monthly prizes. Your all-time Fandom Score stays permanently saved on your Profile & Hype Card!',
+      'Compete 100% free in the Monthly Fandom Prize Pool by completing chapters, dropping weekly Hypes (equal 5-Hype/50-pt monthly contest cap for all tiers), logging in daily, commenting, and sharing! Paid tips & store purchases boost your All-Time Profile Fandom Score & series rankings, never Monthly Contest standings.',
     mediaUrl:
       'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/Tutorial%20Videos/Leaderboard.mp4'
   }
@@ -380,7 +380,7 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
   contestTheme: 'Monthly Fandom Prize Pool',
   seasonTitle: 'Top 5 Super Fan Drop',
   seasonSubtitle:
-    'Support creators, binge chapters, and drop Hypes all month. Finish in the Top 5 Super Fans to win physical shop merch, Hype Card bundles, Shop Coupons & Vaulted Hypes!',
+    'No purchase necessary! Read chapters, login daily, comment, and drop Hypes (equal 50-pt monthly Hype cap for all tiers) to finish in the Top 5 Super Fans!',
   heroBannerUrl:
     'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20wide.png',
   heroPosX: 50,
@@ -1153,10 +1153,9 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
           activeLoginDaysByUser.get(uid)!.add(dayStr);
         };
 
+        // Zero-Pay-to-Win Compliance: Paid Creator Tips boost All-Time Profile Fandom Score only (0 Monthly Contest pts)
         (monthlyTipsRes.data || []).forEach((t: any) => {
-          const amt = Number(t.amount_dollars || 5);
           const tipUid = t.donor_user_id || t.user_id;
-          addMonthlyPoints(tipUid, Math.max(10, amt * 2));
           registerUserLoginDay(tipUid, t.created_at);
         });
 
@@ -1170,8 +1169,15 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
           registerUserLoginDay(r.user_id, r.created_at);
         });
 
+        // Equal Free-Play Hype Cap: Max 5 Hypes (50 pts) per month count toward Monthly Contest so Free & PLUS compete equally
+        const monthlyContestHypeCountByUser = new Map<string, number>();
         (monthlyHypesRes.data || []).forEach((h: any) => {
-          addMonthlyPoints(h.user_id, 10);
+          const uidStr = String(h.user_id || '').trim();
+          const usedHypes = monthlyContestHypeCountByUser.get(uidStr) || 0;
+          if (usedHypes < 5) {
+            monthlyContestHypeCountByUser.set(uidStr, usedHypes + 1);
+            addMonthlyPoints(uidStr, 10);
+          }
           registerUserLoginDay(h.user_id, h.created_at);
         });
 
@@ -1874,44 +1880,20 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
               <ul className="space-y-2 text-xs font-bold text-zinc-300">
                 <li className="flex items-center gap-2.5 bg-black/60 border border-zinc-800/80 rounded-lg px-3 py-2">
                   <span className="w-2 h-2 rounded-full bg-[#fe9a00] shrink-0" />
-                  <span>
-                    Drop your fave creator a donation{' '}
-                    <strong className="text-[#fe9a00] uppercase">HUGE!</strong>
-                  </span>
+                  <span>Complete chapters across new &amp; ongoing series (+10 pts each)</span>
                 </li>
                 <li className="flex items-center gap-2.5 bg-black/60 border border-zinc-800/80 rounded-lg px-3 py-2">
                   <span className="w-2 h-2 rounded-full bg-[#fe9a00] shrink-0" />
-                  <span>Give new series a shot</span>
+                  <span>Drop your free weekly Hypes (up to 50 contest pts/mo for all tiers)</span>
                 </li>
                 <li className="flex items-center gap-2.5 bg-black/60 border border-zinc-800/80 rounded-lg px-3 py-2">
                   <span className="w-2 h-2 rounded-full bg-[#fe9a00] shrink-0" />
-                  <span>Login everyday</span>
+                  <span>Log in daily (+5 pts/day) &amp; leave constructive comments (+3 pts)</span>
                 </li>
                 <li className="flex items-center gap-2.5 bg-black/60 border border-zinc-800/80 rounded-lg px-3 py-2">
                   <span className="w-2 h-2 rounded-full bg-[#fe9a00] shrink-0" />
-                  <span>Share the app on social media</span>
+                  <span>Share panels &amp; series on social media (+5 pts, up to 3x/day)</span>
                 </li>
-
-                {!milestoneModal.isPlusUser && (
-                  <li className="flex items-center justify-between gap-2 bg-gradient-to-r from-purple-950/60 via-zinc-900 to-black border border-purple-500/50 rounded-lg px-3 py-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Crown className="w-4 h-4 text-purple-400 shrink-0" />
-                      <span className="text-[11px] text-purple-200 font-black truncate">
-                        Upgrade to PLUS and get more hypes
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMilestoneModal(null);
-                        if (onNavigate) onNavigate({ action: 'sub' });
-                      }}
-                      className="px-2.5 py-1 bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[9px] rounded-md transition-colors shrink-0 cursor-pointer"
-                    >
-                      Get PLUS
-                    </button>
-                  </li>
-                )}
               </ul>
             </div>
 
@@ -2209,7 +2191,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                     We&apos;re cooking this month&apos;s prizes. Stay tuned and keep hyping!
                   </h4>
                   <p className="text-xs text-zinc-300 font-bold max-w-md mx-auto leading-relaxed">
-                    Every chapter you complete, Hype you drop, daily login, and creator tip right now already counts toward this month&apos;s Top 5 Super Fan standings!
+                    No purchase necessary! Every chapter you complete, free Hype you drop (up to 5/mo), comment, and daily login counts toward this month&apos;s Top 5 Super Fan standings!
                   </p>
                 </div>
               ) : (
@@ -2465,7 +2447,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                   We&apos;re cooking this month&apos;s prizes. Stay tuned and keep hyping!
                 </h3>
                 <p className="text-[11px] sm:text-xs font-bold text-zinc-300 max-w-xl mx-auto">
-                  All Hypes, completed chapters, daily logins &amp; creator tips are live and counting toward the Top 5 right now!
+                  100% Free-Play Contest: Completed chapters, Hypes (up to 5/mo), comments &amp; daily logins are counting toward the Top 5 right now!
                 </p>
               </div>
             ) : resolvedContestBannerUrl ? (
@@ -2512,23 +2494,18 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
               <div className="flex flex-wrap items-center justify-center gap-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-zinc-300">
                 <span className="text-[#fe9a00] italic mr-0.5">Earn Pts:</span>
 
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 italic">
+                  ✓ 100% Free-Play Cap
+                </span>
                 <button
                   type="button"
                   onClick={e => {
                     e.stopPropagation();
-                    trackTelemetry('leaderboard_creator_tips_cta_click', {
-                      user_id: currentUser?.id || null
-                    });
-                    if (onNavigate) onNavigate({ action: 'creators' });
+                    if (onNavigate) onNavigate({ action: 'legal' });
                   }}
-                  title="Go to Creators Page to support a creator & earn 2X points"
-                  className="group inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#fe9a00]/25 via-amber-500/20 to-[#fe9a00]/25 hover:from-[#fe9a00] hover:to-amber-400 border border-[#fe9a00] text-white hover:text-black shadow-[0_0_18px_rgba(254,154,0,0.65)] hover:shadow-[0_0_25px_rgba(254,154,0,0.95)] transition-all duration-200 cursor-pointer hover:scale-105"
+                  className="px-3 py-1 rounded-full bg-zinc-900 hover:bg-[#fe9a00] border border-zinc-700 text-[#fe9a00] hover:text-black transition-colors cursor-pointer underline"
                 >
-                  <Sparkles className="w-3 h-3 text-[#fe9a00] group-hover:text-black animate-pulse shrink-0" />
-                  <span>Creator Tips</span>
-                  <span className="px-1.5 py-0.5 rounded-full bg-[#fe9a00] group-hover:bg-black text-black group-hover:text-[#fe9a00] text-[9px] sm:text-[10px] font-black italic tracking-tight leading-none shadow-[0_0_10px_rgba(254,154,0,0.9)]">
-                    2X
-                  </span>
+                  Official Rules
                 </button>
 
                 <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-200 italic">

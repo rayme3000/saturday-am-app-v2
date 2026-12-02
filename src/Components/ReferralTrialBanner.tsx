@@ -240,7 +240,7 @@ export const ReferralTrialBanner: React.FC<ReferralTrialBannerProps> = ({
               <strong className="text-emerald-400">3-Day Free PLUS Trial</strong> for you!
             </span>
             <span className="text-zinc-400 hidden sm:inline">
-              • Read the entire manga vault 100% ad-free
+              • Partner link (supports creator on paid renewal)
             </span>
           </div>
 

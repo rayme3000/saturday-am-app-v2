@@ -492,9 +492,10 @@ const WinnerFulfillmentAndSocialStudio = ({
         }
       };
 
+      // Zero-Pay-to-Win Compliance: Paid Creator Tips count toward All-Time Fandom Score only (0 Monthly Contest pts)
       (tips || []).forEach((t: any) => {
         const tipUid = t.donor_user_id || t.user_id;
-        addPts(tipUid, Math.max(10, Number(t.amount_dollars || 5) * 2), t.created_at);
+        addPts(tipUid, 0, t.created_at);
       });
 
       const seenReads = new Set<string>();
@@ -509,7 +510,17 @@ const WinnerFulfillmentAndSocialStudio = ({
       });
 
       (readHistory || []).forEach((rh: any) => addPts(rh.user_id, 0, rh.updated_at));
-      (hypes || []).forEach((h: any) => addPts(h.user_id, 10, h.created_at));
+      const monthlyHypeCapMap = new Map<string, number>();
+      (hypes || []).forEach((h: any) => {
+        const uidStr = String(h.user_id || '').trim();
+        const used = monthlyHypeCapMap.get(uidStr) || 0;
+        if (used < 5) {
+          monthlyHypeCapMap.set(uidStr, used + 1);
+          addPts(h.user_id, 10, h.created_at);
+        } else {
+          addPts(h.user_id, 0, h.created_at);
+        }
+      });
       (comments || []).forEach((c: any) => addPts(c.user_id, 3, c.created_at));
       (reacts || []).forEach((pr: any) => addPts(pr.user_id, 2, pr.created_at));
       (sLikes || []).forEach((l: any) => addPts(l.user_id, 1, l.created_at));
@@ -4430,7 +4441,7 @@ export const LeaderboardPrizeManager = ({ Dropzone, setIsDirty }: any) => {
                   We&apos;re cooking this month&apos;s prizes. Stay tuned and keep hyping!
                 </h4>
                 <p className="text-xs text-zinc-300 font-bold max-w-md mx-auto">
-                  Every chapter completed, Hype dropped, daily login, and creator tip right now already counts toward this month&apos;s Top 5 Super Fan standings!
+                  No purchase necessary! Every chapter completed, free Hype dropped (up to 5/mo), comment, and daily login counts toward this month&apos;s Top 5 Super Fan standings!
                 </p>
               </div>
             ) : (

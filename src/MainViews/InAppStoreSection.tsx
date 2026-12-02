@@ -1861,7 +1861,7 @@ export const InAppStoreSection: React.FC<InAppStoreSectionProps> = ({
                         <ShieldCheck className="w-3 h-3 text-[#fe9a00]" />{' '}
                         {isOwned
                           ? 'Duplicate Purchase Protection Active'
-                          : 'Secure Stripe Checkout'}
+                          : 'Instant Digital Unlock • Proceeding consents to immediate delivery (EU/UK 14-day withdrawal waived upon unlock)'}
                       </span>
                     </div>
 

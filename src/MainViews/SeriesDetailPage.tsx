@@ -1120,7 +1120,7 @@ export const SeriesDetailPage = ({
                     Tip ${tipBreakdown.fanPaysDollars.toFixed(2)} via Stripe
                   </button>
                   <p className="text-center text-[8px] text-zinc-500 font-bold uppercase tracking-widest mt-4">
-                    Secure Stripe Checkout • Supporting creators boosts your Fandom Score!
+                    Secure Stripe Checkout • Boosts All-Time Profile Fandom Score (Does not affect Monthly Contest)
                   </p>
                 </div>
               </>
@@ -1147,7 +1147,7 @@ export const SeriesDetailPage = ({
                 <p className="text-xs sm:text-sm text-zinc-400 font-bold mb-8 leading-relaxed max-w-xs">
                   Your ${donationAmount} tip and fanmail have been sent directly to{' '}
                   {donationCreator.name}.{' '}
-                  <span className="text-[#fe9a00]">Your Fandom Score has been boosted!</span>
+                  <span className="text-[#fe9a00]">Your All-Time Profile Fandom Score has been boosted!</span>
                 </p>
                 <button
                   onClick={() => {

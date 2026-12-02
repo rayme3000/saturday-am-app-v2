@@ -49,8 +49,8 @@ export const ShareModal = ({ isOpen, onClose, series, chapter, currentUser, targ
 
   const chapterText = chapter ? `Chapter ${chapter.chapter_number} of ` : '';
   const shareText = isAppShare
-    ? `I'm reading the best diverse manga on the Saturday AM app! Join me here:`
-    : `I'm reading ${chapterText}${series.title} on Saturday AM Manga Hype! Read it here:`;
+    ? `I'm reading diverse manga on the Saturday AM app! #SaturdayAMContest Join me here:`
+    : `I'm reading ${chapterText}${series.title} on Saturday AM Manga Hype! #SaturdayAMContest Read it here:`;
 
   const encodedText = encodeURIComponent(`${shareText}\n\n${finalShareUrl}`);
   const bskyLink = `https://bsky.app/intent/compose?text=${encodedText}`;
