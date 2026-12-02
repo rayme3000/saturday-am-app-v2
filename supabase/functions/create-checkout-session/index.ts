@@ -129,6 +129,14 @@ Deno.serve(async (req) => {
     // ADMIN ACTION: LIVE DEV SPLIT AUDIT & CATCH-UP RECONCILIATION (7.5% LOCKED)
     // =========================================================================
     if (type === "audit_dev_splits" || type === "execute_dev_catchup") {
+      const authHeader = req.headers.get("Authorization") ?? "";
+      const jwt = authHeader.replace(/^Bearer\s+/i, "").trim();
+      const { data: callerAuth } = jwt ? await supabaseAdmin.auth.getUser(jwt) : { data: { user: null } };
+      const callerEmail = String(callerAuth?.user?.email || "").trim().toLowerCase();
+      const allowedAdmins = new Set(["odunze.oguguo@yahoo.com","saturday.editorial@gmail.com","demetrene.billups@gmail.com","publisher@saturday-am.com","rayme3000@gmail.com"]);
+      if (!callerAuth?.user || !allowedAdmins.has(callerEmail)) {
+        throw new Error("Unauthorized: Administrator credentials required.");
+      }
       const stripeHeaders = {
         "Authorization": `Bearer ${rawKey}`,
         "Content-Type": "application/x-www-form-urlencoded",
@@ -367,6 +375,33 @@ Deno.serve(async (req) => {
     }
 
     const effectiveUserId = userId || "guest_checkout";
+
+    // Server-side authoritative price & split verification for Store Bundles / Items
+    let verifiedStoreCents: number | null = null;
+    let verifiedStoreSplits: any[] | null = null;
+    let verifiedCommissionMode: string | null = null;
+    let verifiedTitleOverride: string | null = null;
+    if ((type === "themed_bundle" || type === "store_item") && bundleId) {
+      const [{ data: dbStoreProd }, { data: dbLegacyBundle }] = await Promise.all([
+        supabaseAdmin.from("in_app_store_products").select("*").eq("id", String(bundleId)).maybeSingle(),
+        supabaseAdmin.from("themed_annual_bundles").select("*").eq("id", String(bundleId)).maybeSingle()
+      ]);
+      if (dbStoreProd) {
+        const nowMs = Date.now();
+        const endMs = dbStoreProd.available_until ? new Date(dbStoreProd.available_until).getTime() : null;
+        const hasReverted = Boolean(endMs && !isNaN(endMs) && nowMs >= endMs && dbStoreProd.expiry_action === "revert_price");
+        const authPrice = hasReverted ? Number(dbStoreProd.normal_price_dollars || dbStoreProd.listed_price_dollars || 24.99) : Number(dbStoreProd.listed_price_dollars || 24.99);
+        verifiedStoreCents = Math.max(100, Math.round(authPrice * 100));
+        if (Array.isArray(dbStoreProd.creator_splits) && dbStoreProd.creator_splits.length > 0) {
+          verifiedStoreSplits = dbStoreProd.creator_splits;
+        }
+        verifiedCommissionMode = dbStoreProd.commission_mode || "flat";
+        verifiedTitleOverride = dbStoreProd.title || null;
+      } else if (dbLegacyBundle) {
+        verifiedStoreCents = Math.max(100, Math.round(Number(dbLegacyBundle.price_dollars || 24.99) * 100));
+        verifiedTitleOverride = dbLegacyBundle.title || null;
+      }
+    }
     const safeReturnUrl = returnUrl || "https://www.mangahype.com";
 
     let dbCreatorStripeId = "";
@@ -512,8 +547,10 @@ Deno.serve(async (req) => {
         // =====================================================================
       } else if (type === "themed_bundle" || type === "store_item") {
         const rawCents =
-          Number(amountCents) || Math.round(Number(amountDollars || 24.99) * 100);
+          verifiedStoreCents ?? (Number(amountCents) || Math.round(Number(amountDollars || 24.99) * 100));
         const unitAmountCents = Math.max(100, rawCents);
+        const effectiveCreatorSplits = verifiedStoreSplits ?? creatorSplits;
+        const effectiveCommMode = verifiedCommissionMode ?? commissionMode;
         const grossDollarsNum = unitAmountCents / 100;
         const grossDollars = grossDollarsNum.toFixed(2);
         const isBundle = type === "themed_bundle" || productType === "bundle";
@@ -527,12 +564,12 @@ Deno.serve(async (req) => {
 
         let normalizedSplits: { name: string; cents: number; percent: number }[] = [];
 
-        if (Array.isArray(creatorSplits) && creatorSplits.length > 0) {
-          const validRows = creatorSplits.filter(
+        if (Array.isArray(effectiveCreatorSplits) && effectiveCreatorSplits.length > 0) {
+          const validRows = effectiveCreatorSplits.filter(
             (r: any) => r && String(r.creator_name || r.name || "").trim()
           );
           if (validRows.length > 0) {
-            if (commissionMode === "percent") {
+            if (effectiveCommMode === "percent") {
               let rawTotalPct = validRows.reduce(
                 (s: number, r: any) => s + Math.max(0, Number(r.percent || 0)),
                 0
@@ -622,6 +659,7 @@ Deno.serve(async (req) => {
         const compactSplitsJson = JSON.stringify(normalizedSplits).slice(0, 490);
 
         const displayTitle = (
+          verifiedTitleOverride ||
           bundleTitle ||
           (isBundle ? "Saturday AM+ Collector Bundle" : "Saturday AM Digital Store Unlock")
         ).trim();

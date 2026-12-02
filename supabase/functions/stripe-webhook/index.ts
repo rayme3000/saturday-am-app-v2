@@ -75,15 +75,56 @@ const computeStripeFeeCents = (grossCents: number): number => {
   return Math.round(grossCents * 0.029) + 30;
 };
 
+async function verifyStripeWebhookSignature(rawBody: string, sigHeader: string, secret: string): Promise<boolean> {
+  if (!sigHeader || !secret) return false;
+  const parts = sigHeader.split(",").map((p) => p.trim());
+  const tPart = parts.find((p) => p.startsWith("t="));
+  const v1Parts = parts.filter((p) => p.startsWith("v1="));
+  if (!tPart || v1Parts.length === 0) return false;
+  const timestamp = tPart.slice(2);
+  const ageSec = Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp));
+  if (isNaN(ageSec) || ageSec > 300) return false;
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sigBuf = await crypto.subtle.sign("HMAC", key, encoder.encode(`${timestamp}.${rawBody}`));
+  const expectedHex = Array.from(new Uint8Array(sigBuf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  return v1Parts.some((v) => v.slice(3) === expectedHex);
+}
+
 Deno.serve(async (req: Request) => {
   try {
     const rawBody = await req.text();
-    const event = JSON.parse(rawBody);
-
     const k1 = (Deno.env.get("NEW LIVE KEY") ?? "").trim();
     const k2 = (Deno.env.get("STRIPE_SECRET_KEY") ?? "").trim();
     const stripeSecretKey =
       [k1, k2].find((k) => k.startsWith("sk_") || k.startsWith("rk_")) ?? k1 ?? k2;
+
+    const webhookSecret = (Deno.env.get("STRIPE_WEBHOOK_SECRET") ?? "").trim();
+    const stripeSig = req.headers.get("stripe-signature") ?? "";
+    let event: any = null;
+
+    if (webhookSecret) {
+      const validSig = await verifyStripeWebhookSignature(rawBody, stripeSig, webhookSecret);
+      if (!validSig) {
+        console.error("Rejected invalid Stripe webhook signature");
+        return new Response("Invalid Stripe signature", { status: 401 });
+      }
+      event = JSON.parse(rawBody);
+    } else {
+      const parsed = JSON.parse(rawBody);
+      const evtId = String(parsed?.id ?? "").trim();
+      if (!evtId.startsWith("evt_") || !stripeSecretKey) {
+        return new Response("Unauthorized webhook payload", { status: 401 });
+      }
+      const verifyRes = await fetch(`https://api.stripe.com/v1/events/${encodeURIComponent(evtId)}`, {
+        headers: { "Authorization": `Bearer ${stripeSecretKey}` }
+      });
+      if (!verifyRes.ok) {
+        console.error("Rejected unverified Stripe event ID:", evtId);
+        return new Response("Unverified Stripe event", { status: 401 });
+      }
+      event = await verifyRes.json();
+    }
 
     const { data: settings } = await supabase
       .from("app_settings")

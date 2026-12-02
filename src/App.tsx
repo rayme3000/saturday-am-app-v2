@@ -14,6 +14,7 @@ import { SplashIntro } from './Components/SplashIntro';
 import { GlobalHypeTracker } from './Components/GlobalHypeTracker';
 import { HypeEconomyProvider } from './HypeEconomyContext';
 import { useIntegrations } from "./Components/useIntegrations";
+import { GlobalPrivacyConsentBanner, hasAnalyticsAndMarketingConsent } from "./complianceGuard";
 
 // 1. Keep core UI and Modals loaded instantly
 import LoginModal from './Auth/LoginModal.tsx';
@@ -715,6 +716,9 @@ export default function App() {
       // Skip search crawlers, link-preview bots, headless browsers, and local dev servers
       const host = window.location.hostname;
       if (isAutomatedCrawler || host === 'localhost' || host === '127.0.0.1') {
+        return;
+      }
+      if (!hasAnalyticsAndMarketingConsent(Boolean(currentUser?.id))) {
         return;
       }
 
@@ -1714,6 +1718,7 @@ export default function App() {
         </div>
       )}
 
+      <GlobalPrivacyConsentBanner onOpenLegal={() => setCurrentView("legal")} />
       <ScrollToTopButton />
     </HypeEconomyProvider>
   );

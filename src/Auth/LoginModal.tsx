@@ -3,6 +3,18 @@ import { supabase } from '../supabase';
 import { X, Eye, EyeOff, CheckCircle, Key } from 'lucide-react';
 import { containsProfanity } from '../profanityFilter';
 import { getActiveReferralAttribution } from '../referralAttribution';
+import { AGE_LOCK_STORAGE_KEY, EEA_UK_COUNTRIES, GUARDIAN_UNDER_18_COUNTRIES } from '../complianceGuard';
+
+const calculateExactAge = (dobString: string): number => {
+  if (!dobString) return -1;
+  const dob = new Date(dobString);
+  if (isNaN(dob.getTime())) return -1;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+  return age;
+};
 
 const isPoBoxAddress = (address: string): boolean => {
   const poBoxRegex = /\b(?:p\.?\s*o\.?\s*box|post\s*office\s*box|postal\s*box|pobox)\b/i;
@@ -39,7 +51,11 @@ const LoginModal = ({ onClose, onBack, onSuccess, onLogin, initialMode = 'signup
   const [phoneNumber, setPhoneNumber] = useState('');
   const [referral, setReferral] = useState('');
   const [accessCode, setAccessCode] = useState(() => localStorage.getItem('auto_fill_premium_code') || '');
+  const [guardianEmail, setGuardianEmail] = useState('');
+  const [guardianConsent, setGuardianConsent] = useState(false);
   const [tosAccepted, setTosAccepted] = useState(false);
+  const computedSignupAge = calculateExactAge(dateOfBirth);
+  const requiresMinorGuardian = isSignUp && computedSignupAge >= 13 && computedSignupAge < 18 && GUARDIAN_UNDER_18_COUNTRIES.has(country);
 
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -111,9 +127,34 @@ const LoginModal = ({ onClose, onBack, onSuccess, onLogin, initialMode = 'signup
           localStorage.setItem('am_pending_creator_invite', cleanCode);
         }
 
-        // COPPA 13+ Check
-        if (submittedDob && isUnderThirteen(submittedDob)) {
-          setError('You must be at least 13 years old to create a Saturday AM account.');
+        const existingAgeLock = Number(localStorage.getItem(AGE_LOCK_STORAGE_KEY) || '0');
+        if (existingAgeLock && Date.now() < existingAgeLock) {
+          setError('Registration is unavailable on this device right now due to age eligibility requirements.');
+          setLoading(false);
+          return;
+        }
+        if (!submittedDob) {
+          setError('Please enter your date of birth.');
+          setLoading(false);
+          return;
+        }
+        const userAge = calculateExactAge(submittedDob);
+        if (userAge < 13 || isUnderThirteen(submittedDob)) {
+          try {
+            localStorage.setItem(AGE_LOCK_STORAGE_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
+            localStorage.removeItem('am_visitor_id');
+          } catch {}
+          setError('Sorry, you are not eligible to create a Saturday AM account at this time.');
+          setLoading(false);
+          return;
+        }
+        if (EEA_UK_COUNTRIES.has(submittedCountry) && userAge < 16 && !guardianConsent) {
+          setError('Readers aged 13-15 in the UK/EEA require parent or legal guardian consent below.');
+          setLoading(false);
+          return;
+        }
+        if (GUARDIAN_UNDER_18_COUNTRIES.has(submittedCountry) && userAge < 18 && (!guardianConsent || !guardianEmail.includes('@'))) {
+          setError('Readers under 18 in your region must include a parent/guardian email and consent check below.');
           setLoading(false);
           return;
         }
@@ -283,9 +324,7 @@ const LoginModal = ({ onClose, onBack, onSuccess, onLogin, initialMode = 'signup
               username: submittedUsername,
               county: submittedCountry,
               country: submittedCountry,
-              street_address: submittedStreetAddress,
-              date_of_birth: submittedDob,
-              phone_number: submittedPhone,
+              is_minor_account: userAge < 18,
               referral_source: submittedReferral,
               is_premium: grantsPremium,
               pending_creator_invite: effectiveCreatorInvite || null,
@@ -311,9 +350,6 @@ const LoginModal = ({ onClose, onBack, onSuccess, onLogin, initialMode = 'signup
             email: submittedEmail,
             county: submittedCountry,
             country: submittedCountry,
-            street_address: submittedStreetAddress || null,
-            date_of_birth: submittedDob || null,
-            phone_number: submittedPhone || null,
             referral_source: submittedReferral,
             ...(activeRef
               ? {
@@ -327,6 +363,16 @@ const LoginModal = ({ onClose, onBack, onSuccess, onLogin, initialMode = 'signup
             tos_accepted: true,
             tos_accepted_at: new Date().toISOString()
           }, { onConflict: 'id' });
+          await supabase.from('profile_private_pii').upsert({
+            user_id: authData.user.id,
+            date_of_birth: submittedDob || null,
+            guardian_email: guardianEmail.trim().toLowerCase() || null,
+            guardian_consent_at: guardianConsent ? new Date().toISOString() : null,
+            street_address: submittedStreetAddress || null,
+            phone_number: submittedPhone || null,
+            hide_random_packs: userAge < 18,
+            updated_at: new Date().toISOString()
+          }, { onConflict: 'user_id' });
 
           if (cleanCode && codeType !== 'creator_invite') {
             try {
@@ -518,6 +564,18 @@ const LoginModal = ({ onClose, onBack, onSuccess, onLogin, initialMode = 'signup
                     required
                   />
 
+                  <div>
+                    <label className="block text-[9px] font-bold uppercase tracking-widest text-zinc-400 mb-1 px-0.5">Date of Birth</label>
+                    <input
+                      name="dateOfBirth"
+                      type="date"
+                      max={new Date().toISOString().split("T")[0]}
+                      value={dateOfBirth}
+                      onChange={(e) => { setDateOfBirth(e.target.value); if (error) setError(""); }}
+                      className="w-full bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                      required
+                    />
+                  </div>
                   <select
                     name="country"
                     value={country}
@@ -597,30 +655,17 @@ const LoginModal = ({ onClose, onBack, onSuccess, onLogin, initialMode = 'signup
                         className="w-full bg-black border border-zinc-700 p-2.5 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
                         required
                       />
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label className="block text-[8px] font-bold uppercase tracking-widest text-zinc-500 mb-0.5">Date of Birth (13+)</label>
-                          <input
-                            name="dateOfBirth"
-                            type="date"
-                            value={dateOfBirth}
-                            onChange={(e) => setDateOfBirth(e.target.value)}
-                            className="w-full bg-black border border-zinc-700 p-2 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
-                            required
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[8px] font-bold uppercase tracking-widest text-zinc-500 mb-0.5">Phone Number</label>
-                          <input
-                            name="phoneNumber"
-                            type="tel"
-                            placeholder="Phone Number"
-                            value={phoneNumber}
-                            onChange={(e) => setPhoneNumber(e.target.value)}
-                            className="w-full bg-black border border-zinc-700 p-2 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
-                            required
-                          />
-                        </div>
+                      <div>
+                        <label className="block text-[8px] font-bold uppercase tracking-widest text-zinc-500 mb-0.5">Phone Number</label>
+                        <input
+                          name="phoneNumber"
+                          type="tel"
+                          placeholder="Phone Number"
+                          value={phoneNumber}
+                          onChange={(e) => setPhoneNumber(e.target.value)}
+                          className="w-full bg-black border border-zinc-700 p-2 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
+                          required
+                        />
                       </div>
                     </div>
                   )}
@@ -674,6 +719,25 @@ const LoginModal = ({ onClose, onBack, onSuccess, onLogin, initialMode = 'signup
                     * Password must be at least 10 characters.
                   </p>
 
+                  {requiresMinorGuardian && (
+                    <div className="p-3 bg-zinc-950 border border-amber-500/50 rounded-xl space-y-2.5 animate-fade-in">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-[#fe9a00]">
+                        Parent / Legal Guardian Consent (Under 18 Regional Requirement)
+                      </p>
+                      <input
+                        type="email"
+                        placeholder="Parent or Legal Guardian Email"
+                        value={guardianEmail}
+                        onChange={(e) => setGuardianEmail(e.target.value)}
+                        className="w-full bg-black border border-zinc-700 p-2.5 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
+                        required
+                      />
+                      <label className="flex items-start gap-2 text-[10px] text-zinc-300 font-bold cursor-pointer">
+                        <input type="checkbox" checked={guardianConsent} onChange={(e) => setGuardianConsent(e.target.checked)} className="mt-0.5 accent-[#fe9a00]" required />
+                        <span>My parent or legal guardian has reviewed and approved my Saturday AM account registration.</span>
+                      </label>
+                    </div>
+                  )}
                   <div className="flex items-start gap-3 mt-4 bg-zinc-950 p-3 rounded-lg border border-zinc-800">
                     <input
                       type="checkbox"

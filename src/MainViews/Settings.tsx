@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft, Lock, CreditCard, Bell, Smartphone, Shield, ChevronRight,
-  LogOut, AlertTriangle, UserPlus, X, CheckCircle, Loader2, Trash2, MessageSquare
+  LogOut, AlertTriangle, UserPlus, X, CheckCircle, Loader2, Trash2, MessageSquare, Download
 } from 'lucide-react';
 import { supabase } from '../supabase';
 
@@ -19,6 +19,8 @@ export const Settings = ({ userTier, onBack, onSignOut, onNavigate, onLoginClick
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [exportingData, setExportingData] = useState(false);
+  const [hideRandomPacks, setHideRandomPacks] = useState(() => localStorage.getItem('am_hide_random_packs') === '1');
 
   const [alertConfig, setAlertConfig] = useState<{
     type: 'success' | 'error';
@@ -128,11 +130,12 @@ export const Settings = ({ userTier, onBack, onSignOut, onNavigate, onLoginClick
     if (!userId) return;
     setCancelingSub(true);
     try {
-      await supabase.functions
-        .invoke('cancel-subscription', {
-          body: { userId, userEmail }
-        })
-        .catch(() => {});
+      const { data: cancelRes, error: fnErr } = await supabase.functions.invoke('cancel-subscription', {
+        body: { userId, userEmail }
+      });
+      if (fnErr || cancelRes?.error) {
+        throw new Error(cancelRes?.error || fnErr?.message || 'Unable to verify Stripe cancellation. Please try again or contact support@mangahype.com.');
+      }
 
       const { error } = await supabase
         .from('profiles')
@@ -604,10 +607,59 @@ export const Settings = ({ userTier, onBack, onSignOut, onNavigate, onLoginClick
         </section>
 
         {!isVisitor && (
-          <section>
+          <section className="space-y-3">
             <h2 className="text-[10px] font-black text-zinc-500 uppercase tracking-[0.2em] mb-4 pl-2 flex items-center gap-2">
-              <Trash2 className="w-3 h-3" /> Data & Privacy Rights
+              <Trash2 className="w-3 h-3" /> Data, Store Fairness & Privacy Rights
             </h2>
+            <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-5 flex items-center justify-between gap-4">
+              <div>
+                <p className="font-bold text-sm text-white">Hide Randomized Booster Packs</p>
+                <p className="text-[10px] text-zinc-400 font-bold mt-1">Hide chance-based collectible packs in the Digital Store (EU Digital Fairness control).</p>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  const next = !hideRandomPacks;
+                  setHideRandomPacks(next);
+                  localStorage.setItem('am_hide_random_packs', next ? '1' : '0');
+                  if (userId) await supabase.from('profile_private_pii').upsert({ user_id: userId, hide_random_packs: next, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+                }}
+                className={`w-12 h-6 rounded-full transition-colors relative flex-shrink-0 cursor-pointer ${hideRandomPacks ? 'bg-[#fe9a00]' : 'bg-zinc-700'}`}
+              >
+                <div className={`w-4 h-4 bg-white rounded-full absolute top-1 transition-transform duration-300 ${hideRandomPacks ? 'translate-x-7' : 'translate-x-1'}`} />
+              </button>
+            </div>
+            <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <p className="font-bold text-sm text-white">Download My Personal Data (JSON)</p>
+                <p className="text-[10px] text-zinc-400 font-bold mt-1">Instant GDPR / CCPA / NDPA / POPIA portability export of your profile, reading history, hypes & comments.</p>
+              </div>
+              <button
+                type="button"
+                disabled={exportingData}
+                onClick={async () => {
+                  setExportingData(true);
+                  try {
+                    const { data, error } = await supabase.rpc('export_my_personal_data');
+                    if (error) throw error;
+                    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `saturday-am-my-data-${new Date().toISOString().slice(0, 10)}.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  } catch (err: any) {
+                    setAlertConfig({ type: 'error', title: 'Export Failed', message: err.message || 'Could not export data.' });
+                  } finally {
+                    setExportingData(false);
+                  }
+                }}
+                className="px-4 py-3 bg-zinc-900 border border-[#fe9a00]/50 text-[#fe9a00] hover:bg-[#fe9a00] hover:text-black rounded-xl font-black uppercase tracking-widest text-[10px] transition-colors shrink-0 cursor-pointer flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" /> {exportingData ? 'Preparing...' : 'Export JSON'}
+              </button>
+            </div>
             <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <p className="font-bold text-sm text-white">Delete Account & Personal Data</p>

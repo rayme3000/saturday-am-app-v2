@@ -1,0 +1,3280 @@
+This file is a merged representation of a subset of the codebase, containing specifically included files and files not matching ignore patterns, combined into a single document by Repomix.
+
+================================================================
+File Summary
+================================================================
+
+Purpose:
+--------
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+
+File Format:
+------------
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  a. A separator line (================)
+  b. The file path (File: path/to/file)
+  c. Another separator line
+  d. The full contents of the file
+  e. A blank line
+
+Usage Guidelines:
+-----------------
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+
+Notes:
+------
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Only files matching these patterns are included: supabase/**
+- Files matching these patterns are excluded: dist/**, dev-dist/**, node_modules/**, saturday-am-app-v2/**, *.txt, *.mjs, package-lock.json, *.lock
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+
+
+================================================================
+Directory Structure
+================================================================
+supabase/
+  .temp/
+    cli-latest
+    linked-project.json
+  functions/
+    cancel-subscription/
+      index.ts
+    create-checkout-session/
+      index.ts
+    moderate-comment/
+      .npmrc
+      deno.json
+      index.ts
+    shopify-webhook/
+      index.ts
+    stripe-connect-oauth/
+      index.ts
+    stripe-webhook/
+      index.ts
+    submit-support-ticket/
+      index.ts
+    submit-winner-claim/
+      index.ts
+  config.toml
+
+================================================================
+Files
+================================================================
+
+================
+File: supabase/.temp/linked-project.json
+================
+{"ref":"zcadkovymrnjpjaxvnao","name":"Saturday AM App","organization_id":"btthofalukkgweiapwta","organization_slug":"btthofalukkgweiapwta"}
+
+================
+File: supabase/functions/cancel-subscription/index.ts
+================
+// @ts-nocheck
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  try {
+    const k1 = (Deno.env.get("NEW LIVE KEY") ?? "").trim();
+    const k2 = (Deno.env.get("STRIPE_SECRET_KEY") ?? "").trim();
+    const stripeKey = [k1, k2].find((k) => k.startsWith("sk_") || k.startsWith("rk_")) ?? k1 ?? k2;
+
+    if (!stripeKey) {
+      throw new Error("Missing Stripe Secret Key.");
+    }
+
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+    );
+
+    const { userId, userEmail } = await req.json();
+    if (!userId && !userEmail) {
+      throw new Error("Missing userId or userEmail.");
+    }
+
+    const stripeHeaders = {
+      "Authorization": `Bearer ${stripeKey}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    };
+
+    let targetSubIds = new Set<string>();
+    let targetEmail = String(userEmail || "").trim().toLowerCase();
+
+    if (userId) {
+      const { data: prof } = await supabaseAdmin
+        .from("profiles")
+        .select("email, stripe_customer_id, stripe_subscription_id")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (prof?.email && !targetEmail) targetEmail = String(prof.email).trim().toLowerCase();
+      if (prof?.stripe_subscription_id) targetSubIds.add(String(prof.stripe_subscription_id));
+
+      if (prof?.stripe_customer_id) {
+        const subRes = await fetch(
+          `https://api.stripe.com/v1/subscriptions?customer=${encodeURIComponent(
+            prof.stripe_customer_id
+          )}&status=all`,
+          { headers: stripeHeaders }
+        );
+        const subJson = await subRes.json();
+        (subJson?.data || []).forEach((s: any) => {
+          if (["active", "trialing", "past_due"].includes(s.status)) {
+            targetSubIds.add(s.id);
+          }
+        });
+      }
+    }
+
+    // Fallback: Lookup Stripe customers by email if subscription ID wasn't stored on profile yet
+    if (targetSubIds.size === 0 && targetEmail) {
+      const custRes = await fetch(
+        `https://api.stripe.com/v1/customers?email=${encodeURIComponent(targetEmail)}&limit=10`,
+        { headers: stripeHeaders }
+      );
+      const custJson = await custRes.json();
+      for (const cust of custJson?.data || []) {
+        const subRes = await fetch(
+          `https://api.stripe.com/v1/subscriptions?customer=${encodeURIComponent(
+            cust.id
+          )}&status=all`,
+          { headers: stripeHeaders }
+        );
+        const subJson = await subRes.json();
+        (subJson?.data || []).forEach((s: any) => {
+          if (["active", "trialing", "past_due"].includes(s.status)) {
+            targetSubIds.add(s.id);
+          }
+        });
+      }
+    }
+
+    const canceledIds: string[] = [];
+    for (const subId of targetSubIds) {
+      const delRes = await fetch(
+        `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subId)}`,
+        { method: "DELETE", headers: stripeHeaders }
+      );
+      if (delRes.ok) canceledIds.push(subId);
+    }
+
+    return new Response(
+      JSON.stringify({ success: true, canceledSubscriptions: canceledIds }),
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  } catch (err: any) {
+    console.error("Cancel Subscription Error:", err.message);
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
+
+================
+File: supabase/functions/moderate-comment/.npmrc
+================
+# Configuration for private npm package dependencies
+# For more information on using private registries with Edge Functions, see:
+# https://supabase.com/docs/guides/functions/import-maps#importing-from-private-registries
+
+================
+File: supabase/functions/moderate-comment/deno.json
+================
+{
+  "imports": {
+    "@supabase/functions-js": "jsr:@supabase/functions-js@^2",
+    "@supabase/server": "npm:@supabase/server@^1"
+  }
+}
+
+================
+File: supabase/functions/moderate-comment/index.ts
+================
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+
+serve(async (req) => {
+  try {
+    const payload = await req.json()
+    const record = payload.record
+
+    if (!record || !record.text) {
+      return new Response("No comment text provided", { status: 200 })
+    }
+
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    )
+
+    const { data: settings } = await supabaseAdmin
+      .from('app_settings')
+      .select('openai_api_key, resend_api_key, moderator_emails, moderator_email_mode')
+      .eq('id', 1)
+      .single()
+    
+    if (!settings?.openai_api_key) {
+      return new Response("OpenAI API key missing", { status: 200 })
+    }
+
+    // Evaluate toxicity via OpenAI
+    const aiResponse = await fetch('https://api.openai.com/v1/moderations', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${settings.openai_api_key}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ input: record.text })
+    })
+
+    const aiData = await aiResponse.json()
+    const isToxic = aiData.results[0]?.flagged || false
+
+    if (isToxic) {
+      await supabaseAdmin.from('series_comments').update({ is_flagged: true }).eq('id', record.id)
+    }
+
+    // Determine whether to send email based on configured toggle mode
+    const emailMode = settings.moderator_email_mode || 'flagged_only'
+    const shouldSendEmail = 
+      (emailMode === 'all') ||
+      (emailMode === 'flagged_only' && isToxic) ||
+      (emailMode === 'clean_only' && !isToxic)
+
+    if (shouldSendEmail && settings.resend_api_key && settings.moderator_emails?.length > 0) {
+      const subject = isToxic ? '🚨 Toxic Comment Auto-Flagged' : '💬 New Public Comment Posted'
+      const statusText = isToxic 
+        ? 'This comment was flagged and is currently hidden from the public (Shadow Banned).' 
+        : 'This comment passed moderation and is live.'
+      const accentColor = isToxic ? '#ef4444' : '#22c55e'
+
+      await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${settings.resend_api_key}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          from: 'AM Moderation <onboarding@resend.dev>',
+          to: settings.moderator_emails,
+          subject: subject,
+          html: `
+            <div style="font-family: sans-serif; padding: 20px;">
+              <h2 style="color: ${accentColor};">${isToxic ? 'Comment Flagged by Virtual Mod' : 'New Comment Posted'}</h2>
+              <p><strong>User:</strong> ${record.user_name || 'Anonymous'}</p>
+              <p><strong>Series / Chapter:</strong> ${record.series_slug || record.chapter_id || 'General'}</p>
+              <div style="background: #f4f4f5; padding: 15px; border-left: 4px solid ${accentColor}; margin: 20px 0;">
+                "${record.text}"
+              </div>
+              <p>${statusText}</p>
+            </div>
+          `
+        })
+      })
+    }
+
+    return new Response(JSON.stringify({ success: true, flagged: isToxic }), {
+      headers: { "Content-Type": "application/json" },
+    })
+
+  } catch (error) {
+    console.error(error)
+    return new Response("Internal Server Error", { status: 500 })
+  }
+})
+
+================
+File: supabase/functions/shopify-webhook/index.ts
+================
+// @ts-nocheck
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const supabase = createClient(
+  Deno.env.get("SUPABASE_URL") ?? "",
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+);
+
+// Cryptographic HMAC-SHA256 verification so fake orders can never be spoofed
+async function verifyShopifyHmac(rawBody: string, hmacHeader: string, secret: string): Promise<boolean> {
+  if (!hmacHeader || !secret) return false;
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret.trim()),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sigBuffer = await crypto.subtle.sign("HMAC", key, encoder.encode(rawBody));
+  const base64Sig = btoa(String.fromCharCode(...new Uint8Array(sigBuffer)));
+  return base64Sig === hmacHeader.trim();
+}
+
+function generateUniquePromoCode(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const segment = () =>
+    Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  return segment() + "-" + segment() + "-" + segment();
+}
+
+Deno.serve(async (req) => {
+  try {
+    const rawBody = await req.text();
+    const shopifyHmac = req.headers.get("x-shopify-hmac-sha256") ?? "";
+    const webhookSecret = (Deno.env.get("SHOPIFY_WEBHOOK_SECRET") ?? "").trim();
+
+    if (webhookSecret) {
+      const isValid = await verifyShopifyHmac(rawBody, shopifyHmac, webhookSecret);
+      if (!isValid) {
+        console.error("Invalid Shopify Webhook signature");
+        return new Response("Unauthorized", { status: 401 });
+      }
+    }
+
+    const order = JSON.parse(rawBody);
+    const orderNumber = String(order.name ?? order.order_number ?? "Shopify Order").trim();
+
+    // Extract Buyer Email & Full Name (Data Minimization: No street addresses or phone numbers stored in DB)
+    const buyerEmail = String(
+      order.email ??
+      order.contact_email ??
+      order.customer?.email ??
+      order.billing_address?.email ??
+      ""
+    ).trim().toLowerCase();
+
+    const firstName = String(
+      order.customer?.first_name ??
+      order.billing_address?.first_name ??
+      order.shipping_address?.first_name ??
+      ""
+    ).trim();
+
+    const lastName = String(
+      order.customer?.last_name ??
+      order.billing_address?.last_name ??
+      order.shipping_address?.last_name ??
+      ""
+    ).trim();
+
+    const combinedName = (firstName + " " + lastName).trim();
+    const fullName = String(
+      combinedName ||
+      order.billing_address?.name ||
+      order.shipping_address?.name ||
+      order.customer?.default_address?.name ||
+      "Super Fan"
+    ).trim();
+
+    const shippingAddr = order.shipping_address ?? order.billing_address ?? order.customer?.default_address ?? {};
+    const country = String(shippingAddr.country ?? shippingAddr.country_code ?? "").trim();
+
+    const lineItems = Array.isArray(order.line_items) ? order.line_items : [];
+    const purchasedItemsSummary = lineItems
+      .map((item: any) => {
+        const qty = item.quantity ?? 1;
+        const itemTitle = item.title ?? "Item";
+        return String(qty) + "x " + String(itemTitle);
+      })
+      .join(", ");
+
+    // Fetch app_settings for moderator emails & standard Pro allowance
+    const { data: settings } = await supabase
+      .from("app_settings")
+      .select("moderator_emails, premium_hype_allowance")
+      .eq("id", 1)
+      .maybeSingle();
+
+    const proAllowance = Number(settings?.premium_hype_allowance ?? 3);
+
+    // Check if the order includes a Saturday AM+ Subscription / Pro Code product
+    const qualifiesForProCode = lineItems.some((item: any) => {
+      const title = String(item.title ?? "").toLowerCase();
+      const sku = String(item.sku ?? "").toLowerCase();
+      return (
+        title.includes("subscription") ||
+        title.includes("saturday am+") ||
+        title.includes("annual") ||
+        title.includes("membership") ||
+        title.includes("pro") ||
+        sku.includes("satam-pro") ||
+        sku.includes("sub")
+      );
+    });
+
+    if (!qualifiesForProCode) {
+      return new Response(
+        JSON.stringify({
+          received: true,
+          pro_code_minted: false,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    // Check if buyer already has a Saturday AM profile matching their Shopify email
+    let matchedProfile: any = null;
+    if (buyerEmail) {
+      const { data: existingProfile } = await supabase
+        .from("profiles")
+        .select("*")
+        .ilike("email", buyerEmail)
+        .maybeSingle();
+      matchedProfile = existingProfile;
+    }
+
+    // 1. Mint a unique 1-time 12-character 1-Year Pro Code (XXXX-XXXX-XXXX)
+    const generatedCode = generateUniquePromoCode();
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 365);
+
+    let autoUpgraded = false;
+
+    // 2. If buyer's email matches a Saturday AM account, auto-upgrade them to Pro (without storing street address/phone)
+    if (matchedProfile) {
+      const { error: upgradeErr } = await supabase
+        .from("profiles")
+        .update({
+          is_premium: true,
+          subscription_status: "active",
+          super_hypes_left: proAllowance,
+          hypes_remaining: proAllowance,
+          first_name: matchedProfile.first_name || firstName || null,
+          last_name: matchedProfile.last_name || lastName || null,
+          country: matchedProfile.country || country || null,
+        })
+        .eq("id", matchedProfile.id);
+
+      if (!upgradeErr) {
+        autoUpgraded = true;
+      }
+    }
+
+    // Insert the code AND minimal purchaser info into promo_codes (No physical address or phone number)
+    const { error: insertErr } = await supabase.from("promo_codes").insert([
+      {
+        code: generatedCode,
+        tier: "premium",
+        max_uses: 1,
+        times_used: autoUpgraded ? 1 : 0,
+        expires_at: expiresAt.toISOString(),
+        buyer_name: fullName || null,
+        buyer_email: buyerEmail || null,
+        buyer_phone: null,
+        buyer_address: null,
+        order_number: orderNumber || null,
+      },
+    ]);
+
+    if (insertErr) {
+      throw new Error("Failed to insert promo code: " + insertErr.message);
+    }
+
+    // 3. Email the customer their code + 1-click Magic Redemption Link via Resend Secret
+    const resendKey = (Deno.env.get("RESEND_API_KEY") ?? "").trim();
+    const magicLink = "https://www.mangahype.com/?promo=" + encodeURIComponent(generatedCode);
+
+    // Build Admin Notification Recipient List
+    const adminEmailsSet = new Set<string>([
+      "rayme3000@gmail.com",
+      "publisher@saturday-am.com",
+    ]);
+    if (Array.isArray(settings?.moderator_emails)) {
+      settings.moderator_emails.forEach((em: string) => {
+        const cleanEm = String(em ?? "").trim().toLowerCase();
+        if (cleanEm.includes("@")) adminEmailsSet.add(cleanEm);
+      });
+    }
+    const adminEmails = Array.from(adminEmailsSet);
+
+    if (resendKey) {
+      const displayGreetingName = firstName || fullName;
+      const buyerStatusLine = autoUpgraded
+        ? "We found your Saturday AM account (<strong>" + buyerEmail + "</strong>) and <strong>automatically upgraded you to Pro for 1 Full Year!</strong>"
+        : "Here is your personal 1-time activation code for <strong>1 Full Year of Saturday AM+ Pro</strong>:";
+      const keyLabel = autoUpgraded ? "Your Redeemed Pro Key" : "1-Year Pro Activation Code";
+      const instructionsLine = autoUpgraded
+        ? "Open MangaHype.com now to binge the entire Manga Vault, drop 3 weekly Super Hypes, and equip exclusive Crew Card skins!"
+        : "Click the button below to automatically apply your code and unlock your 1-Year Pro account on MangaHype.com:";
+      const buttonLabel = autoUpgraded ? "Open Saturday AM+" : "1-Click Activate Pro";
+
+      // A. Send Welcome + Activation Email to the Buyer
+      if (buyerEmail) {
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + resendKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: "Saturday AM Manga Hype <support@mangahype.com>",
+            to: [buyerEmail],
+            subject: autoUpgraded
+              ? "Your Saturday AM+ Pro Membership is Unlocked!"
+              : "Activate Your Saturday AM+ 1-Year Pro Membership!",
+            html: `
+              <div style="background-color:#000000;color:#ffffff;padding:40px 24px;font-family:sans-serif;max-width:560px;margin:0 auto;border-radius:16px;border:1px solid #27272a;text-align:center;">
+                <h1 style="color:#fe9a00;font-style:italic;text-transform:uppercase;margin-bottom:8px;">Welcome to Saturday AM+</h1>
+                <p style="color:#a1a1aa;font-size:14px;line-height:1.6;">
+                  Hey ${displayGreetingName}! Thank you for your Shopify order (${orderNumber}).
+                  ${buyerStatusLine}
+                </p>
+                <div style="background-color:#18181b;border:2px solid #fe9a00;border-radius:12px;padding:20px;margin:28px 0;">
+                  <div style="color:#71717a;font-size:10px;text-transform:uppercase;letter-spacing:2px;margin-bottom:6px;">
+                    ${keyLabel}
+                  </div>
+                  <span style="color:#fe9a00;font-size:24px;font-weight:900;letter-spacing:4px;">${generatedCode}</span>
+                </div>
+                <p style="color:#d4d4d8;font-size:13px;line-height:1.6;margin-bottom:28px;">
+                  ${instructionsLine}
+                </p>
+                <a href="${magicLink}" style="display:inline-block;background-color:#fe9a00;color:#000000;font-weight:900;text-transform:uppercase;text-decoration:none;padding:14px 32px;border-radius:10px;font-size:13px;letter-spacing:1px;">
+                  ${buttonLabel}
+                </a>
+              </div>
+            `,
+          }),
+        });
+      }
+
+      // B. Send Detailed Purchaser Receipt & Code Alert to Admins
+      const displayEmail = buyerEmail || "Not provided";
+      const itemsOrPrice = purchasedItemsSummary || ("$" + String(order.total_price ?? "20.00"));
+      const matchedName = matchedProfile?.username || buyerEmail;
+      const adminStatusHtml = autoUpgraded
+        ? '<span style="color:#34d399;font-weight:700;">Auto-Upgraded Existing Saturday AM Account (' + matchedName + ')</span>'
+        : '<span style="color:#fbbf24;font-weight:700;">Emailed 1-Click Magic Activation Link to ' + displayEmail + '</span>';
+
+      await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + resendKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: "Saturday AM Manga Hype <support@mangahype.com>",
+          to: adminEmails,
+          subject: "[Shopify Pro Code] " + fullName + " (" + displayEmail + ") - " + generatedCode,
+          html: `
+            <div style="background-color:#09090b;color:#ffffff;padding:32px 24px;font-family:sans-serif;max-width:580px;margin:0 auto;border-radius:16px;border:1px solid #27272a;">
+              <h2 style="color:#fe9a00;font-style:italic;text-transform:uppercase;margin-top:0;margin-bottom:6px;">New Shopify Pro Subscriber</h2>
+              <p style="color:#a1a1aa;font-size:13px;margin-top:0;">A qualifying Shopify subscription order was processed and a 1-Year Pro code was automatically generated.</p>
+              
+              <div style="background-color:#18181b;border:1px solid #3f3f46;border-radius:12px;padding:18px;margin:20px 0;font-size:13px;line-height:1.9;">
+                <div style="color:#fe9a00;font-weight:800;text-transform:uppercase;font-size:11px;letter-spacing:1px;margin-bottom:8px;border-bottom:1px solid #27272a;padding-bottom:4px;">
+                  Purchaser Details
+                </div>
+                <div><strong>Purchaser Name:</strong> ${fullName}</div>
+                <div><strong>Email Address:</strong> <a href="mailto:${displayEmail}" style="color:#fe9a00;">${displayEmail}</a></div>
+                <div><strong>Shopify Order:</strong> ${orderNumber} (${itemsOrPrice})</div>
+              </div>
+
+              <div style="background-color:#18181b;border:1px solid #fe9a00;border-radius:12px;padding:18px;margin:20px 0;font-size:13px;line-height:1.9;">
+                <div style="color:#fe9a00;font-weight:800;text-transform:uppercase;font-size:11px;letter-spacing:1px;margin-bottom:8px;border-bottom:1px solid #27272a;padding-bottom:4px;">
+                  Generated Code & Account Status
+                </div>
+                <div><strong>1-Year Pro Code:</strong> <span style="color:#fe9a00;font-weight:900;letter-spacing:2px;font-size:15px;">${generatedCode}</span></div>
+                <div><strong>Account Status:</strong> ${adminStatusHtml}</div>
+              </div>
+            </div>
+          `,
+        }),
+      });
+    }
+
+    return new Response(
+      JSON.stringify({
+        received: true,
+        order_number: orderNumber,
+        purchaser_name: fullName,
+        purchaser_email: buyerEmail,
+        code: generatedCode,
+        auto_upgraded: autoUpgraded,
+        admin_notified: adminEmails,
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  } catch (err: any) {
+    console.error("Shopify Webhook Error:", err.message);
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+});
+
+================
+File: supabase/functions/stripe-connect-oauth/index.ts
+================
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const supabase = createClient(
+  Deno.env.get("SUPABASE_URL") ?? "",
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+);
+
+Deno.serve(async (req) => {
+  try {
+    const url = new URL(req.url);
+    const code = url.searchParams.get("code");
+    const stateCreatorName = url.searchParams.get("state") ?? "";
+    const errorParam = url.searchParams.get("error");
+    const errorDesc = url.searchParams.get("error_description");
+
+    if (errorParam) {
+      return Response.redirect(
+        "https://www.mangahype.com/?stripe_connect_error=" +
+          encodeURIComponent(errorDesc || errorParam),
+        302
+      );
+    }
+
+    if (!code) {
+      return Response.redirect("https://www.mangahype.com/", 302);
+    }
+
+    const k1 = (Deno.env.get("NEW LIVE KEY") ?? "").trim();
+    const k2 = (Deno.env.get("STRIPE_SECRET_KEY") ?? "").trim();
+    const stripeSecretKey =
+      [k1, k2].find((k) => k.startsWith("sk_") || k.startsWith("rk_")) ?? k1 ?? k2;
+
+    if (!stripeSecretKey) {
+      throw new Error("Missing Stripe Secret Key in Supabase Secrets.");
+    }
+
+    // 1. Exchange the temporary OAuth `code` for the creator's permanent `stripe_user_id` (acct_...)
+    const tokenParams = new URLSearchParams();
+    tokenParams.append("grant_type", "authorization_code");
+    tokenParams.append("code", code);
+
+    const tokenRes = await fetch("https://connect.stripe.com/oauth/token", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + stripeSecretKey,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: tokenParams.toString(),
+    });
+
+    const tokenData = await tokenRes.json();
+    if (!tokenRes.ok || !tokenData.stripe_user_id) {
+      throw new Error(tokenData.error_description || tokenData.error || "OAuth token exchange failed.");
+    }
+
+    const stripeAccountId = String(tokenData.stripe_user_id).trim();
+
+    // 2. Request `transfers` capability automatically so fan donations never get blocked
+    const capParams = new URLSearchParams();
+    capParams.append("capabilities[transfers][requested]", "true");
+    await fetch("https://api.stripe.com/v1/accounts/" + encodeURIComponent(stripeAccountId), {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + stripeSecretKey,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: capParams.toString(),
+    }).catch(() => {});
+
+    // 3. Fetch the creator's name and email from their newly connected Stripe account
+    let creatorEmail = "";
+    let creatorFullName = stateCreatorName.trim();
+
+    const acctRes = await fetch(
+      "https://api.stripe.com/v1/accounts/" + encodeURIComponent(stripeAccountId),
+      {
+        method: "GET",
+        headers: {
+          "Authorization": "Bearer " + stripeSecretKey,
+        },
+      }
+    );
+
+    if (acctRes.ok) {
+      const acctData = await acctRes.json();
+      creatorEmail = String(
+        acctData.email ??
+        acctData.support_email ??
+        acctData.business_profile?.support_email ??
+        ""
+      ).trim().toLowerCase();
+
+      if (!creatorFullName) {
+        const indFirst = acctData.individual?.first_name ?? "";
+        const indLast = acctData.individual?.last_name ?? "";
+        const combinedInd = (indFirst + " " + indLast).trim();
+        creatorFullName = String(
+          combinedInd ||
+          acctData.business_profile?.name ||
+          acctData.settings?.dashboard?.display_name ||
+          ""
+        ).trim();
+      }
+    }
+
+    // 4. Automatically update matching creator rows in public.series_creators!
+    if (creatorFullName) {
+      await supabase
+        .from("series_creators")
+        .update({
+          stripe_account_id: stripeAccountId,
+          ...(creatorEmail ? { email: creatorEmail } : {}),
+        })
+        .ilike("name", creatorFullName);
+    } else if (creatorEmail) {
+      await supabase
+        .from("series_creators")
+        .update({
+          stripe_account_id: stripeAccountId,
+        })
+        .ilike("email", creatorEmail);
+    }
+
+    // 5. Redirect creator to MangaHype with a success banner!
+    return Response.redirect(
+      "https://www.mangahype.com/?stripe_connected=success&acct=" +
+        encodeURIComponent(stripeAccountId),
+      302
+    );
+  } catch (err: any) {
+    console.error("Stripe OAuth Redirect Error:", err.message);
+    return Response.redirect(
+      "https://www.mangahype.com/?stripe_connect_error=" + encodeURIComponent(err.message),
+      302
+    );
+  }
+});
+
+================
+File: supabase/functions/submit-winner-claim/index.ts
+================
+// @ts-nocheck
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const DEFAULT_RECIPIENTS = [
+  "rayme3000@gmail.com",
+  "publisher@saturday-am.com",
+];
+
+const esc = (s: any): string =>
+  String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  try {
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+    );
+
+    const body = await req.json();
+    const {
+      testPingOnly,
+      overrideResendKey,
+      overrideRecipients,
+      claimId,
+      userId,
+      username,
+      contestMonthLabel,
+      rank,
+      prizeSummary,
+      discountTierLabel,
+      emailOnlyClaim,
+      isTest,
+      legalFullName,
+      email,
+      phone,
+      addressLine1,
+      addressLine2,
+      city,
+      stateProvince,
+      postalCode,
+      country,
+      merchNotes,
+      waiverAccepted,
+    } = body;
+
+    const nowIso = new Date().toISOString();
+
+    if (!testPingOnly) {
+      if (!claimId || !legalFullName || !email) {
+        throw new Error("Please enter your full name and email address.");
+      }
+      if (!emailOnlyClaim && (!addressLine1 || !city || !postalCode || !country)) {
+        throw new Error("Please complete all required shipping address fields.");
+      }
+      if (!waiverAccepted) {
+        throw new Error("Please check the confirmation & release box before submitting.");
+      }
+
+      const { error: updateErr } = await supabaseAdmin
+        .from("winner_prize_claims")
+        .update({
+          status: "submitted",
+          legal_full_name: String(legalFullName).trim(),
+          email: String(email).trim().toLowerCase(),
+          phone: String(phone || "").trim() || null,
+          address_line1: String(addressLine1 || (emailOnlyClaim ? "Digital Shop Code Claim (Email Only)" : "")).trim(),
+          address_line2: String(addressLine2 || "").trim() || null,
+          city: String(city || "").trim() || null,
+          state_province: String(stateProvince || "").trim() || null,
+          postal_code: String(postalCode || "").trim() || null,
+          country: String(country || "").trim() || null,
+          merch_notes: String(merchNotes || "").trim() || null,
+          waiver_accepted: true,
+          waiver_accepted_at: nowIso,
+          submitted_at: nowIso,
+        })
+        .eq("id", claimId);
+
+      if (updateErr) {
+        throw new Error("Database update failed: " + updateErr.message);
+      }
+    }
+
+    const { data: settings } = await supabaseAdmin
+      .from("app_settings")
+      .select("*")
+      .eq("id", 1)
+      .maybeSingle();
+
+    const cfgObj = settings?.leaderboard_prizes_config || {};
+    const secretKey = (Deno.env.get("RESEND_API_KEY") ?? "").trim();
+    const dbKey = String(overrideResendKey || settings?.resend_api_key || cfgObj?.resendApiKey || "").trim();
+    const candidateKeys = Array.from(new Set([dbKey, secretKey].filter(Boolean)));
+
+    const recipientsSet = new Set<string>();
+    const customListRaw = String(overrideRecipients || cfgObj?.fulfillmentEmails || "");
+    if (customListRaw.trim()) {
+      customListRaw.split(/[,;\s]+/).forEach((em: string) => {
+        const clean = em.trim().toLowerCase();
+        if (clean.includes("@")) recipientsSet.add(clean);
+      });
+    } else {
+      DEFAULT_RECIPIENTS.forEach(em => recipientsSet.add(em));
+    }
+    const recipients = Array.from(recipientsSet);
+
+    const subject = testPingOnly
+      ? "[TEST] Saturday AM Winner Fulfillment Email Connected!"
+      : (isTest ? "[TEST DRY-RUN] " : "") +
+        (emailOnlyClaim ? "Winner Shop Code Email Claim - #" : "Winner Physical & Shop Code Claim - #") +
+        (rank || 1) + " " + (username || legalFullName) + " (" + (contestMonthLabel || "Monthly Contest") + ")";
+
+    const htmlBody = testPingOnly
+      ? "<div style=\"background:#09090b;color:#fff;padding:28px;font-family:sans-serif;border-radius:16px;border:2px solid #fe9a00;\"><h2 style=\"color:#fe9a00;margin-top:0;\">Winner Fulfillment Emails Connected!</h2><p>Every submitted Contest Winner Shipping &amp; Shop Code Claim will deliver straight to: <strong>" + esc(recipients.join(", ")) + "</strong>.</p></div>"
+      : "<div style=\"background-color:#09090b;color:#ffffff;padding:32px 24px;font-family:sans-serif;max-width:620px;margin:0 auto;border-radius:16px;border:2px solid #fe9a00;\">" +
+        "<div style=\"display:inline-block;background-color:#fe9a00;color:#000000;font-weight:900;font-size:10px;text-transform:uppercase;letter-spacing:2px;padding:5px 12px;border-radius:999px;margin-bottom:12px;\">" +
+        (isTest ? "SANDBOX TEST SUBMISSION" : "OFFICIAL CONTEST WINNER CLAIM") + " • RANK #" + esc(rank || 1) +
+        "</div>" +
+        "<h2 style=\"color:#ffffff;font-style:italic;text-transform:uppercase;margin:0 0 6px 0;font-size:22px;\">" +
+        esc(contestMonthLabel || "Monthly Contest") + " Winner Fulfillment</h2>" +
+        "<p style=\"color:#a1a1aa;font-size:12px;margin-top:0;\">Submitted by <strong>@" + esc(username || "Winner") + "</strong> (User ID: " + esc(userId || "N/A") + ")</p>" +
+        "<div style=\"background-color:#18181b;border:1px solid #fe9a00;border-radius:12px;padding:16px;margin:18px 0;font-size:13px;line-height:1.8;\">" +
+        "<div style=\"color:#fe9a00;font-weight:800;text-transform:uppercase;font-size:11px;letter-spacing:1px;margin-bottom:6px;\">Prizes &amp; Shop Code To Fulfill Manually</div>" +
+        "<div><strong>Prize Package:</strong> " + esc(prizeSummary) + "</div>" +
+        (discountTierLabel ? "<div><strong>Manual Shop Code to Email Winner:</strong> <span style=\"color:#fe9a00;font-weight:900;\">" + esc(discountTierLabel) + "</span></div>" : "") +
+        (merchNotes ? "<div><strong>Winner Size / Notes:</strong> " + esc(merchNotes) + "</div>" : "") +
+        "</div>" +
+        "<div style=\"background-color:#18181b;border:1px solid #3f3f46;border-radius:12px;padding:16px;margin:18px 0;font-size:13px;line-height:1.8;\">" +
+        "<div style=\"color:#fe9a00;font-weight:800;text-transform:uppercase;font-size:11px;letter-spacing:1px;margin-bottom:6px;\">Winner Contact" + (emailOnlyClaim ? "" : " &amp; Verified Shipping Address") + "</div>" +
+        "<div><strong>Legal Full Name:</strong> " + esc(legalFullName) + "</div>" +
+        "<div><strong>Send Shop Code To Email:</strong> <a href=\"mailto:" + esc(email) + "\" style=\"color:#fe9a00;font-weight:800;\">" + esc(email) + "</a></div>" +
+        (phone ? "<div><strong>Phone:</strong> " + esc(phone) + "</div>" : "") +
+        (!emailOnlyClaim ? "<div style=\"margin-top:8px;padding-top:8px;border-top:1px solid #27272a;\"><strong>Mailing Address:</strong><br/>" +
+          esc(legalFullName) + "<br/>" +
+          esc(addressLine1) + "<br/>" +
+          (addressLine2 ? esc(addressLine2) + "<br/>" : "") +
+          esc(city) + ", " + esc(stateProvince) + " " + esc(postalCode) + "<br/>" +
+          esc(country) + "</div>" : "") +
+        "</div>" +
+        "<div style=\"background-color:#052e16;border:1px solid #10b981;border-radius:12px;padding:14px;font-size:12px;color:#d1fae5;line-height:1.6;\">" +
+        "<strong>Terms &amp; Release Signed</strong> • Accepted UTC: <strong>" + esc(nowIso) + "</strong>" +
+        "</div></div>";
+
+    const deliveredTo: string[] = [];
+    const deliveryErrors: string[] = [];
+    const senderCandidates = [
+      "Saturday AM Manga Hype <support@mangahype.com>",
+      "Saturday AM <noreply@saturday-am.com>",
+      "Saturday AM Fulfillment <onboarding@resend.dev>",
+    ];
+
+    if (candidateKeys.length > 0) {
+      for (const recipient of recipients) {
+        let sentThisRecipient = false;
+        let lastErrText = "";
+        for (const apiKey of candidateKeys) {
+          if (sentThisRecipient) break;
+          for (const sender of senderCandidates) {
+            const r = await fetch("https://api.resend.com/emails", {
+              method: "POST",
+              headers: {
+                "Authorization": "Bearer " + apiKey,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                from: sender,
+                to: [recipient],
+                ...(email ? { reply_to: String(email).trim() } : {}),
+                subject,
+                html: htmlBody,
+              }),
+            });
+            if (r.ok) {
+              sentThisRecipient = true;
+              deliveredTo.push(recipient);
+              break;
+            } else {
+              lastErrText = await r.text().catch(() => String(r.status));
+            }
+          }
+        }
+        if (!sentThisRecipient && lastErrText) {
+          deliveryErrors.push(recipient + ": " + lastErrText);
+        }
+      }
+    }
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        hasResendKey: candidateKeys.length > 0,
+        emailSent: deliveredTo.length > 0,
+        deliveredTo,
+        recipients,
+        deliveryErrors,
+        submittedAt: nowIso,
+      }),
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  } catch (err: any) {
+    console.error("Winner Claim Error:", err.message);
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
+
+================
+File: supabase/config.toml
+================
+[functions.moderate-comment]
+enabled = true
+verify_jwt = false
+import_map = "./functions/moderate-comment/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/moderate-comment/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/moderate-comment/*.html" ]
+
+================
+File: supabase/functions/create-checkout-session/index.ts
+================
+// @ts-nocheck
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+// Official Dev Infrastructure Stripe Connect Account (Locked 7.5% App-Wide)
+const DEV_STRIPE_CONNECT_ACCOUNT_ID = "acct_1US3pv2d62PnIfST";
+const DEV_RECIPIENT_EMAIL = "rayme3000@gmail.com";
+const DEV_CUT_PERCENT = 7.5;
+const SAT_AM_MIN_GROSS_PERCENT = 50.0;
+const MAX_CREATOR_POOL_PERCENT = 100 - SAT_AM_MIN_GROSS_PERCENT - DEV_CUT_PERCENT; // 42.5%
+
+const EXCLUDED_TEST_EMAILS = new Set([
+  "rayme3000@gmail.com",
+  "publisher@saturday-am.com",
+  "saturday.editorial@gmail.com",
+]);
+
+// Exact normalized creator keys (NO short "eric" key that could match "frederick"!)
+const CREATOR_STRIPE_CONNECT_MAP: Record<string, string> = {
+  "raymond brown": DEV_STRIPE_CONNECT_ACCOUNT_ID,
+  "rayme3000": DEV_STRIPE_CONNECT_ACCOUNT_ID,
+  "rayme3000@gmail.com": DEV_STRIPE_CONNECT_ACCOUNT_ID,
+  "oscar fong": "acct_1USWwtGzA2Qad5v8",
+  "odunze oguguo": "acct_1USiRECvtW3bYdhU",
+  "whyt manga": "acct_1USiRECvtW3bYdhU",
+  "odunze oguguo (whyt manga)": "acct_1USiRECvtW3bYdhU",
+  "erick pedrucci": "acct_1USUE8GnNL3tCg0x",
+  "eric pedrucci": "acct_1USUE8GnNL3tCg0x",
+  "erick perducci": "acct_1USUE8GnNL3tCg0x",
+  "eric perducci": "acct_1USUE8GnNL3tCg0x",
+  "stefano romano": "acct_1USU8mKGryTzf1Ck",
+  "jeyodin": "acct_1USMJFGv39K92CFY",
+  "frank simmonds": "acct_1USDbD1EcQ1S1MjY",
+  "effessart": "acct_1USDbD1EcQ1S1MjY",
+  "austin harvey-younis": "acct_1UT6TNK9op8GbFK7",
+  "austin harvey younis": "acct_1UT6TNK9op8GbFK7",
+  "saturday.editorial@gmail.com": "acct_1UT6TNK9op8GbFK7",
+  "frederick l. jones": "",
+  "vee": "",
+};
+
+const resolveStripeAccount = (creatorName?: string, passedAccountId?: string): string => {
+  const cleanPassed = String(passedAccountId || "").trim();
+  if (cleanPassed.toUpperCase() === "SATURDAY_AM" || cleanPassed.toUpperCase() === "NONE") {
+    return "";
+  }
+  if (cleanPassed.startsWith("acct_")) return cleanPassed;
+
+  const lowerName = String(creatorName || "").trim().replace(/\s+/g, " ").toLowerCase();
+  if (!lowerName) return "";
+
+  if (lowerName in CREATOR_STRIPE_CONNECT_MAP) {
+    return CREATOR_STRIPE_CONNECT_MAP[lowerName];
+  }
+
+  for (const [key, acctId] of Object.entries(CREATOR_STRIPE_CONNECT_MAP)) {
+    if (acctId && key.length >= 6 && (lowerName.includes(key) || key.includes(lowerName))) {
+      return acctId;
+    }
+  }
+
+  return "";
+};
+
+const computeStripeFeeCents = (grossCents: number): number => {
+  if (grossCents <= 0) return 0;
+  return Math.round(grossCents * 0.029) + 30;
+};
+
+const computeGrossedUpTipCents = (baseTipCents: number): number => {
+  return Math.ceil((baseTipCents + 30) / (1 - 0.029));
+};
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  try {
+    const k1 = (Deno.env.get("NEW LIVE KEY") || "").trim();
+    const k2 = (Deno.env.get("STRIPE_SECRET_KEY") || "").trim();
+    const validKey = [k1, k2].find((k) => k.startsWith("sk_") || k.startsWith("rk_"));
+    const rawKey = validKey || k1 || k2;
+
+    if (!rawKey) {
+      throw new Error("Stripe key is empty in Supabase Secrets.");
+    }
+
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+    );
+
+    const body = await req.json();
+    const {
+      type = "subscription",
+      productType = "",
+      userId,
+      userEmail,
+      returnUrl,
+      plan = "monthly",
+      billingCycle = "",
+      bundleId = "",
+      bundleTitle = "",
+      creatorName,
+      creatorNames = [],
+      creatorSplits = [],
+      commissionMode = "flat",
+      commissionPercent = 0,
+      splitEvenly = true,
+      creatorBountyDollars = 0,
+      stripeAccountId,
+      amountDollars,
+      amountCents,
+      coverStripeFee = true,
+      fanmail = "",
+      seriesSlug = "",
+      referralCode = "",
+      referralRole = "",
+      referralPartnerName = "",
+      referralGrossDollars,
+    } = body;
+
+    // =========================================================================
+    // ADMIN ACTION: LIVE DEV SPLIT AUDIT & CATCH-UP RECONCILIATION (7.5% LOCKED)
+    // =========================================================================
+    if (type === "audit_dev_splits" || type === "execute_dev_catchup") {
+      const stripeHeaders = {
+        "Authorization": `Bearer ${rawKey}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      };
+
+      const [chargesRes, transfersRes, subsRes, balanceRes] = await Promise.all([
+        fetch("https://api.stripe.com/v1/charges?limit=100", { headers: stripeHeaders }),
+        fetch(
+          `https://api.stripe.com/v1/transfers?destination=${DEV_STRIPE_CONNECT_ACCOUNT_ID}&limit=100`,
+          { headers: stripeHeaders }
+        ),
+        fetch("https://api.stripe.com/v1/subscriptions?status=all&limit=100", {
+          headers: stripeHeaders,
+        }),
+        fetch("https://api.stripe.com/v1/balance", { headers: stripeHeaders }),
+      ]);
+
+      const [chargesJson, transfersJson, subsJson, balanceJson] = await Promise.all([
+        chargesRes.json(),
+        transfersRes.json(),
+        subsRes.json(),
+        balanceRes.json(),
+      ]);
+
+      const transfersList = Array.isArray(transfersJson?.data) ? transfersJson.data : [];
+      const activeTransfers = transfersList.filter((t: any) => !t.reversed);
+      const transferredChargeIds = new Set<string>();
+      const transferredGroupKeys = new Set<string>();
+      let alreadyTransferredCents = 0;
+
+      activeTransfers.forEach((t: any) => {
+        alreadyTransferredCents += Number(t.amount || 0);
+        if (t.source_transaction) transferredChargeIds.add(String(t.source_transaction));
+        if (t.transfer_group) transferredGroupKeys.add(String(t.transfer_group));
+        if (t.metadata?.source_charge_id) {
+          transferredChargeIds.add(String(t.metadata.source_charge_id));
+        }
+      });
+
+      const allSubs = Array.isArray(subsJson?.data) ? subsJson.data : [];
+      const appActiveSubs = allSubs.filter((s: any) => {
+        const isActive = ["active", "trialing", "past_due"].includes(String(s.status || ""));
+        if (!isActive) return false;
+        const hasAppMeta = Boolean(
+          s.metadata?.userId || s.metadata?.devRecipientEmail || s.metadata?.plan
+        );
+        const unitAmt = Number(s.items?.data?.[0]?.price?.unit_amount || s.plan?.amount || 0);
+        const isAppPrice =
+          unitAmt === 199 || unitAmt === 2000 || unitAmt === 299 || unitAmt === 3500;
+        return hasAppMeta || isAppPrice;
+      });
+
+      const unpatchedSubs = appActiveSubs.filter(
+        (s: any) =>
+          s.transfer_data?.destination !== DEV_STRIPE_CONNECT_ACCOUNT_ID ||
+          Number(s.transfer_data?.amount_percent) !== DEV_CUT_PERCENT
+      );
+
+      const allCharges = Array.isArray(chargesJson?.data) ? chargesJson.data : [];
+      const succeededCharges = allCharges.filter(
+        (c: any) => c.status === "succeeded" && !c.refunded && Number(c.amount || 0) > 0
+      );
+
+      let expectedDevCentsTotal = 0;
+      let missedCatchupCentsTotal = 0;
+      const chargeAuditRows: any[] = [];
+      const unpaidDevChargesToTransfer: { chargeId: string; devCents: number; label: string }[] = [];
+
+      for (const ch of succeededCharges) {
+        const amtCents = Number(ch.amount || 0);
+        const meta = ch.metadata || {};
+        const metaType = String(meta.type || "").toLowerCase();
+        const desc = String(ch.description || "").toLowerCase();
+        const email = String(ch.billing_details?.email || ch.receipt_email || "")
+          .trim()
+          .toLowerCase();
+
+        const isBundleCharge =
+          amtCents === 2499 || metaType === "themed_bundle" || meta.productType === "bundle";
+
+        if (!isBundleCharge && (metaType === "donation" || desc.includes("creator tip"))) {
+          continue;
+        }
+        if (email && EXCLUDED_TEST_EMAILS.has(email)) {
+          continue;
+        }
+
+        const isExplicitAppMeta = Boolean(
+          meta.userId ||
+            meta.devRecipientEmail ||
+            meta.bundleId ||
+            metaType === "subscription" ||
+            metaType === "themed_bundle" ||
+            metaType === "store_item"
+        );
+        const isExactAppPricePoint =
+          amtCents === 199 ||
+          amtCents === 2000 ||
+          amtCents === 2499 ||
+          amtCents === 500 ||
+          amtCents === 1000;
+        const isSubscriptionInvoice = Boolean(ch.invoice) && isExactAppPricePoint;
+
+        if (!isExplicitAppMeta && !isSubscriptionInvoice && !isExactAppPricePoint) {
+          continue;
+        }
+
+        const expectedDevCents = Math.round(amtCents * (DEV_CUT_PERCENT / 100));
+        const categoryLabel = isBundleCharge
+          ? meta.bundleTitle || `Collector Bundle ($${(amtCents / 100).toFixed(2)})`
+          : amtCents === 2000
+          ? "Annual PLUS Sub ($20.00)"
+          : amtCents === 199
+          ? "Monthly PLUS Sub ($1.99)"
+          : meta.bundleTitle || `Digital Store Item ($${(amtCents / 100).toFixed(2)})`;
+
+        const alreadyPaidDevOnThisCharge =
+          ch.transfer_data?.destination === DEV_STRIPE_CONNECT_ACCOUNT_ID ||
+          transferredChargeIds.has(String(ch.id)) ||
+          (ch.transfer_group && transferredGroupKeys.has(String(ch.transfer_group)));
+
+        expectedDevCentsTotal += expectedDevCents;
+
+        if (!alreadyPaidDevOnThisCharge) {
+          missedCatchupCentsTotal += expectedDevCents;
+          unpaidDevChargesToTransfer.push({
+            chargeId: ch.id,
+            devCents: expectedDevCents,
+            label: `${categoryLabel} (${email || ch.id.slice(-6)})`,
+          });
+        }
+
+        chargeAuditRows.push({
+          id: ch.id,
+          created: new Date((ch.created || 0) * 1000).toISOString(),
+          amountDollars: (amtCents / 100).toFixed(2),
+          expectedDevDollars: (expectedDevCents / 100).toFixed(2),
+          categoryLabel,
+          receiptEmail: email || "Customer",
+          hadAutoTransfer: alreadyPaidDevOnThisCharge,
+        });
+      }
+
+      const availableUsdCents =
+        (balanceJson?.available || []).find((b: any) => b.currency === "usd")?.amount || 0;
+      const pendingUsdCents =
+        (balanceJson?.pending || []).find((b: any) => b.currency === "usd")?.amount || 0;
+
+      let patchedSubsCount = 0;
+      let transferredCentsNow = 0;
+      const executedTransfersList: any[] = [];
+      const transferErrors: any[] = [];
+
+      if (type === "execute_dev_catchup") {
+        for (const sub of unpatchedSubs) {
+          const patchParams = new URLSearchParams();
+          patchParams.append("transfer_data[destination]", DEV_STRIPE_CONNECT_ACCOUNT_ID);
+          patchParams.append("transfer_data[amount_percent]", String(DEV_CUT_PERCENT));
+          const patchRes = await fetch(
+            `https://api.stripe.com/v1/subscriptions/${sub.id}`,
+            {
+              method: "POST",
+              headers: stripeHeaders,
+              body: patchParams.toString(),
+            }
+          );
+          if (patchRes.ok) patchedSubsCount += 1;
+        }
+
+        for (const item of unpaidDevChargesToTransfer) {
+          const tParams = new URLSearchParams();
+          tParams.append("amount", String(item.devCents));
+          tParams.append("currency", "usd");
+          tParams.append("destination", DEV_STRIPE_CONNECT_ACCOUNT_ID);
+          tParams.append("description", `Dev Allocation (7.5%): ${item.label}`);
+          tParams.append("metadata[source_charge_id]", item.chargeId);
+
+          const stParams = new URLSearchParams(tParams);
+          stParams.append("source_transaction", item.chargeId);
+
+          let tRes = await fetch("https://api.stripe.com/v1/transfers", {
+            method: "POST",
+            headers: stripeHeaders,
+            body: stParams.toString(),
+          });
+          let tJson = await tRes.json();
+
+          if (!tRes.ok) {
+            tRes = await fetch("https://api.stripe.com/v1/transfers", {
+              method: "POST",
+              headers: stripeHeaders,
+              body: tParams.toString(),
+            });
+            tJson = await tRes.json();
+          }
+
+          if (tRes.ok) {
+            transferredCentsNow += item.devCents;
+            executedTransfersList.push(tJson);
+          } else {
+            transferErrors.push(`${item.label}: ${tJson?.error?.message || "Pending settlement"}`);
+          }
+        }
+      }
+
+      const remainingOwedCents = Math.max(0, missedCatchupCentsTotal - transferredCentsNow);
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          devAccountId: DEV_STRIPE_CONNECT_ACCOUNT_ID,
+          expectedDevDollars: (expectedDevCentsTotal / 100).toFixed(2),
+          alreadyTransferredDollars: (
+            (alreadyTransferredCents + transferredCentsNow) /
+            100
+          ).toFixed(2),
+          owedCatchupCents: remainingOwedCents,
+          owedCatchupDollars: (remainingOwedCents / 100).toFixed(2),
+          availablePlatformBalanceDollars: (availableUsdCents / 100).toFixed(2),
+          pendingPlatformBalanceDollars: (pendingUsdCents / 100).toFixed(2),
+          activeSubsCount: appActiveSubs.length,
+          unpatchedSubsCount: Math.max(0, unpatchedSubs.length - patchedSubsCount),
+          patchedSubsCount,
+          executedTransfer:
+            executedTransfersList.length > 0
+              ? { amount: transferredCentsNow, count: executedTransfersList.length }
+              : null,
+          transferErrorMsg: transferErrors.length > 0 ? transferErrors.join(" | ") : null,
+          chargeAuditRows,
+        }),
+        {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
+    }
+
+    const effectiveUserId = userId || "guest_checkout";
+    const safeReturnUrl = returnUrl || "https://www.mangahype.com";
+
+    let dbCreatorStripeId = "";
+    if (creatorName) {
+      const { data: scMatch } = await supabaseAdmin
+        .from("series_creators")
+        .select("stripe_account_id")
+        .ilike("name", String(creatorName).trim())
+        .limit(1)
+        .maybeSingle();
+      if (scMatch?.stripe_account_id) {
+        dbCreatorStripeId = String(scMatch.stripe_account_id).trim();
+      }
+    }
+    const resolvedConnectId = resolveStripeAccount(
+      creatorName,
+      stripeAccountId || dbCreatorStripeId
+    );
+
+    // Load global referral bounty config + 1-Trial-Per-Account user flags for subscription checkouts
+    let referralConfig: any = {
+      mode: "flat",
+      creator_flat_dollars: 5.0,
+      influencer_flat_dollars: 2.0,
+      creator_percent: 25.0,
+      influencer_percent: 10.0,
+      partner_overrides: {},
+    };
+    let userAlreadyUsedTrial = false;
+    let userAlreadyPaidRefCommission = false;
+
+    if (type === "subscription") {
+      const [{ data: appSet }, profRes] = await Promise.all([
+        supabaseAdmin
+          .from("app_settings")
+          .select("referral_bounty_config")
+          .eq("id", 1)
+          .maybeSingle(),
+        effectiveUserId && effectiveUserId !== "guest_checkout"
+          ? supabaseAdmin
+              .from("profiles")
+              .select("has_used_referral_trial, referral_commission_paid_at")
+              .eq("id", effectiveUserId)
+              .maybeSingle()
+          : Promise.resolve({ data: null }),
+      ]);
+
+      if (appSet?.referral_bounty_config) {
+        referralConfig = { ...referralConfig, ...appSet.referral_bounty_config };
+      }
+      userAlreadyUsedTrial = Boolean(profRes?.data?.has_used_referral_trial);
+      userAlreadyPaidRefCommission = Boolean(profRes?.data?.referral_commission_paid_at);
+    }
+
+    const buildParams = (includeConnectTransfer: boolean) => {
+      const params = new URLSearchParams();
+
+      // =======================================================================
+      // 1. DIRECT CREATOR TIP / DONATION (OPT-IN FEE COVERAGE OR NET TRANSFER)
+      // =======================================================================
+      if (type === "donation") {
+        const validAmounts = [5, 10, 15, 20];
+        const baseTipDollars = Number(amountDollars);
+        if (!validAmounts.includes(baseTipDollars)) {
+          throw new Error("Invalid donation amount. Please select $5, $10, $15, or $20.");
+        }
+
+        const baseTipCents = Math.round(baseTipDollars * 100);
+        const fanCoversFee = Boolean(coverStripeFee);
+        const grossChargedCents = fanCoversFee
+          ? computeGrossedUpTipCents(baseTipCents)
+          : baseTipCents;
+        const estimatedStripeFeeCents = fanCoversFee
+          ? grossChargedCents - baseTipCents
+          : computeStripeFeeCents(baseTipCents);
+        const creatorNetCents = fanCoversFee
+          ? baseTipCents
+          : Math.max(0, baseTipCents - estimatedStripeFeeCents);
+
+        const cleanCreatorName = (creatorName || "Saturday AM Creator").trim();
+        const cleanFanmail = String(fanmail || "").slice(0, 250);
+        const useConnect = includeConnectTransfer && resolvedConnectId.startsWith("acct_");
+        const payoutRouting = useConnect ? "creator_connect" : "saturday_am_default";
+
+        params.append("mode", "payment");
+        params.append("payment_method_types[0]", "card");
+        if (userEmail) params.append("customer_email", userEmail);
+        params.append("client_reference_id", effectiveUserId);
+
+        params.append("line_items[0][quantity]", "1");
+        params.append("line_items[0][price_data][currency]", "usd");
+        params.append("line_items[0][price_data][unit_amount]", String(grossChargedCents));
+        params.append(
+          "line_items[0][price_data][product_data][name]",
+          fanCoversFee
+            ? `Support ${cleanCreatorName} ($${baseTipDollars.toFixed(2)} Tip + Processing Fee)`
+            : `Support ${cleanCreatorName} ($${baseTipDollars.toFixed(2)} Creator Tip)`
+        );
+        params.append(
+          "line_items[0][price_data][product_data][description]",
+          cleanFanmail
+            ? `Fanmail: "${cleanFanmail}"`
+            : `Direct creator support for ${cleanCreatorName} on Saturday AM.`
+        );
+
+        const metaEntries: Record<string, string> = {
+          type: "donation",
+          userId: effectiveUserId,
+          creatorName: cleanCreatorName,
+          baseTipDollars: baseTipDollars.toFixed(2),
+          grossChargedDollars: (grossChargedCents / 100).toFixed(2),
+          creatorNetDollars: (creatorNetCents / 100).toFixed(2),
+          stripeFeeDollars: (estimatedStripeFeeCents / 100).toFixed(2),
+          coverStripeFee: fanCoversFee ? "true" : "false",
+          amountDollars: (creatorNetCents / 100).toFixed(2),
+          fanmail: cleanFanmail,
+          seriesSlug: seriesSlug || "",
+          stripeAccountId: useConnect ? resolvedConnectId : "",
+          payoutRouting,
+        };
+
+        for (const [k, v] of Object.entries(metaEntries)) {
+          params.append(`metadata[${k}]`, v);
+          params.append(`payment_intent_data[metadata][${k}]`, v);
+        }
+
+        if (useConnect && creatorNetCents > 0) {
+          params.append("payment_intent_data[transfer_data][destination]", resolvedConnectId);
+          params.append("payment_intent_data[transfer_data][amount]", String(creatorNetCents));
+        }
+
+        const separator = safeReturnUrl.includes("?") ? "&" : "?";
+        params.append(
+          "success_url",
+          `${safeReturnUrl}${separator}donation_status=success&creator=${encodeURIComponent(
+            cleanCreatorName
+          )}&amount=${baseTipDollars}`
+        );
+        params.append("cancel_url", `${safeReturnUrl}${separator}donation_status=cancelled`);
+
+        // =====================================================================
+        // 2. MULTI-CREATOR STORE BUNDLES & DIGITAL STORE ITEMS
+        // =====================================================================
+      } else if (type === "themed_bundle" || type === "store_item") {
+        const rawCents =
+          Number(amountCents) || Math.round(Number(amountDollars || 24.99) * 100);
+        const unitAmountCents = Math.max(100, rawCents);
+        const grossDollarsNum = unitAmountCents / 100;
+        const grossDollars = grossDollarsNum.toFixed(2);
+        const isBundle = type === "themed_bundle" || productType === "bundle";
+
+        const devTransferCents = Math.round(unitAmountCents * (DEV_CUT_PERCENT / 100));
+        const devShareDollars = (devTransferCents / 100).toFixed(2);
+
+        const maxCreatorPoolCents = Math.floor(
+          unitAmountCents * (MAX_CREATOR_POOL_PERCENT / 100)
+        );
+
+        let normalizedSplits: { name: string; cents: number; percent: number }[] = [];
+
+        if (Array.isArray(creatorSplits) && creatorSplits.length > 0) {
+          const validRows = creatorSplits.filter(
+            (r: any) => r && String(r.creator_name || r.name || "").trim()
+          );
+          if (validRows.length > 0) {
+            if (commissionMode === "percent") {
+              let rawTotalPct = validRows.reduce(
+                (s: number, r: any) => s + Math.max(0, Number(r.percent || 0)),
+                0
+              );
+              const scale =
+                rawTotalPct > MAX_CREATOR_POOL_PERCENT && rawTotalPct > 0
+                  ? MAX_CREATOR_POOL_PERCENT / rawTotalPct
+                  : 1;
+              normalizedSplits = validRows.map((r: any) => {
+                const effPct = Math.max(0, Number(r.percent || 0)) * scale;
+                return {
+                  name: String(r.creator_name || r.name).trim(),
+                  percent: Number(effPct.toFixed(2)),
+                  cents: Math.round(unitAmountCents * (effPct / 100)),
+                };
+              });
+            } else {
+              let rawTotalCents = validRows.reduce(
+                (s: number, r: any) =>
+                  s + Math.max(0, Math.round(Number(r.dollars ?? r.amount_dollars ?? 0) * 100)),
+                0
+              );
+              const scale =
+                rawTotalCents > maxCreatorPoolCents && rawTotalCents > 0
+                  ? maxCreatorPoolCents / rawTotalCents
+                  : 1;
+              normalizedSplits = validRows.map((r: any) => {
+                const effCents = Math.round(
+                  Math.max(0, Number(r.dollars ?? r.amount_dollars ?? 0) * 100) * scale
+                );
+                return {
+                  name: String(r.creator_name || r.name).trim(),
+                  cents: effCents,
+                  percent: Number(((effCents / unitAmountCents) * 100).toFixed(2)),
+                };
+              });
+            }
+          }
+        } else {
+          const cleanCreatorList: string[] = Array.isArray(creatorNames)
+            ? creatorNames.map((c: any) => String(c || "").trim()).filter(Boolean)
+            : creatorName
+            ? [String(creatorName).trim()]
+            : [];
+
+          if (cleanCreatorList.length > 0) {
+            const requestedPoolCents =
+              commissionMode === "percent" && Number(commissionPercent) > 0
+                ? Math.round(
+                    unitAmountCents *
+                      (Math.min(MAX_CREATOR_POOL_PERCENT, Number(commissionPercent)) / 100)
+                  )
+                : Math.min(
+                    maxCreatorPoolCents,
+                    Math.max(0, Math.round(Number(creatorBountyDollars || 0) * 100))
+                  );
+
+            if (requestedPoolCents > 0) {
+              if (splitEvenly !== false) {
+                const perCreator = Math.floor(requestedPoolCents / cleanCreatorList.length);
+                normalizedSplits = cleanCreatorList.map((cName, idx) => {
+                  const cents =
+                    idx === 0
+                      ? requestedPoolCents - perCreator * (cleanCreatorList.length - 1)
+                      : perCreator;
+                  return {
+                    name: cName,
+                    cents,
+                    percent: Number(((cents / unitAmountCents) * 100).toFixed(2)),
+                  };
+                });
+              } else {
+                normalizedSplits = [
+                  {
+                    name: cleanCreatorList[0],
+                    cents: requestedPoolCents,
+                    percent: Number(((requestedPoolCents / unitAmountCents) * 100).toFixed(2)),
+                  },
+                ];
+              }
+            }
+          }
+        }
+
+        const totalCreatorBountyCents = normalizedSplits.reduce((s, r) => s + r.cents, 0);
+        const totalCreatorBountyDollars = (totalCreatorBountyCents / 100).toFixed(2);
+        const compactSplitsJson = JSON.stringify(normalizedSplits).slice(0, 490);
+
+        const displayTitle = (
+          bundleTitle ||
+          (isBundle ? "Saturday AM+ Collector Bundle" : "Saturday AM Digital Store Unlock")
+        ).trim();
+
+        params.append("mode", "payment");
+        params.append("payment_method_types[0]", "card");
+        if (userEmail) params.append("customer_email", userEmail);
+        params.append("client_reference_id", effectiveUserId);
+        params.append("allow_promotion_codes", "true");
+
+        params.append("line_items[0][quantity]", "1");
+        params.append("line_items[0][price_data][currency]", "usd");
+        params.append("line_items[0][price_data][unit_amount]", String(unitAmountCents));
+        params.append("line_items[0][price_data][product_data][name]", displayTitle);
+        params.append(
+          "line_items[0][price_data][product_data][description]",
+          isBundle
+            ? `Includes 1-Year Saturday AM+ PLUS Pass & Exclusive Collector Cosmetics ($${grossDollars})`
+            : `Instant permanent unlock for your Saturday AM Profile Loadout ($${grossDollars})`
+        );
+
+        const storeMeta: Record<string, string> = {
+          type: isBundle ? "themed_bundle" : "store_item",
+          productType: String(productType || (isBundle ? "bundle" : "store_item")),
+          bundleId: String(bundleId || ""),
+          bundleTitle: displayTitle,
+          userId: effectiveUserId,
+          amountDollars: grossDollars,
+          commissionMode: String(commissionMode || "flat"),
+          creatorBountyDollars: totalCreatorBountyDollars,
+          creatorSplitsJson: compactSplitsJson,
+          devRecipientEmail: DEV_RECIPIENT_EMAIL,
+          devStripeAccountId: DEV_STRIPE_CONNECT_ACCOUNT_ID,
+          devCutPercent: String(DEV_CUT_PERCENT),
+          devShareDollars,
+        };
+
+        for (const [k, v] of Object.entries(storeMeta)) {
+          params.append(`metadata[${k}]`, v);
+          params.append(`payment_intent_data[metadata][${k}]`, v);
+        }
+
+        const cancelUrl = safeReturnUrl.includes("?")
+          ? `${safeReturnUrl.split("?")[0]}?view=shop`
+          : safeReturnUrl;
+        params.append("success_url", safeReturnUrl);
+        params.append("cancel_url", cancelUrl);
+
+        // =====================================================================
+        // 3. RECURRING SUBSCRIPTIONS (1-TRIAL-PER-ACCOUNT GUARD + 7.5% DEV CUT)
+        // =====================================================================
+      } else {
+        const cleanReferralCode = String(referralCode || "").trim().toUpperCase();
+        const hasReferral = Boolean(cleanReferralCode) && !userAlreadyPaidRefCommission;
+        const eligibleForFreeTrial = hasReferral && !userAlreadyUsedTrial;
+
+        const normalizedPlan = String(plan || billingCycle || "monthly").toLowerCase();
+        const isYearly =
+          hasReferral || normalizedPlan === "yearly" || normalizedPlan === "annual";
+        const effectivePlan = isYearly ? "annual" : "monthly";
+
+        const unitAmountCents = isYearly ? 2000 : 199;
+        const devShareDollars = ((unitAmountCents / 100) * (DEV_CUT_PERCENT / 100)).toFixed(2);
+        const maxRefPoolCents = Math.floor(unitAmountCents * (MAX_CREATOR_POOL_PERCENT / 100));
+
+        let grossRefCents = 0;
+        if (hasReferral && isYearly) {
+          const override = referralConfig?.partner_overrides?.[cleanReferralCode];
+          const isInf = String(referralRole || override?.role || "").toLowerCase() === "influencer";
+
+          if (referralGrossDollars !== undefined && Number(referralGrossDollars) >= 0) {
+            grossRefCents = Math.round(Number(referralGrossDollars) * 100);
+          } else if (override) {
+            grossRefCents =
+              override.mode === "percent"
+                ? Math.round(unitAmountCents * (Number(override.value || 0) / 100))
+                : Math.round(Number(override.value || 5) * 100);
+          } else if (referralConfig.mode === "percent") {
+            const pct = isInf
+              ? Number(referralConfig.influencer_percent ?? 10)
+              : Number(referralConfig.creator_percent ?? 25);
+            grossRefCents = Math.round(unitAmountCents * (pct / 100));
+          } else {
+            const flat = isInf
+              ? Number(referralConfig.influencer_flat_dollars ?? 2.0)
+              : Number(referralConfig.creator_flat_dollars ?? 5.0);
+            grossRefCents = Math.round(flat * 100);
+          }
+          grossRefCents = Math.min(maxRefPoolCents, Math.max(0, grossRefCents));
+        }
+
+        const partnerGrossCommissionDollars = (grossRefCents / 100).toFixed(2);
+
+        params.append("mode", "subscription");
+        params.append("payment_method_types[0]", "card");
+        params.append("payment_method_collection", "always");
+        if (userEmail) params.append("customer_email", userEmail);
+        params.append("client_reference_id", effectiveUserId);
+        params.append("allow_promotion_codes", "true");
+        params.append("line_items[0][quantity]", "1");
+        params.append("line_items[0][price_data][currency]", "usd");
+        params.append(
+          "line_items[0][price_data][product_data][name]",
+          isYearly
+            ? eligibleForFreeTrial
+              ? "Saturday AM+ Annual Membership (Includes 3-Day Free Trial)"
+              : "Saturday AM+ Annual Membership"
+            : "Saturday AM+ Monthly Membership"
+        );
+        params.append(
+          "line_items[0][price_data][product_data][description]",
+          eligibleForFreeTrial
+            ? `3-Day Free Trial via code ${cleanReferralCode}, then $20.00/yr (Normal Price $35.99/yr). Cancel anytime before trial ends.`
+            : "Complete vault access, 3 weekly Super Hypes, and custom card skins."
+        );
+        params.append("line_items[0][price_data][unit_amount]", String(unitAmountCents));
+        params.append(
+          "line_items[0][price_data][recurring][interval]",
+          isYearly ? "year" : "month"
+        );
+
+        if (eligibleForFreeTrial && isYearly) {
+          params.append("subscription_data[trial_period_days]", "3");
+        }
+
+        if (includeConnectTransfer && DEV_STRIPE_CONNECT_ACCOUNT_ID.startsWith("acct_")) {
+          params.append(
+            "subscription_data[transfer_data][destination]",
+            DEV_STRIPE_CONNECT_ACCOUNT_ID
+          );
+          params.append(
+            "subscription_data[transfer_data][amount_percent]",
+            String(DEV_CUT_PERCENT)
+          );
+        }
+
+        const subMeta: Record<string, string> = {
+          type: "subscription",
+          userId: effectiveUserId,
+          plan: effectivePlan,
+          referralCode: hasReferral ? cleanReferralCode : "",
+          referralRole: String(referralRole || ""),
+          referralPartnerName: String(referralPartnerName || ""),
+          partnerCommissionDollars: partnerGrossCommissionDollars,
+          referralCommissionMode: String(referralConfig.mode || "flat"),
+          referralOneTimeOnly: "true",
+          creatorPaysStripeFee: "true",
+          devRecipientEmail: DEV_RECIPIENT_EMAIL,
+          devStripeAccountId: DEV_STRIPE_CONNECT_ACCOUNT_ID,
+          devCutPercent: String(DEV_CUT_PERCENT),
+          devShareDollars,
+        };
+
+        for (const [k, v] of Object.entries(subMeta)) {
+          params.append(`metadata[${k}]`, v);
+          params.append(`subscription_data[metadata][${k}]`, v);
+        }
+
+        const separator = safeReturnUrl.includes("?") ? "&" : "?";
+        params.append(
+          "success_url",
+          `${safeReturnUrl}${separator}status=sub_success&plan=${effectivePlan}`
+        );
+        params.append("cancel_url", `${safeReturnUrl}${separator}status=sub_cancelled`);
+      }
+
+      return params;
+    };
+
+    const shouldUseConnect =
+      type === "donation"
+        ? resolvedConnectId.startsWith("acct_")
+        : type === "themed_bundle" || type === "store_item"
+        ? false
+        : DEV_STRIPE_CONNECT_ACCOUNT_ID.startsWith("acct_");
+
+    let stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${rawKey}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: buildParams(shouldUseConnect).toString(),
+    });
+
+    let session = await stripeRes.json();
+
+    if (!stripeRes.ok && shouldUseConnect) {
+      console.warn(
+        `Connect transfer failed (${session?.error?.message}). Retrying checkout session without direct transfer.`
+      );
+
+      stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+        method: "POST",
+        headers: {
+          "Authorization": `Bearer ${rawKey}`,
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: buildParams(false).toString(),
+      });
+
+      session = await stripeRes.json();
+    }
+
+    if (!stripeRes.ok) {
+      throw new Error(session?.error?.message || "Stripe rejected checkout session creation.");
+    }
+
+    return new Response(JSON.stringify({ url: session.url }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (err: any) {
+    console.error("Stripe Checkout Error:", err.message);
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
+
+================
+File: supabase/functions/stripe-webhook/index.ts
+================
+// @ts-nocheck
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const supabase = createClient(
+  Deno.env.get("SUPABASE_URL") ?? "",
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+);
+
+const DEV_STRIPE_CONNECT_ACCOUNT_ID = "acct_1US3pv2d62PnIfST";
+const DEV_CUT_PERCENT = 7.5;
+const MAX_CREATOR_POOL_PERCENT = 42.5; // 100% - 50% Sat AM Min - 7.5% Dev
+
+const CREATOR_STRIPE_CONNECT_MAP: Record<string, string> = {
+  "raymond brown": DEV_STRIPE_CONNECT_ACCOUNT_ID,
+  "rayme3000": DEV_STRIPE_CONNECT_ACCOUNT_ID,
+  "rayme3000@gmail.com": DEV_STRIPE_CONNECT_ACCOUNT_ID,
+  "oscar fong": "acct_1USWwtGzA2Qad5v8",
+  "odunze oguguo": "acct_1USiRECvtW3bYdhU",
+  "whyt manga": "acct_1USiRECvtW3bYdhU",
+  "odunze oguguo (whyt manga)": "acct_1USiRECvtW3bYdhU",
+  "erick pedrucci": "acct_1USUE8GnNL3tCg0x",
+  "eric pedrucci": "acct_1USUE8GnNL3tCg0x",
+  "erick perducci": "acct_1USUE8GnNL3tCg0x",
+  "eric perducci": "acct_1USUE8GnNL3tCg0x",
+  "stefano romano": "acct_1USU8mKGryTzf1Ck",
+  "jeyodin": "acct_1USMJFGv39K92CFY",
+  "frank simmonds": "acct_1USDbD1EcQ1S1MjY",
+  "effessart": "acct_1USDbD1EcQ1S1MjY",
+  "austin harvey-younis": "acct_1UT6TNK9op8GbFK7",
+  "austin harvey younis": "acct_1UT6TNK9op8GbFK7",
+  "saturday.editorial@gmail.com": "acct_1UT6TNK9op8GbFK7",
+  "frederick l. jones": "",
+  "vee": "",
+};
+
+const buildCreatorReferralCode = (rawCreatorName?: string): string => {
+  const withoutParens = String(rawCreatorName || "AM")
+    .replace(/\([^)]*\)/g, "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+  const clean = withoutParens.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10);
+  return `VIP-${clean || "AM"}`;
+};
+
+const getCreatorReferralCodeVariants = (rawCreatorName?: string): string[] => {
+  const variants = new Set<string>();
+  if (!rawCreatorName) return [];
+  const primary = buildCreatorReferralCode(rawCreatorName);
+  variants.add(primary);
+  variants.add(primary.replace(/^VIP-/, ""));
+
+  const parenMatch = String(rawCreatorName).match(/\(([^)]+)\)/);
+  if (parenMatch && parenMatch[1]) {
+    const aliasCode = buildCreatorReferralCode(parenMatch[1]);
+    variants.add(aliasCode);
+    variants.add(aliasCode.replace(/^VIP-/, ""));
+  }
+
+  const rawFull = String(rawCreatorName)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 10);
+  if (rawFull) {
+    variants.add(`VIP-${rawFull}`);
+    variants.add(rawFull);
+  }
+  return Array.from(variants);
+};
+
+const computeStripeFeeCents = (grossCents: number): number => {
+  if (grossCents <= 0) return 0;
+  return Math.round(grossCents * 0.029) + 30;
+};
+
+Deno.serve(async (req: Request) => {
+  try {
+    const rawBody = await req.text();
+    const event = JSON.parse(rawBody);
+
+    const k1 = (Deno.env.get("NEW LIVE KEY") ?? "").trim();
+    const k2 = (Deno.env.get("STRIPE_SECRET_KEY") ?? "").trim();
+    const stripeSecretKey =
+      [k1, k2].find((k) => k.startsWith("sk_") || k.startsWith("rk_")) ?? k1 ?? k2;
+
+    const { data: settings } = await supabase
+      .from("app_settings")
+      .select("resend_api_key, moderator_emails, premium_hype_allowance, referral_bounty_config")
+      .eq("id", 1)
+      .maybeSingle();
+
+    const proAllowance = Number(settings?.premium_hype_allowance ?? 3);
+    const referralConfig = settings?.referral_bounty_config || {};
+
+    const resolvePartnerByNameOrCode = async (
+      nameOrEmail?: string,
+      referralCode?: string
+    ): Promise<{ connectId: string; partnerName: string; role: string }> => {
+      const cleanTarget = String(nameOrEmail ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+      const cleanCode = String(referralCode ?? "").trim().toUpperCase();
+
+      const { data: scRows } = await supabase
+        .from("series_creators")
+        .select("name, email, role, stripe_account_id");
+
+      const { data: profRows } = await supabase
+        .from("profiles")
+        .select(
+          "username, first_name, last_name, email, role, linked_creator_name, referral_code, stripe_account_id"
+        );
+
+      if (cleanTarget) {
+        if (cleanTarget in CREATOR_STRIPE_CONNECT_MAP) {
+          return {
+            connectId: CREATOR_STRIPE_CONNECT_MAP[cleanTarget],
+            partnerName: nameOrEmail || cleanTarget,
+            role: "creator",
+          };
+        }
+        const matchedSc = (scRows ?? []).find((r: any) => {
+          const rName = String(r.name ?? "").trim().toLowerCase();
+          const rEmail = String(r.email ?? "").trim().toLowerCase();
+          return (
+            rName === cleanTarget ||
+            rEmail === cleanTarget ||
+            (cleanTarget.length >= 6 && (rName.includes(cleanTarget) || cleanTarget.includes(rName)))
+          );
+        });
+        if (matchedSc) {
+          const dbStripe = String(matchedSc.stripe_account_id ?? "").trim();
+          const rLower = String(matchedSc.name ?? "").trim().toLowerCase();
+          const resolvedId =
+            dbStripe.toUpperCase() === "SATURDAY_AM"
+              ? ""
+              : dbStripe.startsWith("acct_")
+              ? dbStripe
+              : CREATOR_STRIPE_CONNECT_MAP[rLower] ?? "";
+          return {
+            connectId: resolvedId,
+            partnerName: matchedSc.name,
+            role: "creator",
+          };
+        }
+      }
+
+      if (cleanCode) {
+        for (const sc of scRows ?? []) {
+          const variants = getCreatorReferralCodeVariants(sc.name);
+          if (variants.includes(cleanCode)) {
+            const dbStripe = String(sc.stripe_account_id ?? "").trim();
+            const rLower = String(sc.name ?? "").trim().toLowerCase();
+            let resolvedId =
+              dbStripe.toUpperCase() === "SATURDAY_AM"
+                ? ""
+                : dbStripe.startsWith("acct_")
+                ? dbStripe
+                : CREATOR_STRIPE_CONNECT_MAP[rLower] ?? "";
+
+            if (!resolvedId) {
+              for (const [k, v] of Object.entries(CREATOR_STRIPE_CONNECT_MAP)) {
+                if (v && k.length >= 6 && (rLower.includes(k) || k.includes(rLower))) {
+                  resolvedId = v;
+                  break;
+                }
+              }
+            }
+
+            const linkedProf = (profRows ?? []).find(
+              (p: any) =>
+                String(p.linked_creator_name ?? "").trim().toLowerCase() === rLower
+            );
+            return {
+              connectId: resolvedId,
+              partnerName: sc.name,
+              role: String(linkedProf?.role || "creator").toLowerCase(),
+            };
+          }
+        }
+
+        for (const p of profRows ?? []) {
+          const pCode = String(p.referral_code ?? "").trim().toUpperCase();
+          const pLinked = String(p.linked_creator_name ?? "").trim();
+          const pFull = `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim();
+          const pUser = String(p.username ?? "").trim();
+          const allVariants = new Set([
+            pCode,
+            ...getCreatorReferralCodeVariants(pLinked),
+            ...getCreatorReferralCodeVariants(pFull),
+            ...getCreatorReferralCodeVariants(pUser),
+          ]);
+
+          if (allVariants.has(cleanCode)) {
+            const lookupName = (pLinked || pFull || pUser).toLowerCase();
+            const pEmail = String(p.email ?? "").trim().toLowerCase();
+            const pStripe = String(p.stripe_account_id ?? "").trim();
+            const resolvedId = pStripe.startsWith("acct_")
+              ? pStripe
+              : CREATOR_STRIPE_CONNECT_MAP[pEmail] ||
+                CREATOR_STRIPE_CONNECT_MAP[lookupName] ||
+                "";
+            return {
+              connectId: resolvedId,
+              partnerName: pLinked || pFull || pUser || cleanCode,
+              role: String(p.role || "creator").toLowerCase(),
+            };
+          }
+        }
+      }
+
+      if (cleanTarget) {
+        for (const [key, acctId] of Object.entries(CREATOR_STRIPE_CONNECT_MAP)) {
+          if (acctId && key.length >= 6 && (cleanTarget.includes(key) || key.includes(cleanTarget))) {
+            return { connectId: acctId, partnerName: nameOrEmail || key, role: "creator" };
+          }
+        }
+      }
+
+      return { connectId: "", partnerName: nameOrEmail || cleanCode || "", role: "creator" };
+    };
+
+    const executeStripeTransfer = async (opts: {
+      destinationAcct: string;
+      amountCents: number;
+      description: string;
+      sourceChargeId?: string;
+      idempotencyKey: string;
+      metadata?: Record<string, string>;
+    }) => {
+      if (!stripeSecretKey || !opts.destinationAcct.startsWith("acct_") || opts.amountCents <= 0) {
+        return null;
+      }
+
+      const buildTransferBody = (includeSourceTx: boolean) => {
+        const params = new URLSearchParams();
+        params.append("amount", String(Math.round(opts.amountCents)));
+        params.append("currency", "usd");
+        params.append("destination", opts.destinationAcct);
+        params.append("description", opts.description);
+        if (includeSourceTx && opts.sourceChargeId && opts.sourceChargeId.startsWith("ch_")) {
+          params.append("source_transaction", opts.sourceChargeId);
+        }
+        if (opts.metadata) {
+          for (const [k, v] of Object.entries(opts.metadata)) {
+            params.append(`metadata[${k}]`, String(v));
+          }
+        }
+        return params.toString();
+      };
+
+      try {
+        let res = await fetch("https://api.stripe.com/v1/transfers", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${stripeSecretKey}`,
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Idempotency-Key": opts.idempotencyKey,
+          },
+          body: buildTransferBody(true),
+        });
+
+        let data = await res.json();
+
+        if (!res.ok && opts.sourceChargeId) {
+          res = await fetch("https://api.stripe.com/v1/transfers", {
+            method: "POST",
+            headers: {
+              "Authorization": `Bearer ${stripeSecretKey}`,
+              "Content-Type": "application/x-www-form-urlencoded",
+              "Idempotency-Key": `${opts.idempotencyKey}_nosrc`,
+            },
+            body: buildTransferBody(false),
+          });
+          data = await res.json();
+        }
+
+        if (!res.ok) {
+          console.error(`Stripe Transfer to ${opts.destinationAcct} failed:`, data?.error?.message);
+          return null;
+        }
+        return data;
+      } catch (err: any) {
+        console.error("Stripe Transfer Exception:", err.message);
+        return null;
+      }
+    };
+
+    const checkChargeAlreadyHasDevAutoSplit = async (
+      chargeId?: string,
+      subscriptionId?: string
+    ): Promise<{ hasAutoDevSplit: boolean; resolvedChargeId: string }> => {
+      if (!stripeSecretKey) return { hasAutoDevSplit: false, resolvedChargeId: chargeId || "" };
+      try {
+        if (chargeId && chargeId.startsWith("ch_")) {
+          const chRes = await fetch(`https://api.stripe.com/v1/charges/${encodeURIComponent(chargeId)}`, {
+            headers: { "Authorization": `Bearer ${stripeSecretKey}` },
+          });
+          if (chRes.ok) {
+            const chData = await chRes.json();
+            if (chData?.transfer_data?.destination === DEV_STRIPE_CONNECT_ACCOUNT_ID) {
+              return { hasAutoDevSplit: true, resolvedChargeId: chargeId };
+            }
+          }
+        }
+        if (subscriptionId && subscriptionId.startsWith("sub_")) {
+          const subRes = await fetch(
+            `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+            { headers: { "Authorization": `Bearer ${stripeSecretKey}` } }
+          );
+          if (subRes.ok) {
+            const subData = await subRes.json();
+            if (subData?.transfer_data?.destination === DEV_STRIPE_CONNECT_ACCOUNT_ID) {
+              return { hasAutoDevSplit: true, resolvedChargeId: chargeId || "" };
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+      return { hasAutoDevSplit: false, resolvedChargeId: chargeId || "" };
+    };
+
+    const processSubscriptionPayoutSplits = async (opts: {
+      uniqueEventId: string;
+      amountPaidCents: number;
+      sourceChargeId?: string;
+      subscriptionId?: string;
+      billingReason?: string;
+      subMetadata: Record<string, any>;
+    }) => {
+      if (opts.amountPaidCents <= 0) return { devTransfer: null, referralTransfer: null };
+
+      const meta = opts.subMetadata ?? {};
+      const subUserId = String(meta.userId ?? meta.user_id ?? "").trim();
+      const referralCode = String(meta.referralCode ?? "").trim().toUpperCase();
+      const referralPartnerName = String(meta.referralPartnerName ?? "").trim();
+
+      const { hasAutoDevSplit } = await checkChargeAlreadyHasDevAutoSplit(
+        opts.sourceChargeId,
+        opts.subscriptionId
+      );
+
+      let devTransfer = null;
+      if (!hasAutoDevSplit) {
+        const devCutCents = Math.round(opts.amountPaidCents * (DEV_CUT_PERCENT / 100));
+        if (DEV_STRIPE_CONNECT_ACCOUNT_ID.startsWith("acct_") && devCutCents > 0) {
+          devTransfer = await executeStripeTransfer({
+            destinationAcct: DEV_STRIPE_CONNECT_ACCOUNT_ID,
+            amountCents: devCutCents,
+            description: `7.5% Developer Cut ($${(devCutCents / 100).toFixed(2)}) on Saturday AM+ Subscription`,
+            sourceChargeId: opts.sourceChargeId,
+            idempotencyKey: `dev_cut_${opts.uniqueEventId}`,
+            metadata: {
+              type: "developer_cut",
+              recipient: "Raymond Brown (rayme3000@gmail.com)",
+              stripeAccountId: DEV_STRIPE_CONNECT_ACCOUNT_ID,
+              percent: "7.5",
+            },
+          });
+        }
+      }
+
+      let referralTransfer = null;
+      if (referralCode && opts.amountPaidCents >= 1500) {
+        let subscriberProf: any = null;
+        if (subUserId && subUserId !== "guest_checkout") {
+          const { data: pRow } = await supabase
+            .from("profiles")
+            .select("id, referral_commission_paid_at, referred_at, linked_creator_name, username")
+            .eq("id", subUserId)
+            .maybeSingle();
+          subscriberProf = pRow;
+        }
+
+        const alreadyPaidReferralOnce = Boolean(subscriberProf?.referral_commission_paid_at);
+
+        let isExpiredWindow = false;
+        if (subscriberProf?.referred_at) {
+          const ageMs = Date.now() - new Date(subscriberProf.referred_at).getTime();
+          if (ageMs > 366 * 24 * 60 * 60 * 1000) {
+            isExpiredWindow = true;
+          }
+        }
+
+        if (!alreadyPaidReferralOnce && !isExpiredWindow) {
+          const resolvedPartner = await resolvePartnerByNameOrCode(
+            referralPartnerName,
+            referralCode
+          );
+
+          const subLinkedLower = String(subscriberProf?.linked_creator_name ?? "")
+            .trim()
+            .toLowerCase();
+          const isSelfReferral =
+            subLinkedLower &&
+            resolvedPartner.partnerName &&
+            subLinkedLower === resolvedPartner.partnerName.trim().toLowerCase();
+
+          if (!isSelfReferral) {
+            const effectiveRole =
+              String(meta.referralRole || resolvedPartner.role || "creator").toLowerCase();
+            const maxPoolCents = Math.floor(
+              opts.amountPaidCents * (MAX_CREATOR_POOL_PERCENT / 100)
+            );
+
+            let grossBountyCents = 0;
+            const metaGross = Number(meta.partnerCommissionDollars ?? -1);
+            const override = referralConfig?.partner_overrides?.[referralCode];
+
+            if (metaGross > 0) {
+              grossBountyCents = Math.round(metaGross * 100);
+            } else if (override) {
+              grossBountyCents =
+                override.mode === "percent"
+                  ? Math.round(opts.amountPaidCents * (Number(override.value || 0) / 100))
+                  : Math.round(Number(override.value || 5) * 100);
+            } else if (referralConfig?.mode === "percent") {
+              const pct =
+                effectiveRole === "influencer"
+                  ? Number(referralConfig.influencer_percent ?? 10)
+                  : Number(referralConfig.creator_percent ?? 25);
+              grossBountyCents = Math.round(opts.amountPaidCents * (pct / 100));
+            } else {
+              grossBountyCents =
+                effectiveRole === "influencer"
+                  ? Math.round(Number(referralConfig?.influencer_flat_dollars ?? 2.0) * 100)
+                  : Math.round(Number(referralConfig?.creator_flat_dollars ?? 5.0) * 100);
+            }
+
+            grossBountyCents = Math.min(maxPoolCents, Math.max(0, grossBountyCents));
+
+            const stripeFeeCents = computeStripeFeeCents(opts.amountPaidCents);
+            const netCreatorReferralCents = Math.max(0, grossBountyCents - stripeFeeCents);
+
+            if (resolvedPartner.connectId.startsWith("acct_") && netCreatorReferralCents > 0) {
+              referralTransfer = await executeStripeTransfer({
+                destinationAcct: resolvedPartner.connectId,
+                amountCents: netCreatorReferralCents,
+                description: `1-Time Annual Referral Bounty (${referralCode}) — $${(
+                  grossBountyCents / 100
+                ).toFixed(2)} less $${(stripeFeeCents / 100).toFixed(2)} Stripe fee`,
+                sourceChargeId: opts.sourceChargeId,
+                idempotencyKey: `ref_comm_yr1_${subUserId || opts.uniqueEventId}`,
+                metadata: {
+                  type: "referral_commission_year1",
+                  referralCode,
+                  partnerName: resolvedPartner.partnerName,
+                  grossBountyDollars: (grossBountyCents / 100).toFixed(2),
+                  stripeFeeDeductedDollars: (stripeFeeCents / 100).toFixed(2),
+                  netTransferredDollars: (netCreatorReferralCents / 100).toFixed(2),
+                },
+              });
+            }
+
+            if (subUserId && subUserId !== "guest_checkout") {
+              await supabase
+                .from("profiles")
+                .update({
+                  referred_by_code: referralCode,
+                  referral_commission_paid_at: new Date().toISOString(),
+                })
+                .eq("id", subUserId);
+            }
+          }
+        }
+      }
+
+      return { devTransfer, referralTransfer };
+    };
+
+    const fetchCustomerEmailFromStripe = async (customerId: string): Promise<string> => {
+      if (!customerId || !stripeSecretKey) return "";
+      try {
+        const res = await fetch(
+          `https://api.stripe.com/v1/customers/${encodeURIComponent(customerId)}`,
+          { headers: { "Authorization": `Bearer ${stripeSecretKey}` } }
+        );
+        if (res.ok) {
+          const data = await res.json();
+          return String(data.email ?? "").trim().toLowerCase();
+        }
+      } catch {
+        // ignore
+      }
+      return "";
+    };
+
+    const downgradeUserPreserveStats = async (
+      userId: string,
+      customerEmail: string,
+      reasonStatus: string
+    ) => {
+      let downgraded = false;
+      if (userId) {
+        const { error } = await supabase
+          .from("profiles")
+          .update({
+            is_premium: false,
+            subscription_status: reasonStatus,
+            trial_ends_at: null,
+            super_hypes_left: 1,
+            hypes_remaining: 1,
+          })
+          .eq("id", userId);
+        if (!error) downgraded = true;
+      }
+      if (!downgraded && customerEmail) {
+        await supabase
+          .from("profiles")
+          .update({
+            is_premium: false,
+            subscription_status: reasonStatus,
+            trial_ends_at: null,
+            super_hypes_left: 1,
+            hypes_remaining: 1,
+          })
+          .ilike("email", customerEmail);
+      }
+    };
+
+    // =========================================================================
+    // A. PAID SUBSCRIPTION INVOICES (3-DAY TRIAL CONVERSIONS & RENEWALS)
+    // =========================================================================
+    if (event.type === "invoice.paid" || event.type === "invoice.payment_succeeded") {
+      const invoice = event.data?.object ?? {};
+      const amountPaidCents = Number(invoice.amount_paid ?? 0);
+      const chargeId = String(invoice.charge ?? "").trim();
+      const subscriptionId = String(invoice.subscription ?? "").trim();
+      const billingReason = String(invoice.billing_reason ?? "").trim();
+      const subMeta =
+        invoice.subscription_details?.metadata ??
+        invoice.lines?.data?.[0]?.metadata ??
+        invoice.metadata ??
+        {};
+
+      if (amountPaidCents > 0) {
+        const paidUserId = String(subMeta.userId ?? subMeta.user_id ?? "").trim();
+        if (paidUserId && paidUserId !== "guest_checkout") {
+          await supabase
+            .from("profiles")
+            .update({
+              is_premium: true,
+              subscription_status: "active",
+              trial_ends_at: null,
+            })
+            .eq("id", paidUserId);
+        }
+
+        const splits = await processSubscriptionPayoutSplits({
+          uniqueEventId: String(invoice.id ?? event.id),
+          amountPaidCents,
+          sourceChargeId: chargeId,
+          subscriptionId,
+          billingReason,
+          subMetadata: subMeta,
+        });
+
+        return new Response(
+          JSON.stringify({
+            received: true,
+            action: "invoice_paid_splits_processed",
+            amount_paid_cents: amountPaidCents,
+            dev_transfer_id: splits.devTransfer?.id ?? null,
+            referral_transfer_id: splits.referralTransfer?.id ?? null,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+    }
+
+    // =========================================================================
+    // B. CANCELLATIONS, MISSED PAYMENTS & SUBSCRIPTION STATUS UPDATES
+    // =========================================================================
+    if (
+      event.type === "customer.subscription.deleted" ||
+      event.type === "customer.subscription.updated" ||
+      event.type === "invoice.payment_failed"
+    ) {
+      const obj = event.data?.object ?? {};
+      const subMeta = obj.metadata ?? obj.subscription_details?.metadata ?? {};
+      const targetUserId = String(subMeta.userId ?? subMeta.user_id ?? "").trim();
+      const customerId = String(obj.customer ?? "").trim();
+      let customerEmail = String(obj.customer_email ?? "").trim().toLowerCase();
+
+      if (!customerEmail && customerId) {
+        customerEmail = await fetchCustomerEmailFromStripe(customerId);
+      }
+
+      if (event.type === "customer.subscription.deleted") {
+        await downgradeUserPreserveStats(targetUserId, customerEmail, "canceled");
+        return new Response(
+          JSON.stringify({ received: true, action: "downgraded_on_cancel" }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      if (event.type === "invoice.payment_failed") {
+        await downgradeUserPreserveStats(targetUserId, customerEmail, "past_due");
+        return new Response(
+          JSON.stringify({ received: true, action: "downgraded_on_payment_failed" }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+
+      if (event.type === "customer.subscription.updated") {
+        const subStatus = String(obj.status ?? "").toLowerCase();
+        if (["canceled", "unpaid", "incomplete_expired", "past_due"].includes(subStatus)) {
+          await downgradeUserPreserveStats(targetUserId, customerEmail, subStatus);
+          return new Response(
+            JSON.stringify({ received: true, action: `downgraded_${subStatus}` }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        } else if (["active", "trialing"].includes(subStatus)) {
+          if (targetUserId) {
+            await supabase
+              .from("profiles")
+              .update({
+                is_premium: true,
+                subscription_status: subStatus,
+                ...(subStatus === "active" ? { trial_ends_at: null } : {}),
+                super_hypes_left: proAllowance,
+                hypes_remaining: proAllowance,
+              })
+              .eq("id", targetUserId);
+          }
+          return new Response(
+            JSON.stringify({ received: true, action: `kept_active_${subStatus}` }),
+            { status: 200, headers: { "Content-Type": "application/json" } }
+          );
+        }
+      }
+    }
+
+    if (event.type !== "checkout.session.completed") {
+      return new Response(JSON.stringify({ received: true, ignored: event.type }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    const session = event.data?.object ?? {};
+    const metadata = session.metadata ?? {};
+    const metaType = String(metadata.type ?? "").trim().toLowerCase();
+    const resendKey = (Deno.env.get("RESEND_API_KEY") ?? settings?.resend_api_key ?? "").trim();
+
+    const adminEmailsSet = new Set<string>([
+      "rayme3000@gmail.com",
+      "publisher@saturday-am.com",
+    ]);
+    if (Array.isArray(settings?.moderator_emails)) {
+      settings.moderator_emails.forEach((em: string) => {
+        const cleanEm = String(em ?? "").trim().toLowerCase();
+        if (cleanEm.includes("@")) adminEmailsSet.add(cleanEm);
+      });
+    }
+    const adminEmails = Array.from(adminEmailsSet);
+
+    const resolveChargeIdFromPaymentIntent = async (paymentIntentId?: string): Promise<string> => {
+      const cleanPi = String(paymentIntentId || "").trim();
+      if (!cleanPi || !stripeSecretKey) return "";
+      try {
+        const piRes = await fetch(
+          `https://api.stripe.com/v1/payment_intents/${encodeURIComponent(cleanPi)}`,
+          { headers: { "Authorization": `Bearer ${stripeSecretKey}` } }
+        );
+        if (piRes.ok) {
+          const piData = await piRes.json();
+          if (piData?.latest_charge) return String(piData.latest_charge);
+        }
+      } catch {
+        // ignore
+      }
+      return "";
+    };
+
+    // =========================================================================
+    // CASE 1: MULTI-CREATOR STORE BUNDLES & DIGITAL STORE ITEMS
+    // =========================================================================
+    if (metaType === "themed_bundle" || metaType === "store_item") {
+      const buyerUserId = String(
+        metadata.userId ?? session.client_reference_id ?? ""
+      ).trim();
+      const productId = String(metadata.bundleId ?? "").trim();
+      const productTitle = String(metadata.bundleTitle ?? "Store Item").trim();
+      const productType = String(metadata.productType ?? metaType).trim();
+      const grossCents = Number(session.amount_total ?? 0);
+      const grossDollars = Number((grossCents / 100).toFixed(2));
+      const stripeFeeDollars = Number((computeStripeFeeCents(grossCents) / 100).toFixed(2));
+      const sessionId = String(session.id ?? `store_${Date.now()}`);
+
+      const chargeId = await resolveChargeIdFromPaymentIntent(session.payment_intent);
+
+      const devCents = Math.round(grossCents * (DEV_CUT_PERCENT / 100));
+      const devDollars = Number((devCents / 100).toFixed(2));
+      let devTransfer = null;
+      if (devCents > 0 && DEV_STRIPE_CONNECT_ACCOUNT_ID.startsWith("acct_")) {
+        devTransfer = await executeStripeTransfer({
+          destinationAcct: DEV_STRIPE_CONNECT_ACCOUNT_ID,
+          amountCents: devCents,
+          description: `7.5% Dev Allocation on ${productTitle}`,
+          sourceChargeId: chargeId,
+          idempotencyKey: `store_dev_${sessionId}`,
+          metadata: {
+            type: "store_dev_cut",
+            productId,
+            productTitle,
+            percent: "7.5",
+          },
+        });
+      }
+
+      let parsedSplits: { name: string; cents: number; percent: number }[] = [];
+      try {
+        if (metadata.creatorSplitsJson) {
+          parsedSplits = JSON.parse(metadata.creatorSplitsJson);
+        }
+      } catch {
+        parsedSplits = [];
+      }
+
+      const maxPoolCents = Math.floor(grossCents * (MAX_CREATOR_POOL_PERCENT / 100));
+      const rawSplitSum = parsedSplits.reduce((s, r) => s + Math.max(0, Number(r.cents || 0)), 0);
+      const scale = rawSplitSum > maxPoolCents && rawSplitSum > 0 ? maxPoolCents / rawSplitSum : 1;
+
+      let totalCreatorBountyCents = 0;
+      let anyUnconnectedCreator = false;
+      const ledgerCreatorSplits: any[] = [];
+
+      for (let i = 0; i < parsedSplits.length; i++) {
+        const sp = parsedSplits[i];
+        const cName = String(sp.name || "").trim();
+        const cCents = Math.round(Math.max(0, Number(sp.cents || 0)) * scale);
+        if (!cName || cCents <= 0) continue;
+
+        totalCreatorBountyCents += cCents;
+        const resolved = await resolvePartnerByNameOrCode(cName);
+        let transferred = false;
+        let transferId: string | null = null;
+
+        if (resolved.connectId.startsWith("acct_")) {
+          const tRes = await executeStripeTransfer({
+            destinationAcct: resolved.connectId,
+            amountCents: cCents,
+            description: `Store Bundle Commission: ${productTitle} (${cName})`,
+            sourceChargeId: chargeId,
+            idempotencyKey: `store_cr_${i}_${sessionId}`,
+            metadata: {
+              type: "store_creator_commission",
+              productId,
+              productTitle,
+              creatorName: cName,
+            },
+          });
+          if (tRes?.id) {
+            transferred = true;
+            transferId = tRes.id;
+          } else {
+            anyUnconnectedCreator = true;
+          }
+        } else {
+          anyUnconnectedCreator = true;
+        }
+
+        ledgerCreatorSplits.push({
+          creator_name: cName,
+          amount_dollars: Number((cCents / 100).toFixed(2)),
+          percent: Number(((cCents / Math.max(1, grossCents)) * 100).toFixed(2)),
+          stripe_account_id: resolved.connectId || null,
+          payout_status: transferred ? "paid" : "pending",
+          transfer_id: transferId,
+        });
+      }
+
+      const totalCreatorBountyDollars = Number((totalCreatorBountyCents / 100).toFixed(2));
+      const netSatAmDollars = Math.max(
+        0,
+        Number((grossDollars - stripeFeeDollars - totalCreatorBountyDollars - devDollars).toFixed(2))
+      );
+
+      if (buyerUserId && buyerUserId !== "guest_checkout" && productId) {
+        const [{ data: prodRow }, { data: buyerProf }, { data: existingLedger }] =
+          await Promise.all([
+            supabase
+              .from("in_app_store_products")
+              .select("*")
+              .eq("id", productId)
+              .maybeSingle(),
+            supabase.from("profiles").select("*").eq("id", buyerUserId).maybeSingle(),
+            supabase
+              .from("store_payout_ledger")
+              .select("id")
+              .eq("user_id", buyerUserId)
+              .eq("product_id", productId)
+              .limit(1)
+              .maybeSingle(),
+          ]);
+
+        if (prodRow && buyerProf) {
+          const skinIds: string[] = Array.isArray(prodRow.card_skin_ids)
+            ? prodRow.card_skin_ids.map(String)
+            : [];
+          let skinUrls: string[] = [];
+          let stampedAutos: string[] = [];
+          if (skinIds.length > 0) {
+            const { data: skinRows } = await supabase
+              .from("card_skins")
+              .select("id, image_url, signature_stamps")
+              .in("id", skinIds);
+            skinUrls = (skinRows || []).map((s: any) => s.image_url).filter(Boolean);
+            stampedAutos = (skinRows || []).flatMap((s: any) =>
+              Array.isArray(s?.signature_stamps)
+                ? s.signature_stamps.map((st: any) => String(st?.creator_name || "").trim()).filter(Boolean)
+                : []
+            );
+          }
+
+          const existingSkins: string[] = Array.isArray(buyerProf.unlocked_skins)
+            ? buyerProf.unlocked_skins.map(String)
+            : [];
+          const nextSkins = Array.from(
+            new Set([...existingSkins, ...skinIds, ...skinUrls].filter(Boolean))
+          );
+
+          const existingAvatars: string[] = Array.isArray(buyerProf.unlocked_avatars)
+            ? buyerProf.unlocked_avatars.map(String)
+            : [];
+          const prodAvatars: string[] = Array.isArray(prodRow.avatar_urls)
+            ? prodRow.avatar_urls.filter(Boolean)
+            : [];
+          const nextAvatars = Array.from(new Set([...existingAvatars, ...prodAvatars]));
+
+          const existingAutos: string[] = Array.isArray(buyerProf.unlocked_autographs)
+            ? buyerProf.unlocked_autographs.map(String)
+            : [];
+          const explicitAutos: string[] = Array.isArray(prodRow.autograph_creators)
+            ? prodRow.autograph_creators.filter(Boolean)
+            : [];
+          const fallbackCommAutos: string[] =
+            explicitAutos.length === 0 && stampedAutos.length === 0 && prodRow.product_type === "bundle"
+              ? (Array.isArray(prodRow.commission_creators) ? prodRow.commission_creators.filter(Boolean) : [])
+              : [];
+          const mergedBundleAutos = Array.from(
+            new Set([...explicitAutos, ...stampedAutos, ...fallbackCommAutos].filter(Boolean))
+          );
+          const nextAutos = Array.from(new Set([...existingAutos, ...mergedBundleAutos]));
+
+          const bonusVaulted = !existingLedger ? Number(prodRow.bonus_vaulted_hypes || 0) : 0;
+          const patch: Record<string, any> = {
+            unlocked_skins: nextSkins,
+            unlocked_avatars: nextAvatars,
+            unlocked_autographs: nextAutos,
+            vaulted_hypes: Number(buyerProf.vaulted_hypes || 0) + bonusVaulted,
+          };
+
+          if (prodRow.include_1yr_sub) {
+            patch.is_premium = true;
+            const curActive = Number(
+              buyerProf.hypes_remaining ?? buyerProf.super_hypes_left ?? 3
+            );
+            patch.hypes_remaining = Math.min(10, Math.max(3, curActive));
+            patch.super_hypes_left = patch.hypes_remaining;
+          }
+          if (skinUrls[0] && !buyerProf.card_skin) patch.card_skin = skinUrls[0];
+          if (prodAvatars[0] && !buyerProf.avatar_url) patch.avatar_url = prodAvatars[0];
+
+          const { error: profErr } = await supabase
+            .from("profiles")
+            .update(patch)
+            .eq("id", buyerUserId);
+
+          if (profErr) {
+            console.error("Bundle profile update fallback:", profErr.message);
+            const { unlocked_autographs: _ua, ...safePatch } = patch;
+            await supabase.from("profiles").update(safePatch).eq("id", buyerUserId);
+          }
+
+          if (mergedBundleAutos.length > 0) {
+            const { data: existingSigLogs } = await supabase
+              .from("bingo_signatures_log")
+              .select("creator_name")
+              .eq("user_id", buyerUserId);
+            const loggedLower = new Set(
+              (existingSigLogs || []).map((r: any) => String(r.creator_name || "").trim().toLowerCase())
+            );
+            for (const cName of mergedBundleAutos) {
+              const cleanC = String(cName).trim();
+              if (cleanC && !loggedLower.has(cleanC.toLowerCase())) {
+                loggedLower.add(cleanC.toLowerCase());
+                await supabase.from("bingo_signatures_log").insert([
+                  {
+                    user_id: buyerUserId,
+                    creator_name: cleanC,
+                    event_name: productTitle || "Annual Collector Bundle",
+                    signature_type: "Standard",
+                  },
+                ]);
+              }
+            }
+          }
+        }
+
+        if (!existingLedger && grossDollars > 0) {
+          await supabase.from("store_payout_ledger").insert([
+            {
+              stripe_session_id: sessionId,
+              user_id: buyerUserId,
+              user_email:
+                session.customer_details?.email ||
+                session.customer_email ||
+                buyerProf?.email ||
+                null,
+              product_id: productId,
+              product_title: productTitle,
+              product_type: productType,
+              commission_mode: String(metadata.commissionMode || "flat"),
+              gross_amount_dollars: grossDollars,
+              stripe_fee_dollars: stripeFeeDollars,
+              creator_bounty_dollars: totalCreatorBountyDollars,
+              creator_names: ledgerCreatorSplits.map((s) => s.creator_name),
+              creator_splits: ledgerCreatorSplits,
+              dev_allocation_dollars: devDollars,
+              net_saturday_am_dollars: netSatAmDollars,
+              status: anyUnconnectedCreator ? "pending" : "completed",
+            },
+          ]);
+        }
+      }
+
+      return new Response(
+        JSON.stringify({
+          received: true,
+          type: metaType,
+          product: productTitle,
+          dev_transfer_id: devTransfer?.id ?? null,
+          creator_splits: ledgerCreatorSplits,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    // =========================================================================
+    // CASE 2: CREATOR DONATION / TIP & FAN MAIL NOTIFICATION
+    // =========================================================================
+    const creatorName = String(metadata.creatorName ?? metadata.creator_name ?? "").trim();
+
+    if (metaType === "donation" || metaType === "creator_tip") {
+      const targetCreator = creatorName || "Saturday AM Creator";
+      const fanMessage = String(
+        metadata.fanmail ?? metadata.fan_message ?? metadata.fanMessage ?? ""
+      ).trim();
+
+      const donorUserId = String(
+        metadata.userId ?? session.client_reference_id ?? ""
+      ).trim();
+
+      let profileUsername = "";
+      let profileFullName = "";
+      let profileEmail = "";
+      if (donorUserId && donorUserId !== "guest_checkout") {
+        const { data: donorProfile } = await supabase
+          .from("profiles")
+          .select("username, first_name, last_name, email")
+          .eq("id", donorUserId)
+          .maybeSingle();
+
+        if (donorProfile) {
+          profileUsername = String(donorProfile.username ?? "").trim();
+          profileFullName = `${donorProfile.first_name ?? ""} ${donorProfile.last_name ?? ""}`.trim();
+          profileEmail = String(donorProfile.email ?? "").trim().toLowerCase();
+        }
+      }
+
+      const donorName = String(
+        profileUsername ||
+          profileFullName ||
+          session.customer_details?.name ||
+          "A Saturday AM Fan"
+      ).trim();
+
+      const donorEmail = String(
+        session.customer_details?.email ?? session.customer_email ?? profileEmail ?? ""
+      )
+        .trim()
+        .toLowerCase();
+
+      const grossChargedCents = Number(session.amount_total ?? 500);
+      const netCreatorDollars = metadata.creatorNetDollars
+        ? Number(metadata.creatorNetDollars)
+        : Number(((grossChargedCents - computeStripeFeeCents(grossChargedCents)) / 100).toFixed(2));
+      const baseTipLabel = metadata.baseTipDollars || netCreatorDollars.toFixed(2);
+
+      const { data: creatorRows } = await supabase
+        .from("series_creators")
+        .select("name, email, stripe_account_id")
+        .ilike("name", targetCreator)
+        .limit(5);
+
+      let creatorEmail =
+        (creatorRows ?? [])
+          .map((r: any) => String(r.email ?? "").trim().toLowerCase())
+          .find((em: string) => em.includes("@")) ?? "";
+
+      const resolvedCreatorPartner = await resolvePartnerByNameOrCode(targetCreator);
+      const stripeAccountId =
+        String(metadata.stripeAccountId ?? "").trim() || resolvedCreatorPartner.connectId;
+
+      const wasTransferredViaConnect =
+        metadata.payoutRouting === "creator_connect" && stripeAccountId.startsWith("acct_");
+
+      if (!creatorEmail && stripeAccountId.startsWith("acct_") && stripeSecretKey) {
+        try {
+          const acctRes = await fetch(
+            "https://api.stripe.com/v1/accounts/" + encodeURIComponent(stripeAccountId),
+            { headers: { "Authorization": "Bearer " + stripeSecretKey } }
+          );
+          if (acctRes.ok) {
+            const acctData = await acctRes.json();
+            const fetchedEmail = String(
+              acctData.email ??
+                acctData.support_email ??
+                acctData.business_profile?.support_email ??
+                ""
+            )
+              .trim()
+              .toLowerCase();
+            if (fetchedEmail.includes("@")) {
+              creatorEmail = fetchedEmail;
+              await supabase
+                .from("series_creators")
+                .update({ email: creatorEmail })
+                .ilike("name", targetCreator);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const sessionId = String(session.id ?? "tip_" + Date.now());
+
+      await supabase.from("creator_tips").upsert(
+        [
+          {
+            creator_name: targetCreator,
+            creator_email: creatorEmail || null,
+            donor_user_id: donorUserId && donorUserId !== "guest_checkout" ? donorUserId : null,
+            donor_name: donorName,
+            donor_email: donorEmail || null,
+            amount_dollars: netCreatorDollars,
+            fan_message: fanMessage || null,
+            payout_status: wasTransferredViaConnect ? "paid" : "pending",
+            stripe_session_id: sessionId,
+          },
+        ],
+        { onConflict: "stripe_session_id" }
+      );
+
+      const recipientsSet = new Set<string>(adminEmails);
+      if (creatorEmail) recipientsSet.add(creatorEmail);
+      const allRecipients = Array.from(recipientsSet);
+
+      if (resendKey && allRecipients.length > 0) {
+        const messageBlockHtml = fanMessage
+          ? `<div style="background-color:#18181b;border-left:4px solid #fe9a00;border-radius:8px;padding:18px;margin:20px 0;text-align:left;"><div style="color:#fe9a00;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:8px;">Fan Mail Message from ${donorName}</div><div style="color:#ffffff;font-size:15px;font-style:italic;line-height:1.6;">"${fanMessage}"</div></div>`
+          : '<p style="color:#71717a;font-size:12px;font-style:italic;">(No fan mail message was attached to this tip.)</p>';
+
+        await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + resendKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: "Saturday AM Manga Hype <support@mangahype.com>",
+            to: allRecipients,
+            reply_to: donorEmail || undefined,
+            subject: `New $${netCreatorDollars.toFixed(2)} Net Fan Tip for ${targetCreator}!`,
+            html: `
+              <div style="background-color:#09090b;color:#ffffff;padding:36px 24px;font-family:sans-serif;max-width:560px;margin:0 auto;border-radius:16px;border:1px solid #27272a;text-align:center;">
+                <div style="display:inline-block;background-color:#fe9a00;color:#000000;font-weight:900;font-size:11px;text-transform:uppercase;letter-spacing:2px;padding:6px 14px;border-radius:999px;margin-bottom:16px;">
+                  Creator Support Alert
+                </div>
+                <h1 style="color:#ffffff;font-size:24px;font-style:italic;text-transform:uppercase;margin:0 0 8px 0;">
+                  ${targetCreator} Earned $${netCreatorDollars.toFixed(2)} Net!
+                </h1>
+                <p style="color:#a1a1aa;font-size:14px;line-height:1.6;margin-bottom:24px;">
+                  <strong>${donorName}</strong> sent a $${baseTipLabel} tip (${
+              wasTransferredViaConnect
+                ? "Auto-routed via Stripe Connect"
+                : "Held in Saturday AM account — Pending Creator Payout"
+            }).
+                </p>
+                ${messageBlockHtml}
+              </div>
+            `,
+          }),
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          received: true,
+          type: "donation",
+          creator: targetCreator,
+          net_amount: netCreatorDollars,
+          payout_status: wasTransferredViaConnect ? "paid" : "pending",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    // =========================================================================
+    // CASE 3: SATURDAY AM+ SUBSCRIPTION CHECKOUT (INCLUDING 3-DAY FREE TRIAL)
+    // =========================================================================
+    const userId = metadata.userId ?? metadata.user_id ?? session.client_reference_id ?? "";
+    const referralCode = String(metadata.referralCode ?? "").trim().toUpperCase();
+    const subPlan = String(metadata.plan ?? "annual").trim();
+    const sessionAmountPaid = Number(session.amount_total ?? 0);
+
+    if (userId && userId !== "guest_checkout") {
+      const isStartingTrial = sessionAmountPaid === 0 && Boolean(referralCode);
+      let trialEndsIso: string | null = null;
+      let partnerDisplayName = String(metadata.referralPartnerName ?? "").trim();
+
+      if (isStartingTrial) {
+        trialEndsIso = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+        if (session.subscription && stripeSecretKey) {
+          try {
+            const subRes = await fetch(
+              `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(
+                String(session.subscription)
+              )}`,
+              { headers: { "Authorization": `Bearer ${stripeSecretKey}` } }
+            );
+            if (subRes.ok) {
+              const subJson = await subRes.json();
+              if (subJson?.trial_end) {
+                trialEndsIso = new Date(Number(subJson.trial_end) * 1000).toISOString();
+              }
+            }
+          } catch {
+            // keep 72h fallback
+          }
+        }
+
+        if (!partnerDisplayName) {
+          const resolved = await resolvePartnerByNameOrCode("", referralCode);
+          partnerDisplayName = resolved.partnerName || referralCode;
+        }
+      }
+
+      const updatePayload: Record<string, any> = {
+        is_premium: true,
+        subscription_status: isStartingTrial ? "trialing" : "active",
+        trial_ends_at: isStartingTrial ? trialEndsIso : null,
+        super_hypes_left: proAllowance,
+        hypes_remaining: proAllowance,
+        stripe_customer_id: session.customer ? String(session.customer) : undefined,
+        stripe_subscription_id: session.subscription ? String(session.subscription) : undefined,
+      };
+
+      if (isStartingTrial) {
+        updatePayload.has_used_referral_trial = true;
+        updatePayload.trial_referred_by_name = partnerDisplayName || referralCode;
+      }
+
+      if (referralCode) {
+        updatePayload.referred_by_code = referralCode;
+        updatePayload.referred_plan = subPlan;
+      }
+
+      await supabase.from("profiles").update(updatePayload).eq("id", userId);
+    }
+
+    return new Response(
+      JSON.stringify({
+        received: true,
+        type: "subscription",
+        upgraded_user: userId || null,
+        status: sessionAmountPaid === 0 && referralCode ? "trialing" : "active",
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  } catch (err: any) {
+    console.error("Stripe Webhook Error:", err.message);
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+});
+
+================
+File: supabase/functions/submit-support-ticket/index.ts
+================
+// @ts-nocheck
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const SUPPORT_RECIPIENTS = [
+  "publisher@saturday-am.com",
+  "rayme3000@gmail.com",
+];
+
+const escapeHtml = (str: string): string =>
+  String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  try {
+    const supabaseAdmin = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+    );
+
+    const body = await req.json();
+    const category = String(body.category || "General Feedback").trim().slice(0, 80);
+    const name = String(body.name || "").trim().slice(0, 120);
+    const username = String(body.username || "").trim().slice(0, 120);
+    const email = String(body.email || "").trim().toLowerCase().slice(0, 180);
+    const userId = body.userId ? String(body.userId).trim() : null;
+    const userTier = String(body.userTier || "visitor").trim().slice(0, 40);
+    const subject = String(body.subject || "App Support Request").trim().slice(0, 200);
+    const message = String(body.message || "").trim().slice(0, 5000);
+    const pageUrl = String(body.pageUrl || "").trim().slice(0, 500);
+    const userAgent = String(body.userAgent || "").trim().slice(0, 500);
+    const screenshotUrls: string[] = Array.isArray(body.screenshotUrls)
+      ? body.screenshotUrls
+          .map((u: any) => String(u || "").trim())
+          .filter((u: string) => /^https?:\/\//i.test(u))
+          .slice(0, 3)
+      : [];
+
+    if (!email || !email.includes("@")) {
+      throw new Error("Please enter a valid email address so we can reply to you.");
+    }
+    if (!message) {
+      throw new Error("Please include details in your message.");
+    }
+
+    // 1. Save ticket in Postgres backup table
+    const { data: insertedTicket, error: dbErr } = await supabaseAdmin
+      .from("support_tickets")
+      .insert([
+        {
+          user_id: userId && /^[0-9a-f-]{36}$/i.test(userId) ? userId : null,
+          username: username || null,
+          name: name || username || "Reader",
+          email,
+          user_tier: userTier,
+          category,
+          subject,
+          message,
+          screenshot_urls: screenshotUrls,
+          page_url: pageUrl || null,
+          user_agent: userAgent || null,
+          status: "open",
+        },
+      ])
+      .select("id, created_at")
+      .maybeSingle();
+
+    if (dbErr) {
+      console.error("support_tickets insert warning:", dbErr.message);
+    }
+
+    // 2. Fetch Resend API Key
+    const { data: settings } = await supabaseAdmin
+      .from("app_settings")
+      .select("resend_api_key")
+      .eq("id", 1)
+      .maybeSingle();
+
+    const resendKey = (
+      Deno.env.get("RESEND_API_KEY") ??
+      settings?.resend_api_key ?? settings?.leaderboard_prizes_config?.resendApiKey ??
+      ""
+    ).trim();
+
+    let emailDispatched = false;
+    if (resendKey) {
+      const ticketIdShort = insertedTicket?.id
+        ? String(insertedTicket.id).slice(0, 8).toUpperCase()
+        : String(Date.now()).slice(-6);
+
+      const screenshotsHtml =
+        screenshotUrls.length > 0
+          ? `
+            <div style="margin-top:20px;border-top:1px solid #27272a;padding-top:16px;">
+              <div style="color:#fe9a00;font-weight:800;text-transform:uppercase;font-size:11px;letter-spacing:1px;margin-bottom:10px;">
+                Attached Screenshots (${screenshotUrls.length})
+              </div>
+              ${screenshotUrls
+                .map(
+                  (url, i) => `
+                  <div style="margin-bottom:14px;background:#18181b;padding:12px;border-radius:10px;border:1px solid #3f3f46;">
+                    <div style="margin-bottom:8px;font-size:12px;">
+                      <a href="${escapeHtml(url)}" target="_blank" style="color:#fe9a00;font-weight:700;text-decoration:underline;">
+                        Open Screenshot #${i + 1} (Full Resolution)
+                      </a>
+                    </div>
+                    <a href="${escapeHtml(url)}" target="_blank">
+                      <img src="${escapeHtml(url)}" alt="Screenshot ${i + 1}" style="max-width:100%;max-height:360px;border-radius:8px;border:1px solid #27272a;display:block;" />
+                    </a>
+                  </div>
+                `
+                )
+                .join("")}
+            </div>
+          `
+          : "";
+
+      const htmlBody = `
+        <div style="background-color:#09090b;color:#ffffff;padding:32px 24px;font-family:sans-serif;max-width:620px;margin:0 auto;border-radius:16px;border:1px solid #27272a;">
+          <div style="display:inline-block;background-color:#fe9a00;color:#000000;font-weight:900;font-size:10px;text-transform:uppercase;letter-spacing:2px;padding:5px 12px;border-radius:999px;margin-bottom:12px;">
+            Ticket #${ticketIdShort} • ${escapeHtml(category)}
+          </div>
+          <h2 style="color:#ffffff;font-style:italic;text-transform:uppercase;margin:0 0 6px 0;font-size:22px;">
+            ${escapeHtml(subject)}
+          </h2>
+          <p style="color:#a1a1aa;font-size:12px;margin-top:0;">
+            Hit <strong>Reply</strong> in your email client to respond directly to ${escapeHtml(email)}.
+          </p>
+
+          <div style="background-color:#18181b;border:1px solid #3f3f46;border-radius:12px;padding:16px;margin:18px 0;font-size:13px;line-height:1.8;">
+            <div><strong>From:</strong> ${escapeHtml(name || username || "Reader")} ${username ? `(@${escapeHtml(username)})` : ""}</div>
+            <div><strong>Email:</strong> <a href="mailto:${escapeHtml(email)}" style="color:#fe9a00;">${escapeHtml(email)}</a></div>
+            <div><strong>Account Tier:</strong> ${escapeHtml(userTier.toUpperCase())} ${userId ? `(ID: ${escapeHtml(userId)})` : ""}</div>
+            ${pageUrl ? `<div><strong>Submitted From:</strong> ${escapeHtml(pageUrl)}</div>` : ""}
+            ${userAgent ? `<div style="color:#71717a;font-size:11px;"><strong>Device:</strong> ${escapeHtml(userAgent)}</div>` : ""}
+          </div>
+
+          <div style="background-color:#18181b;border-left:4px solid #fe9a00;border-radius:10px;padding:18px;margin:18px 0;">
+            <div style="color:#fe9a00;font-weight:800;text-transform:uppercase;font-size:10px;letter-spacing:1.5px;margin-bottom:8px;">
+              User Message
+            </div>
+            <div style="color:#f4f4f5;font-size:14px;line-height:1.65;white-space:pre-wrap;">${escapeHtml(message)}</div>
+          </div>
+
+          ${screenshotsHtml}
+        </div>
+      `;
+
+      const sendWithFrom = async (fromAddr: string) =>
+        fetch("https://api.resend.com/emails", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + resendKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            from: fromAddr,
+            to: SUPPORT_RECIPIENTS,
+            reply_to: email,
+            subject: `[AM Support • ${category}] ${subject} (${name || username || email})`,
+            html: htmlBody,
+          }),
+        });
+
+      for (const singleRecipient of SUPPORT_RECIPIENTS) {
+        const sendSingle = async (fromAddr: string) =>
+          fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + resendKey, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: fromAddr,
+              to: [singleRecipient],
+              reply_to: email,
+              subject: `[AM Support • ${category}] ${subject} (${name || username || email})`,
+              html: htmlBody,
+            }),
+          });
+        let r = await sendSingle("Saturday AM Manga Hype <support@mangahype.com>");
+        if (!r.ok) r = await sendSingle("Saturday AM Support <onboarding@resend.dev>");
+        if (r.ok) emailDispatched = true;
+      }
+    }
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        ticketId: insertedTicket?.id || null,
+        emailDispatched,
+      }),
+      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  } catch (err: any) {
+    console.error("Support Ticket Error:", err.message);
+    return new Response(JSON.stringify({ error: err.message }), {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});
+
+================
+File: supabase/.temp/cli-latest
+================
+v3.4.0
+
+
+
+
+
+================================================================
+End of Codebase
+================================================================

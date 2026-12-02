@@ -1,0 +1,2634 @@
+This file is a merged representation of a subset of the codebase, containing specifically included files and files not matching ignore patterns, combined into a single document by Repomix.
+
+================================================================
+File Summary
+================================================================
+
+Purpose:
+--------
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+
+File Format:
+------------
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  a. A separator line (================)
+  b. The file path (File: path/to/file)
+  c. Another separator line
+  d. The full contents of the file
+  e. A blank line
+
+Usage Guidelines:
+-----------------
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+
+Notes:
+------
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Only files matching these patterns are included: src/**, functions/**
+- Files matching these patterns are excluded: dist/**, dev-dist/**, node_modules/**, saturday-am-app-v2/**, *.txt, *.mjs, package-lock.json, *.lock, src/*.ts, src/*.tsx, src/MainViews/**, src/VirtualProfile/**, src/Components/**, src/AmCommandCenter/**
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+
+
+================================================================
+Directory Structure
+================================================================
+functions/
+  api/
+    geo.ts
+    hype-flame.ts
+  _middleware.ts
+  share.ts
+  sitemap.xml.ts
+src/
+  Auth/
+    AdminLogin.tsx
+    LoginModal.tsx
+  App.css
+  index.css
+  storage.js
+  utils.js
+
+================================================================
+Files
+================================================================
+
+================
+File: src/App.css
+================
+.counter {
+  font-size: 16px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 2px solid transparent;
+  transition: border-color 0.3s;
+  margin-bottom: 24px;
+
+  &:hover {
+    border-color: var(--accent-border);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+.hero {
+  position: relative;
+
+  .base,
+  .framework,
+  .vite {
+    inset-inline: 0;
+    margin: 0 auto;
+  }
+
+  .base {
+    width: 170px;
+    position: relative;
+    z-index: 0;
+  }
+
+  .framework,
+  .vite {
+    position: absolute;
+  }
+
+  .framework {
+    z-index: 1;
+    top: 34px;
+    height: 28px;
+    transform: perspective(2000px) rotateZ(300deg) rotateX(44deg) rotateY(39deg)
+      scale(1.4);
+  }
+
+  .vite {
+    z-index: 0;
+    top: 107px;
+    height: 26px;
+    width: auto;
+    transform: perspective(2000px) rotateZ(300deg) rotateX(40deg) rotateY(39deg)
+      scale(0.8);
+  }
+}
+
+#center {
+  display: flex;
+  flex-direction: column;
+  gap: 25px;
+  place-content: center;
+  place-items: center;
+  flex-grow: 1;
+
+  @media (max-width: 1024px) {
+    padding: 32px 20px 24px;
+    gap: 18px;
+  }
+}
+
+#next-steps {
+  display: flex;
+  border-top: 1px solid var(--border);
+  text-align: left;
+
+  & > div {
+    flex: 1 1 0;
+    padding: 32px;
+    @media (max-width: 1024px) {
+      padding: 24px 20px;
+    }
+  }
+
+  .icon {
+    margin-bottom: 16px;
+    width: 22px;
+    height: 22px;
+  }
+
+  @media (max-width: 1024px) {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+#docs {
+  border-right: 1px solid var(--border);
+
+  @media (max-width: 1024px) {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+#next-steps ul {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  gap: 8px;
+  margin: 32px 0 0;
+
+  .logo {
+    height: 18px;
+  }
+
+  a {
+    color: var(--text-h);
+    font-size: 16px;
+    border-radius: 6px;
+    background: var(--social-bg);
+    display: flex;
+    padding: 6px 12px;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    transition: box-shadow 0.3s;
+
+    &:hover {
+      box-shadow: var(--shadow);
+    }
+    .button-icon {
+      height: 18px;
+      width: 18px;
+    }
+  }
+
+  @media (max-width: 1024px) {
+    margin-top: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+
+    li {
+      flex: 1 1 calc(50% - 8px);
+    }
+
+    a {
+      width: 100%;
+      justify-content: center;
+      box-sizing: border-box;
+    }
+  }
+}
+
+#spacer {
+  height: 88px;
+  border-top: 1px solid var(--border);
+  @media (max-width: 1024px) {
+    height: 48px;
+  }
+}
+
+.ticks {
+  position: relative;
+  width: 100%;
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    top: -4.5px;
+    border: 5px solid transparent;
+  }
+
+  &::before {
+    left: 0;
+    border-left-color: var(--border);
+  }
+  &::after {
+    right: 0;
+    border-right-color: var(--border);
+  }
+}
+
+================
+File: src/index.css
+================
+@import "tailwindcss";
+body {
+  font-family: 'Montserrat', sans-serif;
+}
+
+================
+File: src/storage.js
+================
+import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+
+const s3Client = new S3Client({
+  region: "auto",
+  endpoint: `https://${import.meta.env.VITE_R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  credentials: {
+    accessKeyId: import.meta.env.VITE_R2_ACCESS_KEY_ID,
+    secretAccessKey: import.meta.env.VITE_R2_SECRET_ACCESS_KEY,
+  },
+});
+
+export const uploadToR2 = async (file, folder) => {
+  const fileName = `${folder}/${Date.now()}-${file.name}`;
+  const command = new PutObjectCommand({
+    Bucket: "saturday-am-vault",
+    Key: fileName,
+    Body: file,
+    ContentType: file.type,
+  });
+
+  await s3Client.send(command);
+  return `https://cdn.saturday-am.com/${fileName}`; // Update with your actual R2 public domain
+};
+
+================
+File: src/utils.js
+================
+// --- File Upload Helper ---
+export const uploadToR2 = async (file, folder) => {
+  const fileName = `${folder}/${Date.now()}-${file.name.replace(/\s+/g, '-')}`;
+  
+  const command = new PutObjectCommand({
+    Bucket: 'saturday-am-vault',
+    Key: fileName,
+    Body: file,
+    ContentType: file.type,
+  });
+
+  try {
+    await s3Client.send(command);
+    // Return the public URL
+    return `${CLOUDFLARE_BASE_URL}/${fileName}`;
+  } catch (err) {
+    console.error("R2 Upload Failed:", err);
+    throw err;
+  }
+};
+
+================
+File: functions/api/geo.ts
+================
+export async function onRequestGet(context: any) {
+  const cf = context?.request?.cf || {};
+  const headers = context?.request?.headers;
+
+  const country = String(
+    cf.country || headers?.get?.('cf-ipcountry') || ''
+  )
+    .trim()
+    .toUpperCase();
+
+  const payload = {
+    country: country && country !== 'XX' && country !== 'T1' ? country : '',
+    continent: String(cf.continent || '').trim().toUpperCase(),
+    region: String(cf.region || '').trim(),
+    timezone: String(cf.timezone || '').trim()
+  };
+
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json; charset=UTF-8',
+      'Cache-Control': 'private, max-age=3600'
+    }
+  });
+}
+
+================
+File: functions/api/hype-flame.ts
+================
+const HYPE_FLAME_R2_URL =
+  'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png';
+
+export async function onRequestGet() {
+  try {
+    const upstream = await fetch(HYPE_FLAME_R2_URL);
+    if (!upstream.ok) {
+      return new Response('Not found', { status: 404 });
+    }
+    const body = await upstream.arrayBuffer();
+    return new Response(body, {
+      status: 200,
+      headers: {
+        'Content-Type': upstream.headers.get('Content-Type') || 'image/png',
+        'Cache-Control': 'public, max-age=604800',
+        'Access-Control-Allow-Origin': '*'
+      }
+    });
+  } catch {
+    return new Response('Error fetching flame asset', { status: 502 });
+  }
+}
+
+================
+File: functions/_middleware.ts
+================
+const SITE_ORIGIN = 'https://www.mangahype.com';
+const FALLBACK_SUPABASE_URL = 'https://zcadkovymrnjpjaxvnao.supabase.co';
+const DEFAULT_OG_IMAGE =
+  'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20load%20screen.jpg';
+
+const STATIC_ASSET_REGEX =
+  /\.(?:js|mjs|css|map|json|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|mp4|webm|mov|txt|xml|webmanifest)$/i;
+
+const VIEW_SEO_MAP: Record<string, { title: string; desc: string; path: string }> = {
+  browse: {
+    title: 'Browse Diverse Manga Series & One-Shots | Saturday AM',
+    desc: 'Browse the complete Saturday AM manga vault. Read shonen action, fantasy, sci-fi, and exclusive One-Shot Wednesdays online.',
+    path: '/browse'
+  },
+  creators: {
+    title: 'Manga Creators Roster | Saturday AM Manga Hype',
+    desc: 'Meet the global manga creators behind Apple Black, Clock Striker, Bully Eater, Hammer, Orisha, Oblivion Rouge, and more on Saturday AM.',
+    path: '/creators'
+  },
+  characters: {
+    title: 'Manga Character Roster & Combat Files | Saturday AM',
+    desc: 'Explore official character bios, stats, and combat files from Saturday AM flagship manga series.',
+    path: '/characters'
+  },
+  leaderboard: {
+    title: 'Global Manga Hype Leaderboards | Saturday AM',
+    desc: 'See the top-ranked manga series, chapters, characters, creators, and Super Fans on the Saturday AM Hype Leaderboards.',
+    path: '/leaderboard'
+  },
+  news: {
+    title: 'Saturday AM News & Manga Announcements | Manga Hype',
+    desc: 'Stay updated with the latest Saturday AM manga releases, creator interviews, convention appearances, and anime/game news.',
+    path: '/news'
+  },
+  shop: {
+    title: 'AM Shop - Official Manga Volumes, Card Skins & Bundles | Saturday AM',
+    desc: 'Shop official Saturday AM collector bundles, Hype Card skins, graphic novels, and apparel while supporting independent manga creators.',
+    path: '/shop'
+  },
+  sub: {
+    title: 'Saturday AM+ PLUS Membership - Read Manga Without Limits',
+    desc: 'Upgrade to Saturday AM+ PLUS for $1.99/mo or $20/yr to unlock the entire manga vault, 12-hour early access, and Super Hypes.',
+    path: '/sub'
+  },
+  bingobook: {
+    title: 'Creator Bingo Book & Digital Autographs | Saturday AM',
+    desc: 'Collect authentic creator autographs and unlock exclusive profile rewards in the Saturday AM Bingo Book.',
+    path: '/bingobook'
+  },
+  legal: {
+    title: 'Terms of Service & Privacy Policy | Saturday AM Manga Hype',
+    desc: 'Read the official Terms of Service and Privacy Policy for Saturday AM Manga Hype.',
+    path: '/legal'
+  }
+};
+
+const escapeHtml = (raw: string): string =>
+  String(raw || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const normalizeVipCode = (name: string): string =>
+  `VIP-${String(name || '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/[^a-zA-Z0-9]/g, '')
+    .toUpperCase()}`;
+
+function injectSeoIntoHtml(
+  html: string,
+  seo: {
+    title: string;
+    description: string;
+    canonicalUrl: string;
+    ogUrl?: string;
+    ogImage: string;
+    ogType?: string;
+    jsonLd?: Record<string, any> | null;
+    noscriptHtml?: string;
+  }
+): string {
+  const safeTitle = escapeHtml(seo.title);
+  const safeDesc = escapeHtml(seo.description.slice(0, 220));
+  const safeCanonical = escapeHtml(seo.canonicalUrl);
+  const safeOgUrl = escapeHtml(seo.ogUrl || seo.canonicalUrl);
+  const safeImage = escapeHtml(seo.ogImage || DEFAULT_OG_IMAGE);
+  const safeType = escapeHtml(seo.ogType || 'website');
+
+  let out = html;
+
+  out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+  out = out.replace(
+    /<link\s+rel=["']canonical["'][^>]*>/i,
+    `<link rel="canonical" href="${safeCanonical}" />`
+  );
+  out = out.replace(
+    /<meta\s+name=["']description["'][^>]*>/i,
+    `<meta name="description" content="${safeDesc}" />`
+  );
+  out = out.replace(
+    /<meta\s+property=["']og:title["'][^>]*>/i,
+    `<meta property="og:title" content="${safeTitle}" />`
+  );
+  out = out.replace(
+    /<meta\s+property=["']og:description["'][^>]*>/i,
+    `<meta property="og:description" content="${safeDesc}" />`
+  );
+  out = out.replace(
+    /<meta\s+property=["']og:image["'][^>]*>/i,
+    `<meta property="og:image" content="${safeImage}" />`
+  );
+  out = out.replace(
+    /<meta\s+property=["']og:url["'][^>]*>/i,
+    `<meta property="og:url" content="${safeOgUrl}" />`
+  );
+  out = out.replace(
+    /<meta\s+property=["']og:type["'][^>]*>/i,
+    `<meta property="og:type" content="${safeType}" />`
+  );
+  out = out.replace(
+    /<meta\s+name=["']twitter:image["'][^>]*>/i,
+    `<meta name="twitter:title" content="${safeTitle}" />\n    <meta name="twitter:description" content="${safeDesc}" />\n    <meta name="twitter:image" content="${safeImage}" />`
+  );
+
+  if (seo.jsonLd) {
+    const safeJson = JSON.stringify(seo.jsonLd).replace(/</g, '\\u003c');
+    out = out.replace(
+      '</head>',
+      `    <script id="edge-seo-jsonld" type="application/ld+json">${safeJson}</script>\n  </head>`
+    );
+  }
+
+  if (seo.noscriptHtml) {
+    out = out.replace('</body>', `    <noscript>${seo.noscriptHtml}</noscript>\n  </body>`);
+  }
+
+  return out;
+}
+
+export async function onRequest(context: any) {
+  const { request, next, env } = context;
+
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    return next();
+  }
+
+  const url = new URL(request.url);
+  const pathname = url.pathname;
+
+  // Immediately pass through all static files, service workers, sitemaps, and dedicated endpoints
+  if (
+    STATIC_ASSET_REGEX.test(pathname) ||
+    pathname.startsWith('/assets/') ||
+    pathname.startsWith('/share') ||
+    pathname.startsWith('/api/') ||
+    pathname === '/sitemap.xml' ||
+    pathname === '/robots.txt' ||
+    pathname === '/ads.txt' ||
+    pathname === '/sw.js' ||
+    pathname === '/manifest.webmanifest'
+  ) {
+    return next();
+  }
+
+  // Detect target route (supports both clean paths like /series/hammer and legacy ?series=hammer)
+  const seriesPathMatch = pathname.match(/^\/series\/([^/?#]+)/i);
+  const cleanPathViewMatch = pathname.match(/^\/([a-z0-9-]+)\/?$/i);
+
+  const seriesSlug = (
+    url.searchParams.get('series') ||
+    url.searchParams.get('slug') ||
+    (seriesPathMatch ? decodeURIComponent(seriesPathMatch[1]) : '')
+  )
+    .trim()
+    .toLowerCase();
+
+  const creatorQuery = (url.searchParams.get('creator') || '').trim();
+  const refParam = (
+    url.searchParams.get('ref') ||
+    url.searchParams.get('referral') ||
+    url.searchParams.get('vip') ||
+    ''
+  )
+    .trim()
+    .toUpperCase();
+
+  const rawView = (
+    url.searchParams.get('view') ||
+    (cleanPathViewMatch ? cleanPathViewMatch[1] : '')
+  )
+    .trim()
+    .toLowerCase();
+
+  // If plain homepage visit with no series, creator, view, or VIP referral param, serve fast untouched HTML
+  if (
+    (!seriesSlug || seriesSlug === 'app') &&
+    !creatorQuery &&
+    !VIEW_SEO_MAP[rawView] &&
+    !refParam.startsWith('VIP-')
+  ) {
+    return next();
+  }
+
+  // Fetch the underlying SPA index.html response from Cloudflare Pages
+  let baseResponse = await next();
+  if (baseResponse.status === 404 && !STATIC_ASSET_REGEX.test(pathname)) {
+    baseResponse = await env.ASSETS.fetch(new URL('/', request.url));
+  }
+
+  const contentType = baseResponse.headers.get('content-type') || '';
+  if (!contentType.includes('text/html')) {
+    return baseResponse;
+  }
+
+  const supabaseUrl = env?.VITE_SUPABASE_URL || env?.SUPABASE_URL || FALLBACK_SUPABASE_URL;
+  const supabaseKey = env?.VITE_SUPABASE_ANON_KEY || env?.SUPABASE_ANON_KEY || '';
+  const canQuerySupabase = Boolean(supabaseUrl && supabaseKey);
+  const headers = canQuerySupabase
+    ? {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${supabaseKey}`,
+        Accept: 'application/json'
+      }
+    : null;
+
+  try {
+    const html = await baseResponse.text();
+
+    // 1. INDIVIDUAL MANGA SERIES DEEP LINK (/series/<slug> or /?series=<slug>)
+    if (seriesSlug && seriesSlug !== 'app') {
+      let seriesRow: any = null;
+      if (headers) {
+        const res = await fetch(
+          `${supabaseUrl}/rest/v1/series?slug=ilike.${encodeURIComponent(
+            seriesSlug
+          )}&select=slug,title,creator_name,genre,synopsis,cover_url,character_url,is_hidden&limit=1`,
+          { headers }
+        );
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows[0] && !rows[0].is_hidden) {
+            seriesRow = rows[0];
+          }
+        }
+      }
+
+      const resolvedSlug = seriesRow?.slug || seriesSlug;
+      const sTitle =
+        seriesRow?.title ||
+        resolvedSlug
+          .split('-')
+          .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ');
+      const sCreator = seriesRow?.creator_name || 'Saturday AM';
+      const sGenre = seriesRow?.genre || 'Diverse Shonen Manga';
+      const sSynopsis =
+        seriesRow?.synopsis ||
+        `Read ${sTitle} manga by ${sCreator} online on Saturday AM Manga Hype. Explore chapters, characters, and creator updates.`;
+      const sImage = seriesRow?.cover_url || seriesRow?.character_url || DEFAULT_OG_IMAGE;
+      const canonicalUrl = `${SITE_ORIGIN}/series/${encodeURIComponent(resolvedSlug)}`;
+
+      const fullTitle = `${sTitle} Manga by ${sCreator} | Read Online on Saturday AM`;
+      const rewritten = injectSeoIntoHtml(html, {
+        title: fullTitle,
+        description: sSynopsis,
+        canonicalUrl,
+        ogUrl: canonicalUrl,
+        ogImage: sImage,
+        ogType: 'book',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'ComicSeries',
+          name: sTitle,
+          url: canonicalUrl,
+          image: sImage,
+          genre: sGenre,
+          description: sSynopsis,
+          publisher: { '@type': 'Organization', name: 'Saturday AM' },
+          author: { '@type': 'Person', name: sCreator }
+        },
+        noscriptHtml: `<main><h1>${escapeHtml(sTitle)} Manga by ${escapeHtml(
+          sCreator
+        )}</h1><p>${escapeHtml(sSynopsis)}</p><p><a href="${SITE_ORIGIN}/browse">Browse All Saturday AM Manga Series</a></p></main>`
+      });
+
+      const outHeaders = new Headers(baseResponse.headers);
+      outHeaders.set('Content-Type', 'text/html; charset=UTF-8');
+      return new Response(rewritten, { status: 200, headers: outHeaders });
+    }
+
+    // 2. CREATOR PROFILE DEEP LINK (/creators?creator=<Name> or /?creator=<Name>)
+    if (creatorQuery) {
+      let creatorBio = `Explore manga series, character art, and updates by ${creatorQuery} on Saturday AM Manga Hype.`;
+      let creatorImg = DEFAULT_OG_IMAGE;
+
+      if (headers) {
+        const res = await fetch(
+          `${supabaseUrl}/rest/v1/series_creators?name=ilike.${encodeURIComponent(
+            creatorQuery
+          )}&select=name,bio,avatar_url,series_slug&limit=1`,
+          { headers }
+        );
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows[0]) {
+            if (rows[0].bio) creatorBio = rows[0].bio;
+            if (rows[0].avatar_url) creatorImg = rows[0].avatar_url;
+          }
+        }
+      }
+
+      const canonicalUrl = `${SITE_ORIGIN}/creators?creator=${encodeURIComponent(creatorQuery)}`;
+      const rewritten = injectSeoIntoHtml(html, {
+        title: `${creatorQuery} - Manga Creator Profile | Saturday AM`,
+        description: creatorBio,
+        canonicalUrl,
+        ogImage: creatorImg,
+        ogType: 'profile',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'Person',
+          name: creatorQuery,
+          description: creatorBio,
+          image: creatorImg,
+          url: canonicalUrl,
+          affiliation: { '@type': 'Organization', name: 'Saturday AM' }
+        },
+        noscriptHtml: `<main><h1>${escapeHtml(creatorQuery)} — Saturday AM Creator</h1><p>${escapeHtml(
+          creatorBio
+        )}</p></main>`
+      });
+
+      const outHeaders = new Headers(baseResponse.headers);
+      outHeaders.set('Content-Type', 'text/html; charset=UTF-8');
+      return new Response(rewritten, { status: 200, headers: outHeaders });
+    }
+
+    // 3. CREATOR VIP REFERRAL SHARE LINK (/?ref=VIP-...) -> Rich Social Card + Clean Root Canonical
+    if (refParam.startsWith('VIP-') && !VIEW_SEO_MAP[rawView]) {
+      let matchedCreatorName = refParam.replace(/^VIP-/, '');
+      let matchedImage = DEFAULT_OG_IMAGE;
+
+      if (headers) {
+        const res = await fetch(
+          `${supabaseUrl}/rest/v1/series_creators?select=name,avatar_url,series_slug`,
+          { headers }
+        );
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows)) {
+            const found = rows.find(
+              (r: any) =>
+                normalizeVipCode(r.name) === refParam ||
+                `VIP-${String(r.name || '')
+                  .replace(/[^a-zA-Z0-9]/g, '')
+                  .toUpperCase()}` === refParam
+            );
+            if (found?.name) {
+              matchedCreatorName = found.name;
+              if (found.avatar_url) matchedImage = found.avatar_url;
+            }
+          }
+        }
+      }
+
+      const rewritten = injectSeoIntoHtml(html, {
+        title: `Claim Your 3-Day Free PLUS Trial from ${matchedCreatorName} | Saturday AM`,
+        description: `${matchedCreatorName} invited you to Saturday AM Manga Hype! Unlock 3 days of unlimited, ad-free manga reading across 30+ hit diverse series.`,
+        canonicalUrl: `${SITE_ORIGIN}/`,
+        ogUrl: url.toString(),
+        ogImage: matchedImage
+      });
+
+      const outHeaders = new Headers(baseResponse.headers);
+      outHeaders.set('Content-Type', 'text/html; charset=UTF-8');
+      return new Response(rewritten, { status: 200, headers: outHeaders });
+    }
+
+    // 4. CORE HUB ROUTES (/browse, /creators, /characters, /leaderboard, /news, /shop, /sub)
+    const hubMeta = VIEW_SEO_MAP[rawView];
+    if (hubMeta) {
+      const canonicalUrl = `${SITE_ORIGIN}${hubMeta.path}`;
+      const rewritten = injectSeoIntoHtml(html, {
+        title: hubMeta.title,
+        description: hubMeta.desc,
+        canonicalUrl,
+        ogImage: DEFAULT_OG_IMAGE,
+        noscriptHtml: `<main><h1>${escapeHtml(hubMeta.title)}</h1><p>${escapeHtml(
+          hubMeta.desc
+        )}</p></main>`
+      });
+
+      const outHeaders = new Headers(baseResponse.headers);
+      outHeaders.set('Content-Type', 'text/html; charset=UTF-8');
+      return new Response(rewritten, { status: 200, headers: outHeaders });
+    }
+
+    return new Response(html, {
+      status: baseResponse.status,
+      headers: baseResponse.headers
+    });
+  } catch {
+    return baseResponse;
+  }
+}
+
+================
+File: functions/share.ts
+================
+export async function onRequest(context: any) {
+  const { request } = context;
+  const url = new URL(request.url);
+
+  const panelImg = url.searchParams.get('panel');
+  const seriesTitle = url.searchParams.get('title') || 'Saturday AM - Manga Hype';
+  const seriesCreator = url.searchParams.get('creator') || 'Saturday AM';
+  const seriesDesc =
+    url.searchParams.get('desc') ||
+    `Read ${seriesTitle} by ${seriesCreator} on Saturday AM Manga Hype — the home of diverse shonen manga!`;
+  const targetUrl = url.searchParams.get('target') || 'https://www.mangahype.com/';
+  const ogImage =
+    panelImg ||
+    url.searchParams.get('img') ||
+    'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20load%20screen.jpg';
+
+  const safeTitle = seriesTitle.replace(/"/g, '&quot;');
+  const safeDesc = seriesDesc.replace(/"/g, '&quot;');
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>${safeTitle} | Saturday AM Manga Hype</title>
+  <meta name="description" content="${safeDesc}" />
+  <link rel="canonical" href="${targetUrl}" />
+  <meta property="og:site_name" content="Saturday AM - Manga Hype" />
+  <meta property="og:title" content="${safeTitle}" />
+  <meta property="og:description" content="${safeDesc}" />
+  <meta property="og:image" content="${ogImage}" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:url" content="${targetUrl}" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${safeTitle}" />
+  <meta name="twitter:description" content="${safeDesc}" />
+  <meta name="twitter:image" content="${ogImage}" />
+</head>
+<body style="background: #000000; color: #fe9a00; font-family: sans-serif; text-align: center; padding-top: 20vh;">
+  <h2>Opening ${safeTitle} on Saturday AM...</h2>
+  <script>window.location.replace(${JSON.stringify(targetUrl)});</script>
+</body>
+</html>`;
+
+  return new Response(html, {
+    headers: {
+      'Content-Type': 'text/html; charset=UTF-8',
+      'Cache-Control': 'public, max-age=3600'
+    }
+  });
+}
+
+================
+File: functions/sitemap.xml.ts
+================
+const SITE_ORIGIN = 'https://www.mangahype.com';
+const FALLBACK_SUPABASE_URL = 'https://zcadkovymrnjpjaxvnao.supabase.co';
+
+const escapeXml = (unsafe: string): string =>
+  String(unsafe || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+
+const toIsoDate = (raw?: string | null): string => {
+  if (!raw) return new Date().toISOString().split('T')[0];
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return new Date().toISOString().split('T')[0];
+  return d.toISOString().split('T')[0];
+};
+
+export async function onRequest(context: any) {
+  const supabaseUrl =
+    context?.env?.VITE_SUPABASE_URL ||
+    context?.env?.SUPABASE_URL ||
+    FALLBACK_SUPABASE_URL;
+  const supabaseKey =
+    context?.env?.VITE_SUPABASE_ANON_KEY || context?.env?.SUPABASE_ANON_KEY || '';
+
+  const today = new Date().toISOString().split('T')[0];
+
+  const coreRoutes = [
+    { path: '/', changefreq: 'daily', priority: '1.0' },
+    { path: '/browse', changefreq: 'daily', priority: '0.9' },
+    { path: '/creators', changefreq: 'weekly', priority: '0.9' },
+    { path: '/characters', changefreq: 'weekly', priority: '0.8' },
+    { path: '/leaderboard', changefreq: 'daily', priority: '0.8' },
+    { path: '/news', changefreq: 'daily', priority: '0.8' },
+    { path: '/shop', changefreq: 'weekly', priority: '0.8' },
+    { path: '/sub', changefreq: 'weekly', priority: '0.8' }
+  ];
+
+  let seriesRows: any[] = [];
+  let creatorRows: any[] = [];
+
+  if (supabaseUrl && supabaseKey) {
+    try {
+      const headers = {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${supabaseKey}`,
+        Accept: 'application/json'
+      };
+
+      const [seriesRes, creatorsRes] = await Promise.all([
+        fetch(
+          `${supabaseUrl}/rest/v1/series?select=slug,is_hidden,publish_at,updated_at,created_at&order=display_order.asc`,
+          { headers }
+        ),
+        fetch(
+          `${supabaseUrl}/rest/v1/series_creators?select=name,is_visible,created_at`,
+          { headers }
+        )
+      ]);
+
+      if (seriesRes.ok) {
+        const parsed = await seriesRes.json();
+        if (Array.isArray(parsed)) seriesRows = parsed;
+      }
+      if (creatorsRes.ok) {
+        const parsed = await creatorsRes.json();
+        if (Array.isArray(parsed)) creatorRows = parsed;
+      }
+    } catch {
+      // Fallback to core routes if upstream fetch times out
+    }
+  }
+
+  const nowMs = Date.now();
+  const urlsXml: string[] = [];
+
+  // 1. Core Hub Pages
+  for (const r of coreRoutes) {
+    urlsXml.push(`  <url>
+    <loc>${escapeXml(`${SITE_ORIGIN}${r.path}`)}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>${r.changefreq}</changefreq>
+    <priority>${r.priority}</priority>
+  </url>`);
+  }
+
+  // 2. All Published Manga Series & One-Shots (Clean /series/<slug> URLs)
+  const seenSlugs = new Set<string>();
+  for (const s of seriesRows) {
+    if (!s?.slug || s.is_hidden === true) continue;
+    if (s.publish_at && new Date(s.publish_at).getTime() > nowMs) continue;
+
+    const cleanSlug = String(s.slug).trim().toLowerCase();
+    if (!cleanSlug || seenSlugs.has(cleanSlug)) continue;
+    seenSlugs.add(cleanSlug);
+
+    const lastMod = toIsoDate(s.updated_at || s.publish_at || s.created_at);
+    urlsXml.push(`  <url>
+    <loc>${escapeXml(`${SITE_ORIGIN}/series/${encodeURIComponent(cleanSlug)}`)}</loc>
+    <lastmod>${lastMod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.95</priority>
+  </url>`);
+  }
+
+  // 3. Official Creator Profile Deep Links
+  const seenCreators = new Set<string>();
+  for (const cr of creatorRows) {
+    if (!cr?.name || cr.is_visible === false) continue;
+    const cleanName = String(cr.name).trim();
+    const key = cleanName.toLowerCase();
+    if (!cleanName || seenCreators.has(key)) continue;
+    seenCreators.add(key);
+
+    const lastMod = toIsoDate(cr.created_at);
+    urlsXml.push(`  <url>
+    <loc>${escapeXml(`${SITE_ORIGIN}/creators?creator=${encodeURIComponent(cleanName)}`)}</loc>
+    <lastmod>${lastMod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.85</priority>
+  </url>`);
+  }
+
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urlsXml.join('\n')}
+</urlset>`;
+
+  return new Response(xml, {
+    headers: {
+      'Content-Type': 'application/xml; charset=UTF-8',
+      'Cache-Control': 'public, max-age=3600, s-maxage=3600'
+    }
+  });
+}
+
+================
+File: src/Auth/AdminLogin.tsx
+================
+import React, { useState, useEffect, useRef } from 'react';
+import { supabase } from '../supabase';
+import { X, Eye, EyeOff, CheckCircle, Key } from 'lucide-react';
+import { containsProfanity } from '../profanityFilter';
+import { getActiveReferralAttribution } from '../referralAttribution';
+
+const isPoBoxAddress = (address: string): boolean => {
+  const poBoxRegex = /\b(?:p\.?\s*o\.?\s*box|post\s*office\s*box|postal\s*box|pobox)\b/i;
+  return poBoxRegex.test(address);
+};
+
+// COPPA Age Verification Helper: Returns true if the date of birth is less than 13 years ago
+const isUnderThirteen = (dobString: string): boolean => {
+  if (!dobString) return false;
+  const dob = new Date(dobString);
+  if (isNaN(dob.getTime())) return false;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const monthDiff = today.getMonth() - dob.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
+    age--;
+  }
+  return age < 13;
+};
+
+const LoginModal = ({ onClose, onBack, onSuccess, onLogin, initialMode = 'signup' }: any) => {
+  const [isSignUp, setIsSignUp] = useState(initialMode === 'signup');
+  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [showTosModal, setShowTosModal] = useState(false);
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [username, setUsername] = useState('');
+  const [country, setCountry] = useState('');
+  const [streetAddress, setStreetAddress] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [referral, setReferral] = useState('');
+  const [accessCode, setAccessCode] = useState(() => localStorage.getItem('auto_fill_premium_code') || '');
+  const [tosAccepted, setTosAccepted] = useState(false);
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  // Track where mouse down started so dragging text inside an input to the backdrop never closes the modal
+  const mouseDownOnBackdrop = useRef(false);
+
+  const handleClose = () => {
+    if (onClose) onClose();
+    else if (onBack) onBack();
+  };
+
+  const handleAuthSuccess = () => {
+    setTimeout(() => {
+      window.dispatchEvent(new Event('profileUpdated'));
+    }, 50);
+    if (onSuccess) onSuccess();
+    if (onLogin) onLogin();
+    if (onClose) onClose();
+    else if (onBack) onBack();
+  };
+
+  useEffect(() => {
+    const savedCode = localStorage.getItem('auto_fill_premium_code');
+    if (savedCode) {
+      setAccessCode(savedCode);
+      setIsSignUp(true);
+    }
+  }, []);
+
+  const handleEmailSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+
+    const submittedEmail = ((formData.get('email') as string) || email).replace(/\s+/g, '').toLowerCase();
+    const submittedPassword = (formData.get('password') as string) || password;
+
+    if (!submittedEmail || !submittedPassword) {
+      setError('Please provide both email and password.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      if (isSignUp) {
+        const submittedFirstName = ((formData.get('firstName') as string) || firstName).trim();
+        const submittedLastName = ((formData.get('lastName') as string) || lastName).trim();
+        const submittedUsername = ((formData.get('username') as string) || username).trim();
+        const submittedCountry = (formData.get('country') as string) || country;
+        const submittedStreetAddress = ((formData.get('streetAddress') as string) || streetAddress).trim();
+        const submittedDob = ((formData.get('dateOfBirth') as string) || dateOfBirth).trim();
+        const submittedPhone = ((formData.get('phoneNumber') as string) || phoneNumber).trim();
+        const submittedReferral = (formData.get('referral') as string) || referral;
+        const cleanCode = (((formData.get('accessCode') as string) ?? accessCode) || '').trim().toUpperCase();
+
+        // Check if user has a pending Creator Onboarding Invite (from URL/localStorage or typed into the code box)
+        const storedCreatorInvite = (localStorage.getItem('am_pending_creator_invite') || '').trim().toUpperCase();
+        const isTypedCreatorInvite = cleanCode.startsWith('SAM-CR-');
+        const effectiveCreatorInvite = isTypedCreatorInvite ? cleanCode : storedCreatorInvite;
+
+        if (isTypedCreatorInvite) {
+          localStorage.setItem('am_pending_creator_invite', cleanCode);
+        }
+
+        // COPPA 13+ Check
+        if (submittedDob && isUnderThirteen(submittedDob)) {
+          setError('You must be at least 13 years old to create a Saturday AM account.');
+          setLoading(false);
+          return;
+        }
+
+        if (submittedStreetAddress && isPoBoxAddress(submittedStreetAddress)) {
+          setError('P.O. Boxes are not permitted. Please enter a physical residential or street address.');
+          setLoading(false);
+          return;
+        }
+
+        if (!tosAccepted) {
+          setError('You must confirm you are 13+ and agree to the Terms of Service & Privacy Policy.');
+          setLoading(false);
+          return;
+        }
+
+        if (submittedPassword.length < 10) {
+          setError('Password must be at least 10 characters long.');
+          setLoading(false);
+          return;
+        }
+
+        if (!submittedUsername) {
+          setError('Please choose a username.');
+          setLoading(false);
+          return;
+        }
+
+        const isVulgar = containsProfanity(submittedUsername);
+        if (isVulgar) {
+          setError('That username is not allowed. Please choose another one.');
+          setLoading(false);
+          return;
+        }
+
+        const { data: existingUser } = await supabase
+          .from('profiles')
+          .select('username')
+          .ilike('username', submittedUsername)
+          .maybeSingle();
+
+        if (existingUser) {
+          setError('That username is already taken! Please choose another one.');
+          setLoading(false);
+          return;
+        }
+
+        // --- VALIDATE PROMO / 1-YEAR PREMIUM CODE BEFORE SIGNUP ---
+        let codeType: 'none' | 'creator_invite' | 'annual_premium' | 'standard_rpc' | 'standard_table' = 'none';
+        let grantsPremium = false;
+        let standardPromoRow: any = null;
+
+        if (cleanCode) {
+          if (isTypedCreatorInvite) {
+            const { data: crRow } = await supabase
+              .from('promo_codes')
+              .select('*')
+              .ilike('code', cleanCode)
+              .maybeSingle();
+
+            if (!crRow) {
+              setError('Invalid Creator Onboarding Invite Code.');
+              setLoading(false);
+              return;
+            }
+            const isExpired = crRow.expires_at && new Date() > new Date(crRow.expires_at);
+            const isDepleted = crRow.max_uses && Number(crRow.times_used || 0) >= Number(crRow.max_uses);
+            if (isExpired || isDepleted) {
+              setError('This one-time Creator Invite Code has already been redeemed or has expired.');
+              setLoading(false);
+              return;
+            }
+            codeType = 'creator_invite';
+          } else {
+            let isAlreadyUsed = false;
+
+            // 1. Check check_premium_code_status RPC
+            const { data: batchStatus, error: batchCheckErr } = await supabase.rpc('check_premium_code_status', {
+              code_to_test: cleanCode
+            });
+
+            if (!batchCheckErr && (batchStatus === 'VALID' || batchStatus === 'UNUSED' || batchStatus === true)) {
+              codeType = 'annual_premium';
+              grantsPremium = true;
+            } else if (!batchCheckErr && batchStatus === 'USED') {
+              isAlreadyUsed = true;
+            }
+
+            // 2. Fallback: Check fetch_premium_ledger
+            if (codeType === 'none' && !isAlreadyUsed) {
+              const { data: ledgerData } = await supabase.rpc('fetch_premium_ledger');
+              if (Array.isArray(ledgerData)) {
+                const foundInLedger = ledgerData.find(
+                  (item: any) => String(item.code || '').trim().toUpperCase() === cleanCode
+                );
+                if (foundInLedger) {
+                  if (foundInLedger.is_used) {
+                    isAlreadyUsed = true;
+                  } else {
+                    codeType = 'annual_premium';
+                    grantsPremium = true;
+                  }
+                }
+              }
+            }
+
+            // 3. Fallback: Check validate_access_code RPC
+            if (codeType === 'none' && !isAlreadyUsed) {
+              const { data: valRes, error: valErr } = await supabase.rpc('validate_access_code', {
+                p_code: cleanCode
+              });
+              if (!valErr && valRes?.valid) {
+                codeType = 'standard_rpc';
+                if (valRes.tier === 'premium') grantsPremium = true;
+              }
+            }
+
+            // 4. Fallback: Check standard promo_codes table
+            if (codeType === 'none' && !isAlreadyUsed) {
+              const { data: promoRow } = await supabase
+                .from('promo_codes')
+                .select('*')
+                .ilike('code', cleanCode)
+                .maybeSingle();
+
+              if (promoRow) {
+                const isExpired = promoRow.expires_at && new Date() > new Date(promoRow.expires_at);
+                const isDepleted = promoRow.max_uses && promoRow.times_used >= promoRow.max_uses;
+                if (isExpired || isDepleted) {
+                  isAlreadyUsed = true;
+                } else {
+                  codeType = 'standard_table';
+                  standardPromoRow = promoRow;
+                  if (promoRow.tier === 'premium') grantsPremium = true;
+                }
+              }
+            }
+
+            if (isAlreadyUsed) {
+              setError('This promo code has already been redeemed or has expired.');
+              setLoading(false);
+              return;
+            }
+
+            if (codeType === 'none') {
+              setError('Invalid Promo or Access Code. Please check the code and try again.');
+              setLoading(false);
+              return;
+            }
+          }
+        }
+
+        const redirectUrl = effectiveCreatorInvite
+          ? `${window.location.origin}/?creator_invite=${encodeURIComponent(effectiveCreatorInvite)}`
+          : `${window.location.origin}/?action=login`;
+
+        const activeRef = getActiveReferralAttribution();
+
+        // --- CREATE SUPABASE AUTH ACCOUNT ---
+        const { data: authData, error: signUpError } = await supabase.auth.signUp({
+          email: submittedEmail,
+          password: submittedPassword,
+          options: {
+            data: {
+              first_name: submittedFirstName,
+              last_name: submittedLastName,
+              username: submittedUsername,
+              county: submittedCountry,
+              country: submittedCountry,
+              street_address: submittedStreetAddress,
+              date_of_birth: submittedDob,
+              phone_number: submittedPhone,
+              referral_source: submittedReferral,
+              is_premium: grantsPremium,
+              pending_creator_invite: effectiveCreatorInvite || null,
+              ...(activeRef ? { referred_by_code: activeRef.code } : {})
+            },
+            emailRedirectTo: redirectUrl
+          }
+        });
+
+        if (signUpError) {
+          setError(signUpError.message);
+          setLoading(false);
+          return;
+        }
+
+        // --- CREATE PROFILE & REDEEM CODE ---
+        if (authData?.user) {
+          await supabase.from('profiles').upsert({
+            id: authData.user.id,
+            first_name: submittedFirstName,
+            last_name: submittedLastName,
+            username: submittedUsername,
+            email: submittedEmail,
+            county: submittedCountry,
+            country: submittedCountry,
+            street_address: submittedStreetAddress || null,
+            date_of_birth: submittedDob || null,
+            phone_number: submittedPhone || null,
+            referral_source: submittedReferral,
+            ...(activeRef
+              ? {
+                  signup_referred_by: activeRef.code,
+                  referred_by_code: activeRef.code,
+                  referred_at: activeRef.clickedAt
+                }
+              : {}),
+            is_premium: grantsPremium,
+            super_hypes_left: grantsPremium ? 3 : 1,
+            tos_accepted: true,
+            tos_accepted_at: new Date().toISOString()
+          }, { onConflict: 'id' });
+
+          if (cleanCode && codeType !== 'creator_invite') {
+            try {
+              if (codeType === 'annual_premium') {
+                await supabase.rpc('redeem_premium_code', { promo_code: cleanCode });
+              } else if (codeType === 'standard_rpc') {
+                await supabase.rpc('redeem_access_code', {
+                  p_code: cleanCode,
+                  p_user_id: authData.user.id
+                });
+              } else if (codeType === 'standard_table' && standardPromoRow) {
+                await supabase
+                  .from('promo_codes')
+                  .update({ times_used: (standardPromoRow.times_used || 0) + 1 })
+                  .eq('id', standardPromoRow.id);
+              }
+              localStorage.removeItem('auto_fill_premium_code');
+            } catch (codeErr) {
+              console.error('Error finalizing promo code redemption:', codeErr);
+            }
+          }
+        }
+
+        if (authData?.session) {
+          setLoading(false);
+          handleAuthSuccess();
+        } else {
+          setSuccessMsg(
+            effectiveCreatorInvite
+              ? 'Creator account created! Please check your email inbox and tap Confirm — you will be taken straight to the Creator Studio Terms!'
+              : grantsPremium
+              ? 'Pro Account created with your Promo Code! Please check your email inbox to confirm your registration.'
+              : 'Account created! Please check your email inbox to confirm your registration.'
+          );
+          setIsSignUp(false);
+          setPassword('');
+          setLoading(false);
+        }
+      } else {
+        // --- LOGIN FLOW ---
+        const { data: loginData, error: loginError } = await supabase.auth.signInWithPassword({
+          email: submittedEmail,
+          password: submittedPassword,
+        });
+
+        if (loginError) {
+          console.error('Login Error from Supabase:', loginError);
+          setError(loginError.message);
+          setLoading(false);
+        } else if (loginData?.session || loginData?.user) {
+          setLoading(false);
+          handleAuthSuccess();
+        } else {
+          setError('Unable to sign in. Please verify your email and password.');
+          setLoading(false);
+        }
+      }
+    } catch (err: any) {
+      console.error('Auth Exception:', err);
+      setError(err.message || 'An unexpected error occurred.');
+      setLoading(false);
+    }
+  };
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const submittedEmail = ((formData.get('email') as string) || email).trim().toLowerCase();
+
+    if (!submittedEmail) {
+      setError('Please enter your email address.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setSuccessMsg('');
+
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(submittedEmail, {
+      redirectTo: window.location.origin,
+    });
+
+    if (resetError) {
+      setError(resetError.message);
+    } else {
+      setSuccessMsg('If an account exists, a password reset link has been sent to that email.');
+      setTimeout(() => {
+        setIsForgotPassword(false);
+        setSuccessMsg('');
+      }, 5000);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-[7000] bg-black/90 backdrop-blur-md flex items-center justify-center p-6 animate-fade-in"
+        onMouseDown={(e) => {
+          mouseDownOnBackdrop.current = e.target === e.currentTarget;
+        }}
+        onClick={(e) => {
+          if (mouseDownOnBackdrop.current && e.target === e.currentTarget) {
+            handleClose();
+          }
+          mouseDownOnBackdrop.current = false;
+        }}
+      >
+        <div
+          className="bg-zinc-900 border border-zinc-800 p-8 rounded-2xl w-full max-w-sm relative shadow-2xl max-h-[90vh] overflow-y-auto no-scrollbar"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={handleClose}
+            className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors cursor-pointer z-20 p-1"
+            aria-label="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          <h2 className="text-xl font-black italic uppercase tracking-tighter text-white mb-6">
+            {isForgotPassword ? 'Reset Password' : (isSignUp ? 'Join the Squad' : 'Login')}
+          </h2>
+
+          {successMsg && (
+            <div className="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/50 rounded-xl flex items-start gap-3">
+              <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              <p className="text-emerald-400 text-xs font-bold leading-relaxed">{successMsg}</p>
+            </div>
+          )}
+
+          {isForgotPassword ? (
+            <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
+              <p className="text-xs text-zinc-400 font-bold mb-4">
+                Enter the email address associated with your account and we will send you a link to reset your password.
+              </p>
+              <input
+                name="email"
+                type="email"
+                placeholder="Email Address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                required
+              />
+              {error && <p className="text-red-500 text-xs font-bold p-2 bg-red-950/40 border border-red-800 rounded">{error}</p>}
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-[#fe9a00] text-black font-black uppercase tracking-widest py-3 rounded mt-2 hover:bg-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {loading ? 'Processing...' : 'Send Reset Link'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleEmailSubmit} className="space-y-3.5">
+              {isSignUp && (
+                <>
+                  <div className="flex gap-2">
+                    <input
+                      name="firstName"
+                      type="text"
+                      placeholder="First Name"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      className="w-1/2 bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                      required
+                    />
+                    <input
+                      name="lastName"
+                      type="text"
+                      placeholder="Last Name"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      className="w-1/2 bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                      required
+                    />
+                  </div>
+
+                  <input
+                    name="username"
+                    type="text"
+                    placeholder="Choose a Username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    maxLength={15}
+                    className="w-full bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                    required
+                  />
+
+                  <select
+                    name="country"
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    className="w-full bg-black border border-zinc-700 p-3 rounded text-zinc-400 text-sm focus:outline-none focus:border-[#fe9a00] transition-colors cursor-pointer"
+                    required
+                  >
+                    <option value="" disabled>Select your Country</option>
+                    <option value="United States">United States</option>
+                    <option value="United Kingdom">United Kingdom</option>
+                    <option value="Canada">Canada</option>
+                    <option value="Australia">Australia</option>
+                    <option value="New Zealand">New Zealand</option>
+                    <option value="Ireland">Ireland</option>
+                    <option value="Mexico">Mexico</option>
+                    <option value="Brazil">Brazil</option>
+                    <option value="France">France</option>
+                    <option value="Germany">Germany</option>
+                    <option value="Italy">Italy</option>
+                    <option value="Spain">Spain</option>
+                    <option value="Japan">Japan</option>
+                    <option value="South Korea">South Korea</option>
+                    <option value="India">India</option>
+                    <option value="Philippines">Philippines</option>
+                    <option value="Nigeria">Nigeria</option>
+                    <option value="South Africa">South Africa</option>
+                    <option value="Other">Other</option>
+                  </select>
+
+                  <select
+                    name="referral"
+                    value={referral}
+                    onChange={(e) => setReferral(e.target.value)}
+                    className="w-full bg-black border border-zinc-700 p-3 rounded text-zinc-400 text-sm focus:outline-none focus:border-[#fe9a00] transition-colors cursor-pointer"
+                    required
+                  >
+                    <option value="" disabled>How did you find us?</option>
+                    <option value="Youtube">YouTube</option>
+                    <option value="Social Media">Instagram / TikTok / Twitter</option>
+                    <option value="Live Event">Convention / Live Event</option>
+                    <option value="Google">Google Search</option>
+                    <option value="Friend">Recommended by a Friend</option>
+                    <option value="Other">Other</option>
+                  </select>
+
+                  {/* PROMO / ANNUAL PREMIUM CODE FIELD */}
+                  <div className="relative">
+                    <Key className="w-4 h-4 text-[#fe9a00] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      name="accessCode"
+                      type="text"
+                      placeholder="PROMO OR 1-YEAR PRO CODE (OPTIONAL)"
+                      value={accessCode}
+                      onChange={(e) => {
+                        setAccessCode(e.target.value.toUpperCase());
+                        if (error) setError('');
+                      }}
+                      className="w-full bg-black border border-zinc-700 pl-9 pr-3 py-3 rounded text-[#fe9a00] font-black uppercase tracking-widest text-xs focus:outline-none focus:border-[#fe9a00] transition-colors placeholder:text-zinc-600 placeholder:font-bold"
+                    />
+                  </div>
+
+                  {/* IF SIGNING UP WITH A PRO CODE (NOT A CREATOR INVITE), COLLECT SHIPPING / DOB / PHONE */}
+                  {accessCode.trim().length > 0 && !accessCode.trim().toUpperCase().startsWith('SAM-CR-') && (
+                    <div className="p-3 bg-zinc-950 border border-[#fe9a00]/40 rounded-xl space-y-2.5 animate-fade-in">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-[#fe9a00]">
+                        Pro Subscriber Prize Shipping Info (No P.O. Boxes)
+                      </p>
+                      <input
+                        name="streetAddress"
+                        type="text"
+                        placeholder="Physical Street Address (City, State, ZIP)"
+                        value={streetAddress}
+                        onChange={(e) => {
+                          setStreetAddress(e.target.value);
+                          if (error) setError('');
+                        }}
+                        className="w-full bg-black border border-zinc-700 p-2.5 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
+                        required
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[8px] font-bold uppercase tracking-widest text-zinc-500 mb-0.5">Date of Birth (13+)</label>
+                          <input
+                            name="dateOfBirth"
+                            type="date"
+                            value={dateOfBirth}
+                            onChange={(e) => setDateOfBirth(e.target.value)}
+                            className="w-full bg-black border border-zinc-700 p-2 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[8px] font-bold uppercase tracking-widest text-zinc-500 mb-0.5">Phone Number</label>
+                          <input
+                            name="phoneNumber"
+                            type="tel"
+                            placeholder="Phone Number"
+                            value={phoneNumber}
+                            onChange={(e) => setPhoneNumber(e.target.value)}
+                            className="w-full bg-black border border-zinc-700 p-2 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <input
+                name="email"
+                type="email"
+                placeholder="Email Address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                required
+              />
+
+              <div className="relative flex flex-col">
+                <div className="relative">
+                  <input
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full bg-black border border-zinc-700 p-3 pr-10 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                {!isSignUp && (
+                  <button
+                    type="button"
+                    onClick={() => { setIsForgotPassword(true); setError(''); setSuccessMsg(''); }}
+                    className="text-[10px] text-zinc-500 hover:text-white uppercase tracking-widest text-right mt-2 transition-colors cursor-pointer"
+                  >
+                    Forgot Password?
+                  </button>
+                )}
+              </div>
+
+              {isSignUp && (
+                <>
+                  <p className="text-zinc-500 text-[10px] font-bold tracking-wider px-1">
+                    * Password must be at least 10 characters.
+                  </p>
+
+                  <div className="flex items-start gap-3 mt-4 bg-zinc-950 p-3 rounded-lg border border-zinc-800">
+                    <input
+                      type="checkbox"
+                      id="tos"
+                      checked={tosAccepted}
+                      onChange={(e) => setTosAccepted(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#fe9a00] bg-black border-zinc-700 rounded cursor-pointer shrink-0"
+                      required
+                    />
+                    <label htmlFor="tos" className="text-[11px] text-zinc-400 font-bold leading-relaxed cursor-pointer select-none">
+                      I confirm that I am <strong>at least 13 years old</strong> (or 16+ in the EU/UK) and agree to the{' '}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.preventDefault(); setShowTosModal(true); }}
+                        className="text-[#fe9a00] hover:text-white underline transition-colors font-black uppercase tracking-wider text-[10px] cursor-pointer"
+                      >
+                        Terms of Service, Privacy Policy &amp; Data Disclosures
+                      </button>.
+                    </label>
+                  </div>
+                </>
+              )}
+
+              {error && (
+                <div className="p-3 bg-red-950/60 border border-red-700 rounded-lg text-red-300 text-xs font-bold leading-relaxed">
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-[#fe9a00] text-black font-black uppercase tracking-widest py-3 rounded mt-2 hover:bg-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {loading ? (isSignUp ? 'Creating Account...' : 'Logging in...') : (isSignUp ? 'Create Account' : 'Log In')}
+              </button>
+            </form>
+          )}
+
+          <div className="mt-6 text-center border-t border-zinc-800 pt-4">
+            {isForgotPassword ? (
+              <button
+                type="button"
+                onClick={() => { setIsForgotPassword(false); setError(''); setSuccessMsg(''); }}
+                className="text-white hover:text-[#fe9a00] text-xs font-black uppercase tracking-widest mt-2 transition-colors cursor-pointer"
+              >
+                Back to Login
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { setIsSignUp(!isSignUp); setError(''); setSuccessMsg(''); }}
+                className="text-zinc-400 hover:text-white text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer"
+              >
+                {isSignUp ? (
+                  <>Already have an account? <span className="text-[#fe9a00] underline ml-1">Log in here</span></>
+                ) : (
+                  <>Don't have an account? <span className="text-[#fe9a00] underline ml-1">Sign up here</span></>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* --- TERMS OF SERVICE & PRIVACY POLICY MODAL --- */}
+      {showTosModal && (
+        <div className="fixed inset-0 z-[8000] bg-black/95 backdrop-blur-xl flex items-center justify-center p-4 sm:p-6 animate-fade-in">
+          <div className="bg-zinc-900 border border-zinc-700 p-6 sm:p-8 rounded-2xl w-full max-w-2xl relative shadow-2xl flex flex-col max-h-[85vh]">
+            <button
+              type="button"
+              onClick={() => setShowTosModal(false)}
+              className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors z-10 bg-black/50 p-2 rounded-full cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-xl sm:text-2xl font-black italic uppercase text-[#fe9a00] mb-4 border-b border-zinc-800 pb-4 tracking-tighter pr-8">
+              Terms of Service &amp; Privacy Disclosures
+            </h3>
+
+            <div className="overflow-y-auto pr-3 space-y-5 text-xs text-zinc-300 font-medium custom-scrollbar flex-1 pb-4 leading-relaxed">
+              <div>
+                <h4 className="font-black uppercase tracking-widest text-white mb-1 text-[10px]">
+                  1. Age Requirement (COPPA 13+ Compliance)
+                </h4>
+                <p>
+                  You must be at least 13 years old (or 16+ in the EEA/UK) to create a Saturday AM account. We do not knowingly collect personal information from children under 13.
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-black uppercase tracking-widest text-white mb-1 text-[10px]">
+                  2. Data Collection &amp; Third-Party Providers
+                </h4>
+                <p>
+                  We collect your name, username, email, country, reading history, Hypes, comments, and app telemetry to operate leaderboards and sync your library. We do not sell your personal data. Data is processed securely through our infrastructure partners: <strong>Supabase</strong> (database &amp; authentication), <strong>Stripe</strong> (payment processing), <strong>Cloudflare R2</strong> (media CDN), <strong>Resend</strong> (transactional emails), and <strong>Shopify</strong> (merchandise). You may permanently delete your account and all associated data at any time in <strong>Settings &rarr; Delete Account</strong>.
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-black uppercase tracking-widest text-white mb-1 text-[10px]">
+                  3. AI Moderation &amp; No AI Model Training
+                </h4>
+                <p>
+                  Community comments and Smart Reactions are screened using automated filters and AI moderation to prevent hate speech and harassment. Saturday AM never uses your personal data, comments, or creator artwork to train generative AI models.
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-black uppercase tracking-widest text-white mb-1 text-[10px]">
+                  4. Subscriptions, 3-Day Free Trials &amp; 1-Click Cancellation
+                </h4>
+                <p>
+                  Saturday AM+ Pro memberships ($1.99/mo or $35.99/yr; $20.00/yr with referral code) auto-renew unless canceled. Referral annual trials include a 3-Day Free Trial that automatically converts to $20.00/yr after 72 hours unless canceled. You can cancel anytime in 1 click inside <strong>Settings &rarr; Cancel Subscription</strong>. Virtual items (Hypes, Fandom Scores, digital signatures) have no cash value.
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-black uppercase tracking-widest text-white mb-1 text-[10px]">
+                  5. Binding Individual Arbitration &amp; Class-Action Waiver
+                </h4>
+                <p>
+                  By creating an account, you agree that any dispute arising from or relating to Saturday AM shall be resolved exclusively through binding individual arbitration, and you waive any right to participate in a class-action lawsuit.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 pt-4 border-t border-zinc-800 flex gap-4">
+              <button
+                type="button"
+                onClick={() => { setTosAccepted(true); setShowTosModal(false); }}
+                className="flex-1 py-4 bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest rounded-xl transition-all shadow-[0_0_20px_rgba(254,154,0,0.3)] cursor-pointer text-xs"
+              >
+                I Confirm I Am 13+ &amp; Agree to Terms
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+export default LoginModal;
+
+================
+File: src/Auth/LoginModal.tsx
+================
+import React, { useState, useEffect, useRef } from 'react';
+import { supabase } from '../supabase';
+import { X, Eye, EyeOff, CheckCircle, Key } from 'lucide-react';
+import { containsProfanity } from '../profanityFilter';
+import { getActiveReferralAttribution } from '../referralAttribution';
+
+const isPoBoxAddress = (address: string): boolean => {
+  const poBoxRegex = /\b(?:p\.?\s*o\.?\s*box|post\s*office\s*box|postal\s*box|pobox)\b/i;
+  return poBoxRegex.test(address);
+};
+
+// COPPA Age Verification Helper: Returns true if the date of birth is less than 13 years ago
+const isUnderThirteen = (dobString: string): boolean => {
+  if (!dobString) return false;
+  const dob = new Date(dobString);
+  if (isNaN(dob.getTime())) return false;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const monthDiff = today.getMonth() - dob.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) {
+    age--;
+  }
+  return age < 13;
+};
+
+const LoginModal = ({ onClose, onBack, onSuccess, onLogin, initialMode = 'signup' }: any) => {
+  const [isSignUp, setIsSignUp] = useState(initialMode === 'signup');
+  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [showTosModal, setShowTosModal] = useState(false);
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [username, setUsername] = useState('');
+  const [country, setCountry] = useState('');
+  const [streetAddress, setStreetAddress] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [referral, setReferral] = useState('');
+  const [accessCode, setAccessCode] = useState(() => localStorage.getItem('auto_fill_premium_code') || '');
+  const [tosAccepted, setTosAccepted] = useState(false);
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  // Track where mouse down started so dragging text inside an input to the backdrop never closes the modal
+  const mouseDownOnBackdrop = useRef(false);
+
+  const handleClose = () => {
+    if (onClose) onClose();
+    else if (onBack) onBack();
+  };
+
+  const handleAuthSuccess = () => {
+    setTimeout(() => {
+      window.dispatchEvent(new Event('profileUpdated'));
+    }, 50);
+    if (onSuccess) onSuccess();
+    if (onLogin) onLogin();
+    if (onClose) onClose();
+    else if (onBack) onBack();
+  };
+
+  useEffect(() => {
+    const savedCode = localStorage.getItem('auto_fill_premium_code');
+    if (savedCode) {
+      setAccessCode(savedCode);
+      setIsSignUp(true);
+    }
+  }, []);
+
+  const handleEmailSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setError('');
+    setSuccessMsg('');
+
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+
+    const submittedEmail = ((formData.get('email') as string) || email).replace(/\s+/g, '').toLowerCase();
+    const submittedPassword = (formData.get('password') as string) || password;
+
+    if (!submittedEmail || !submittedPassword) {
+      setError('Please provide both email and password.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      if (isSignUp) {
+        const submittedFirstName = ((formData.get('firstName') as string) || firstName).trim();
+        const submittedLastName = ((formData.get('lastName') as string) || lastName).trim();
+        const submittedUsername = ((formData.get('username') as string) || username).trim();
+        const submittedCountry = (formData.get('country') as string) || country;
+        const submittedStreetAddress = ((formData.get('streetAddress') as string) || streetAddress).trim();
+        const submittedDob = ((formData.get('dateOfBirth') as string) || dateOfBirth).trim();
+        const submittedPhone = ((formData.get('phoneNumber') as string) || phoneNumber).trim();
+        const submittedReferral = (formData.get('referral') as string) || referral;
+        const cleanCode = (((formData.get('accessCode') as string) ?? accessCode) || '').trim().toUpperCase();
+
+        // Check if user has a pending Creator Onboarding Invite (from URL/localStorage or typed into the code box)
+        const storedCreatorInvite = (localStorage.getItem('am_pending_creator_invite') || '').trim().toUpperCase();
+        const isTypedCreatorInvite = cleanCode.startsWith('SAM-CR-');
+        const effectiveCreatorInvite = isTypedCreatorInvite ? cleanCode : storedCreatorInvite;
+
+        if (isTypedCreatorInvite) {
+          localStorage.setItem('am_pending_creator_invite', cleanCode);
+        }
+
+        // COPPA 13+ Check
+        if (submittedDob && isUnderThirteen(submittedDob)) {
+          setError('You must be at least 13 years old to create a Saturday AM account.');
+          setLoading(false);
+          return;
+        }
+
+        if (submittedStreetAddress && isPoBoxAddress(submittedStreetAddress)) {
+          setError('P.O. Boxes are not permitted. Please enter a physical residential or street address.');
+          setLoading(false);
+          return;
+        }
+
+        if (!tosAccepted) {
+          setError('You must confirm you are 13+ and agree to the Terms of Service & Privacy Policy.');
+          setLoading(false);
+          return;
+        }
+
+        if (submittedPassword.length < 10) {
+          setError('Password must be at least 10 characters long.');
+          setLoading(false);
+          return;
+        }
+
+        if (!submittedUsername) {
+          setError('Please choose a username.');
+          setLoading(false);
+          return;
+        }
+
+        const isVulgar = containsProfanity(submittedUsername);
+        if (isVulgar) {
+          setError('That username is not allowed. Please choose another one.');
+          setLoading(false);
+          return;
+        }
+
+        const { data: existingUser } = await supabase
+          .from('profiles')
+          .select('username')
+          .ilike('username', submittedUsername)
+          .maybeSingle();
+
+        if (existingUser) {
+          setError('That username is already taken! Please choose another one.');
+          setLoading(false);
+          return;
+        }
+
+        // --- VALIDATE PROMO / 1-YEAR PREMIUM CODE BEFORE SIGNUP ---
+        let codeType: 'none' | 'creator_invite' | 'annual_premium' | 'standard_rpc' | 'standard_table' = 'none';
+        let grantsPremium = false;
+        let standardPromoRow: any = null;
+
+        if (cleanCode) {
+          if (isTypedCreatorInvite) {
+            const { data: crRow } = await supabase
+              .from('promo_codes')
+              .select('*')
+              .ilike('code', cleanCode)
+              .maybeSingle();
+
+            if (!crRow) {
+              setError('Invalid Creator Onboarding Invite Code.');
+              setLoading(false);
+              return;
+            }
+            const isExpired = crRow.expires_at && new Date() > new Date(crRow.expires_at);
+            const isDepleted = crRow.max_uses && Number(crRow.times_used || 0) >= Number(crRow.max_uses);
+            if (isExpired || isDepleted) {
+              setError('This one-time Creator Invite Code has already been redeemed or has expired.');
+              setLoading(false);
+              return;
+            }
+            codeType = 'creator_invite';
+          } else {
+            let isAlreadyUsed = false;
+
+            // 1. Check check_premium_code_status RPC
+            const { data: batchStatus, error: batchCheckErr } = await supabase.rpc('check_premium_code_status', {
+              code_to_test: cleanCode
+            });
+
+            if (!batchCheckErr && (batchStatus === 'VALID' || batchStatus === 'UNUSED' || batchStatus === true)) {
+              codeType = 'annual_premium';
+              grantsPremium = true;
+            } else if (!batchCheckErr && batchStatus === 'USED') {
+              isAlreadyUsed = true;
+            }
+
+            // 2. Fallback: Check fetch_premium_ledger
+            if (codeType === 'none' && !isAlreadyUsed) {
+              const { data: ledgerData } = await supabase.rpc('fetch_premium_ledger');
+              if (Array.isArray(ledgerData)) {
+                const foundInLedger = ledgerData.find(
+                  (item: any) => String(item.code || '').trim().toUpperCase() === cleanCode
+                );
+                if (foundInLedger) {
+                  if (foundInLedger.is_used) {
+                    isAlreadyUsed = true;
+                  } else {
+                    codeType = 'annual_premium';
+                    grantsPremium = true;
+                  }
+                }
+              }
+            }
+
+            // 3. Fallback: Check validate_access_code RPC
+            if (codeType === 'none' && !isAlreadyUsed) {
+              const { data: valRes, error: valErr } = await supabase.rpc('validate_access_code', {
+                p_code: cleanCode
+              });
+              if (!valErr && valRes?.valid) {
+                codeType = 'standard_rpc';
+                if (valRes.tier === 'premium') grantsPremium = true;
+              }
+            }
+
+            // 4. Fallback: Check standard promo_codes table
+            if (codeType === 'none' && !isAlreadyUsed) {
+              const { data: promoRow } = await supabase
+                .from('promo_codes')
+                .select('*')
+                .ilike('code', cleanCode)
+                .maybeSingle();
+
+              if (promoRow) {
+                const isExpired = promoRow.expires_at && new Date() > new Date(promoRow.expires_at);
+                const isDepleted = promoRow.max_uses && promoRow.times_used >= promoRow.max_uses;
+                if (isExpired || isDepleted) {
+                  isAlreadyUsed = true;
+                } else {
+                  codeType = 'standard_table';
+                  standardPromoRow = promoRow;
+                  if (promoRow.tier === 'premium') grantsPremium = true;
+                }
+              }
+            }
+
+            if (isAlreadyUsed) {
+              setError('This promo code has already been redeemed or has expired.');
+              setLoading(false);
+              return;
+            }
+
+            if (codeType === 'none') {
+              setError('Invalid Promo or Access Code. Please check the code and try again.');
+              setLoading(false);
+              return;
+            }
+          }
+        }
+
+        const redirectUrl = effectiveCreatorInvite
+          ? `${window.location.origin}/?creator_invite=${encodeURIComponent(effectiveCreatorInvite)}`
+          : `${window.location.origin}/?action=login`;
+
+        const activeRef = getActiveReferralAttribution();
+
+        // --- CREATE SUPABASE AUTH ACCOUNT ---
+        const { data: authData, error: signUpError } = await supabase.auth.signUp({
+          email: submittedEmail,
+          password: submittedPassword,
+          options: {
+            data: {
+              first_name: submittedFirstName,
+              last_name: submittedLastName,
+              username: submittedUsername,
+              county: submittedCountry,
+              country: submittedCountry,
+              street_address: submittedStreetAddress,
+              date_of_birth: submittedDob,
+              phone_number: submittedPhone,
+              referral_source: submittedReferral,
+              is_premium: grantsPremium,
+              pending_creator_invite: effectiveCreatorInvite || null,
+              ...(activeRef ? { referred_by_code: activeRef.code } : {})
+            },
+            emailRedirectTo: redirectUrl
+          }
+        });
+
+        if (signUpError) {
+          setError(signUpError.message);
+          setLoading(false);
+          return;
+        }
+
+        // --- CREATE PROFILE & REDEEM CODE ---
+        if (authData?.user) {
+          await supabase.from('profiles').upsert({
+            id: authData.user.id,
+            first_name: submittedFirstName,
+            last_name: submittedLastName,
+            username: submittedUsername,
+            email: submittedEmail,
+            county: submittedCountry,
+            country: submittedCountry,
+            street_address: submittedStreetAddress || null,
+            date_of_birth: submittedDob || null,
+            phone_number: submittedPhone || null,
+            referral_source: submittedReferral,
+            ...(activeRef
+              ? {
+                  signup_referred_by: activeRef.code,
+                  referred_by_code: activeRef.code,
+                  referred_at: activeRef.clickedAt
+                }
+              : {}),
+            is_premium: grantsPremium,
+            super_hypes_left: grantsPremium ? 3 : 1,
+            tos_accepted: true,
+            tos_accepted_at: new Date().toISOString()
+          }, { onConflict: 'id' });
+
+          if (cleanCode && codeType !== 'creator_invite') {
+            try {
+              if (codeType === 'annual_premium') {
+                await supabase.rpc('redeem_premium_code', { promo_code: cleanCode });
+              } else if (codeType === 'standard_rpc') {
+                await supabase.rpc('redeem_access_code', {
+                  p_code: cleanCode,
+                  p_user_id: authData.user.id
+                });
+              } else if (codeType === 'standard_table' && standardPromoRow) {
+                await supabase
+                  .from('promo_codes')
+                  .update({ times_used: (standardPromoRow.times_used || 0) + 1 })
+                  .eq('id', standardPromoRow.id);
+              }
+              localStorage.removeItem('auto_fill_premium_code');
+            } catch (codeErr) {
+              console.error('Error finalizing promo code redemption:', codeErr);
+            }
+          }
+        }
+
+        if (authData?.session) {
+          setLoading(false);
+          handleAuthSuccess();
+        } else {
+          setSuccessMsg(
+            effectiveCreatorInvite
+              ? 'Creator account created! Please check your email inbox and tap Confirm — you will be taken straight to the Creator Studio Terms!'
+              : grantsPremium
+              ? 'Pro Account created with your Promo Code! Please check your email inbox to confirm your registration.'
+              : 'Account created! Please check your email inbox to confirm your registration.'
+          );
+          setIsSignUp(false);
+          setPassword('');
+          setLoading(false);
+        }
+      } else {
+        // --- LOGIN FLOW ---
+        const { data: loginData, error: loginError } = await supabase.auth.signInWithPassword({
+          email: submittedEmail,
+          password: submittedPassword,
+        });
+
+        if (loginError) {
+          console.error('Login Error from Supabase:', loginError);
+          setError(loginError.message);
+          setLoading(false);
+        } else if (loginData?.session || loginData?.user) {
+          setLoading(false);
+          handleAuthSuccess();
+        } else {
+          setError('Unable to sign in. Please verify your email and password.');
+          setLoading(false);
+        }
+      }
+    } catch (err: any) {
+      console.error('Auth Exception:', err);
+      setError(err.message || 'An unexpected error occurred.');
+      setLoading(false);
+    }
+  };
+
+  const handleForgotPasswordSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    const submittedEmail = ((formData.get('email') as string) || email).trim().toLowerCase();
+
+    if (!submittedEmail) {
+      setError('Please enter your email address.');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setSuccessMsg('');
+
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(submittedEmail, {
+      redirectTo: window.location.origin,
+    });
+
+    if (resetError) {
+      setError(resetError.message);
+    } else {
+      setSuccessMsg('If an account exists, a password reset link has been sent to that email.');
+      setTimeout(() => {
+        setIsForgotPassword(false);
+        setSuccessMsg('');
+      }, 5000);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-[7000] bg-black/90 backdrop-blur-md flex items-center justify-center p-6 animate-fade-in"
+        onMouseDown={(e) => {
+          mouseDownOnBackdrop.current = e.target === e.currentTarget;
+        }}
+        onClick={(e) => {
+          if (mouseDownOnBackdrop.current && e.target === e.currentTarget) {
+            handleClose();
+          }
+          mouseDownOnBackdrop.current = false;
+        }}
+      >
+        <div
+          className="bg-zinc-900 border border-zinc-800 p-8 rounded-2xl w-full max-w-sm relative shadow-2xl max-h-[90vh] overflow-y-auto no-scrollbar"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={handleClose}
+            className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors cursor-pointer z-20 p-1"
+            aria-label="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+
+          <h2 className="text-xl font-black italic uppercase tracking-tighter text-white mb-6">
+            {isForgotPassword ? 'Reset Password' : (isSignUp ? 'Join the Squad' : 'Login')}
+          </h2>
+
+          {successMsg && (
+            <div className="mb-6 p-4 bg-emerald-500/10 border border-emerald-500/50 rounded-xl flex items-start gap-3">
+              <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+              <p className="text-emerald-400 text-xs font-bold leading-relaxed">{successMsg}</p>
+            </div>
+          )}
+
+          {isForgotPassword ? (
+            <form onSubmit={handleForgotPasswordSubmit} className="space-y-4">
+              <p className="text-xs text-zinc-400 font-bold mb-4">
+                Enter the email address associated with your account and we will send you a link to reset your password.
+              </p>
+              <input
+                name="email"
+                type="email"
+                placeholder="Email Address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                required
+              />
+              {error && <p className="text-red-500 text-xs font-bold p-2 bg-red-950/40 border border-red-800 rounded">{error}</p>}
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-[#fe9a00] text-black font-black uppercase tracking-widest py-3 rounded mt-2 hover:bg-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {loading ? 'Processing...' : 'Send Reset Link'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleEmailSubmit} className="space-y-3.5">
+              {isSignUp && (
+                <>
+                  <div className="flex gap-2">
+                    <input
+                      name="firstName"
+                      type="text"
+                      placeholder="First Name"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      className="w-1/2 bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                      required
+                    />
+                    <input
+                      name="lastName"
+                      type="text"
+                      placeholder="Last Name"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      className="w-1/2 bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                      required
+                    />
+                  </div>
+
+                  <input
+                    name="username"
+                    type="text"
+                    placeholder="Choose a Username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    maxLength={15}
+                    className="w-full bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                    required
+                  />
+
+                  <select
+                    name="country"
+                    value={country}
+                    onChange={(e) => setCountry(e.target.value)}
+                    className="w-full bg-black border border-zinc-700 p-3 rounded text-zinc-400 text-sm focus:outline-none focus:border-[#fe9a00] transition-colors cursor-pointer"
+                    required
+                  >
+                    <option value="" disabled>Select your Country</option>
+                    <option value="United States">United States</option>
+                    <option value="United Kingdom">United Kingdom</option>
+                    <option value="Canada">Canada</option>
+                    <option value="Australia">Australia</option>
+                    <option value="New Zealand">New Zealand</option>
+                    <option value="Ireland">Ireland</option>
+                    <option value="Mexico">Mexico</option>
+                    <option value="Brazil">Brazil</option>
+                    <option value="France">France</option>
+                    <option value="Germany">Germany</option>
+                    <option value="Italy">Italy</option>
+                    <option value="Spain">Spain</option>
+                    <option value="Japan">Japan</option>
+                    <option value="South Korea">South Korea</option>
+                    <option value="India">India</option>
+                    <option value="Philippines">Philippines</option>
+                    <option value="Nigeria">Nigeria</option>
+                    <option value="South Africa">South Africa</option>
+                    <option value="Other">Other</option>
+                  </select>
+
+                  <select
+                    name="referral"
+                    value={referral}
+                    onChange={(e) => setReferral(e.target.value)}
+                    className="w-full bg-black border border-zinc-700 p-3 rounded text-zinc-400 text-sm focus:outline-none focus:border-[#fe9a00] transition-colors cursor-pointer"
+                    required
+                  >
+                    <option value="" disabled>How did you find us?</option>
+                    <option value="Youtube">YouTube</option>
+                    <option value="Social Media">Instagram / TikTok / Twitter</option>
+                    <option value="Live Event">Convention / Live Event</option>
+                    <option value="Google">Google Search</option>
+                    <option value="Friend">Recommended by a Friend</option>
+                    <option value="Other">Other</option>
+                  </select>
+
+                  {/* PROMO / ANNUAL PREMIUM CODE FIELD */}
+                  <div className="relative">
+                    <Key className="w-4 h-4 text-[#fe9a00] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      name="accessCode"
+                      type="text"
+                      placeholder="PROMO OR 1-YEAR PRO CODE (OPTIONAL)"
+                      value={accessCode}
+                      onChange={(e) => {
+                        setAccessCode(e.target.value.toUpperCase());
+                        if (error) setError('');
+                      }}
+                      className="w-full bg-black border border-zinc-700 pl-9 pr-3 py-3 rounded text-[#fe9a00] font-black uppercase tracking-widest text-xs focus:outline-none focus:border-[#fe9a00] transition-colors placeholder:text-zinc-600 placeholder:font-bold"
+                    />
+                  </div>
+
+                  {/* IF SIGNING UP WITH A PRO CODE (NOT A CREATOR INVITE), COLLECT SHIPPING / DOB / PHONE */}
+                  {accessCode.trim().length > 0 && !accessCode.trim().toUpperCase().startsWith('SAM-CR-') && (
+                    <div className="p-3 bg-zinc-950 border border-[#fe9a00]/40 rounded-xl space-y-2.5 animate-fade-in">
+                      <p className="text-[9px] font-black uppercase tracking-widest text-[#fe9a00]">
+                        Pro Subscriber Prize Shipping Info (No P.O. Boxes)
+                      </p>
+                      <input
+                        name="streetAddress"
+                        type="text"
+                        placeholder="Physical Street Address (City, State, ZIP)"
+                        value={streetAddress}
+                        onChange={(e) => {
+                          setStreetAddress(e.target.value);
+                          if (error) setError('');
+                        }}
+                        className="w-full bg-black border border-zinc-700 p-2.5 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
+                        required
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[8px] font-bold uppercase tracking-widest text-zinc-500 mb-0.5">Date of Birth (13+)</label>
+                          <input
+                            name="dateOfBirth"
+                            type="date"
+                            value={dateOfBirth}
+                            onChange={(e) => setDateOfBirth(e.target.value)}
+                            className="w-full bg-black border border-zinc-700 p-2 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[8px] font-bold uppercase tracking-widest text-zinc-500 mb-0.5">Phone Number</label>
+                          <input
+                            name="phoneNumber"
+                            type="tel"
+                            placeholder="Phone Number"
+                            value={phoneNumber}
+                            onChange={(e) => setPhoneNumber(e.target.value)}
+                            className="w-full bg-black border border-zinc-700 p-2 rounded text-white text-xs focus:outline-none focus:border-[#fe9a00]"
+                            required
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              <input
+                name="email"
+                type="email"
+                placeholder="Email Address"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full bg-black border border-zinc-700 p-3 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                required
+              />
+
+              <div className="relative flex flex-col">
+                <div className="relative">
+                  <input
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    placeholder="Password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full bg-black border border-zinc-700 p-3 pr-10 rounded text-white text-sm focus:outline-none focus:border-[#fe9a00] transition-colors"
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white transition-colors cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+
+                {!isSignUp && (
+                  <button
+                    type="button"
+                    onClick={() => { setIsForgotPassword(true); setError(''); setSuccessMsg(''); }}
+                    className="text-[10px] text-zinc-500 hover:text-white uppercase tracking-widest text-right mt-2 transition-colors cursor-pointer"
+                  >
+                    Forgot Password?
+                  </button>
+                )}
+              </div>
+
+              {isSignUp && (
+                <>
+                  <p className="text-zinc-500 text-[10px] font-bold tracking-wider px-1">
+                    * Password must be at least 10 characters.
+                  </p>
+
+                  <div className="flex items-start gap-3 mt-4 bg-zinc-950 p-3 rounded-lg border border-zinc-800">
+                    <input
+                      type="checkbox"
+                      id="tos"
+                      checked={tosAccepted}
+                      onChange={(e) => setTosAccepted(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 accent-[#fe9a00] bg-black border-zinc-700 rounded cursor-pointer shrink-0"
+                      required
+                    />
+                    <label htmlFor="tos" className="text-[11px] text-zinc-400 font-bold leading-relaxed cursor-pointer select-none">
+                      I confirm that I am <strong>at least 13 years old</strong> (or 16+ in the EU/UK) and agree to the{' '}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.preventDefault(); setShowTosModal(true); }}
+                        className="text-[#fe9a00] hover:text-white underline transition-colors font-black uppercase tracking-wider text-[10px] cursor-pointer"
+                      >
+                        Terms of Service, Privacy Policy &amp; Data Disclosures
+                      </button>.
+                    </label>
+                  </div>
+                </>
+              )}
+
+              {error && (
+                <div className="p-3 bg-red-950/60 border border-red-700 rounded-lg text-red-300 text-xs font-bold leading-relaxed">
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-[#fe9a00] text-black font-black uppercase tracking-widest py-3 rounded mt-2 hover:bg-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                {loading ? (isSignUp ? 'Creating Account...' : 'Logging in...') : (isSignUp ? 'Create Account' : 'Log In')}
+              </button>
+            </form>
+          )}
+
+          <div className="mt-6 text-center border-t border-zinc-800 pt-4">
+            {isForgotPassword ? (
+              <button
+                type="button"
+                onClick={() => { setIsForgotPassword(false); setError(''); setSuccessMsg(''); }}
+                className="text-white hover:text-[#fe9a00] text-xs font-black uppercase tracking-widest mt-2 transition-colors cursor-pointer"
+              >
+                Back to Login
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { setIsSignUp(!isSignUp); setError(''); setSuccessMsg(''); }}
+                className="text-zinc-400 hover:text-white text-[10px] font-black uppercase tracking-widest transition-colors cursor-pointer"
+              >
+                {isSignUp ? (
+                  <>Already have an account? <span className="text-[#fe9a00] underline ml-1">Log in here</span></>
+                ) : (
+                  <>Don't have an account? <span className="text-[#fe9a00] underline ml-1">Sign up here</span></>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* --- TERMS OF SERVICE & PRIVACY POLICY MODAL --- */}
+      {showTosModal && (
+        <div className="fixed inset-0 z-[8000] bg-black/95 backdrop-blur-xl flex items-center justify-center p-4 sm:p-6 animate-fade-in">
+          <div className="bg-zinc-900 border border-zinc-700 p-6 sm:p-8 rounded-2xl w-full max-w-2xl relative shadow-2xl flex flex-col max-h-[85vh]">
+            <button
+              type="button"
+              onClick={() => setShowTosModal(false)}
+              className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors z-10 bg-black/50 p-2 rounded-full cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-xl sm:text-2xl font-black italic uppercase text-[#fe9a00] mb-4 border-b border-zinc-800 pb-4 tracking-tighter pr-8">
+              Terms of Service &amp; Privacy Disclosures
+            </h3>
+
+            <div className="overflow-y-auto pr-3 space-y-5 text-xs text-zinc-300 font-medium custom-scrollbar flex-1 pb-4 leading-relaxed">
+              <div>
+                <h4 className="font-black uppercase tracking-widest text-white mb-1 text-[10px]">
+                  1. Age Requirement (COPPA 13+ Compliance)
+                </h4>
+                <p>
+                  You must be at least 13 years old (or 16+ in the EEA/UK) to create a Saturday AM account. We do not knowingly collect personal information from children under 13.
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-black uppercase tracking-widest text-white mb-1 text-[10px]">
+                  2. Data Collection &amp; Third-Party Providers
+                </h4>
+                <p>
+                  We collect your name, username, email, country, reading history, Hypes, comments, and app telemetry to operate leaderboards and sync your library. We do not sell your personal data. Data is processed securely through our infrastructure partners: <strong>Supabase</strong> (database &amp; authentication), <strong>Stripe</strong> (payment processing), <strong>Cloudflare R2</strong> (media CDN), <strong>Resend</strong> (transactional emails), and <strong>Shopify</strong> (merchandise). You may permanently delete your account and all associated data at any time in <strong>Settings &rarr; Delete Account</strong>.
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-black uppercase tracking-widest text-white mb-1 text-[10px]">
+                  3. AI Moderation &amp; No AI Model Training
+                </h4>
+                <p>
+                  Community comments and Smart Reactions are screened using automated filters and AI moderation to prevent hate speech and harassment. Saturday AM never uses your personal data, comments, or creator artwork to train generative AI models.
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-black uppercase tracking-widest text-white mb-1 text-[10px]">
+                  4. Subscriptions, 3-Day Free Trials &amp; 1-Click Cancellation
+                </h4>
+                <p>
+                  Saturday AM+ Pro memberships ($1.99/mo or $35.99/yr; $20.00/yr with referral code) auto-renew unless canceled. Referral annual trials include a 3-Day Free Trial that automatically converts to $20.00/yr after 72 hours unless canceled. You can cancel anytime in 1 click inside <strong>Settings &rarr; Cancel Subscription</strong>. Virtual items (Hypes, Fandom Scores, digital signatures) have no cash value.
+                </p>
+              </div>
+
+              <div>
+                <h4 className="font-black uppercase tracking-widest text-white mb-1 text-[10px]">
+                  5. Binding Individual Arbitration &amp; Class-Action Waiver
+                </h4>
+                <p>
+                  By creating an account, you agree that any dispute arising from or relating to Saturday AM shall be resolved exclusively through binding individual arbitration, and you waive any right to participate in a class-action lawsuit.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 pt-4 border-t border-zinc-800 flex gap-4">
+              <button
+                type="button"
+                onClick={() => { setTosAccepted(true); setShowTosModal(false); }}
+                className="flex-1 py-4 bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest rounded-xl transition-all shadow-[0_0_20px_rgba(254,154,0,0.3)] cursor-pointer text-xs"
+              >
+                I Confirm I Am 13+ &amp; Agree to Terms
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+export default LoginModal;
+
+
+
+
+
+================================================================
+End of Codebase
+================================================================

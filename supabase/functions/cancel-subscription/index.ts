@@ -25,7 +25,26 @@ Deno.serve(async (req: Request) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
     );
 
+    const authHeader = req.headers.get("Authorization") ?? "";
+    const jwt = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (!jwt) {
+      throw new Error("Authentication required to cancel subscription.");
+    }
+    const { data: authData, error: authErr } = await supabaseAdmin.auth.getUser(jwt);
+    if (authErr || !authData?.user) {
+      throw new Error("Invalid or expired login session. Please sign in again.");
+    }
+    const callerUser = authData.user;
+    const adminEmails = new Set(["odunze.oguguo@yahoo.com","saturday.editorial@gmail.com","demetrene.billups@gmail.com","publisher@saturday-am.com","rayme3000@gmail.com"]);
+    const isCallerAdmin = adminEmails.has(String(callerUser.email || "").trim().toLowerCase());
+
     const { userId, userEmail } = await req.json();
+    if (!isCallerAdmin && userId && userId !== callerUser.id) {
+      throw new Error("Unauthorized: You can only cancel your own subscription.");
+    }
+    if (!isCallerAdmin && userEmail && String(userEmail).trim().toLowerCase() !== String(callerUser.email || "").trim().toLowerCase()) {
+      throw new Error("Unauthorized: Email mismatch.");
+    }
     if (!userId && !userEmail) {
       throw new Error("Missing userId or userEmail.");
     }

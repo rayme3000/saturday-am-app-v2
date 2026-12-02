@@ -1,0 +1,3629 @@
+This file is a merged representation of a subset of the codebase, containing specifically included files and files not matching ignore patterns, combined into a single document by Repomix.
+
+================================================================
+File Summary
+================================================================
+
+Purpose:
+--------
+This file contains a packed representation of a subset of the repository's contents that is considered the most important context.
+It is designed to be easily consumable by AI systems for analysis, code review,
+or other automated processes.
+
+File Format:
+------------
+The content is organized as follows:
+1. This summary section
+2. Repository information
+3. Directory structure
+4. Repository files (if enabled)
+5. Multiple file entries, each consisting of:
+  a. A separator line (================)
+  b. The file path (File: path/to/file)
+  c. Another separator line
+  d. The full contents of the file
+  e. A blank line
+
+Usage Guidelines:
+-----------------
+- This file should be treated as read-only. Any changes should be made to the
+  original repository files, not this packed version.
+- When processing this file, use the file path to distinguish
+  between different files in the repository.
+- Be aware that this file may contain sensitive information. Handle it with
+  the same level of security as you would the original repository.
+
+Notes:
+------
+- Some files may have been excluded based on .gitignore rules and Repomix's configuration
+- Binary files are not included in this packed representation. Please refer to the Repository Structure section for a complete list of file paths, including binary files
+- Only files matching these patterns are included: package.json, index.html, vite.config.*, tsconfig*.json, src/*.ts, src/*.tsx
+- Files matching these patterns are excluded: dist/**, dev-dist/**, node_modules/**, saturday-am-app-v2/**, *.txt, *.mjs, package-lock.json, *.lock
+- Files matching patterns in .gitignore are excluded
+- Files matching default ignore patterns are excluded
+- Files are sorted by Git change count (files with more changes are at the bottom)
+
+
+================================================================
+Directory Structure
+================================================================
+src/
+  App.tsx
+  appIcons.ts
+  Dropzone.tsx
+  HypeEconomyContext.tsx
+  main.tsx
+  oneshotWednesday.tsx
+  profanityFilter.ts
+  referralAttribution.ts
+  supabase.ts
+  userSeriesData.tsx
+  useUnsavedWarning.ts
+  vite-env.d.ts
+index.html
+package.json
+tsconfig.app.json
+tsconfig.json
+tsconfig.node.json
+vite.config.ts
+
+================================================================
+Files
+================================================================
+
+================
+File: src/appIcons.ts
+================
+export const CLOUDFLARE_BASE_URL = 'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev';
+
+export const APP_ICONS = {
+  QUICK_REACT: `${CLOUDFLARE_BASE_URL}/other%20icons/quick-react-icon-v2.png`,
+};
+
+================
+File: src/Dropzone.tsx
+================
+import React, { useState, useRef } from 'react';
+import { supabase } from '../supabase';
+
+export const Dropzone = ({ label, subtext, height = "p-6", multiple = false, folderPath = "misc", maxDim = 1200, onUploadComplete }: any) => {
+  const fileInputRef = useRef<any>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+
+  const uploadToSupabase = async (file: any, folderPath: any) => {
+    const fileExt = file.name.split('.').pop();
+    const fileName = `${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
+    const filePath = `${folderPath}/${fileName}`;
+    const { error } = await supabase.storage.from('saturday-am-vault').upload(filePath, file, { upsert: true });
+    if (error) { alert('Error uploading: ' + error.message); return null; }
+    const { data } = supabase.storage.from('saturday-am-vault').getPublicUrl(filePath);
+    return data.publicUrl;
+  };
+
+  const processFiles = async (files: any) => {
+    setIsUploading(true);
+    const urls = [];
+    for (let i = 0; i < files.length; i++) {
+      const url = await uploadToSupabase(files[i], folderPath);
+      if (url) urls.push(url);
+    }
+    setIsUploading(false);
+    if (onUploadComplete && urls.length > 0) { multiple ? onUploadComplete(urls) : onUploadComplete(urls[0]); }
+  };
+
+  return (
+    <div onClick={() => !isUploading && fileInputRef.current?.click()} onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }} onDragLeave={() => setIsDragging(false)} onDrop={(e) => { e.preventDefault(); setIsDragging(false); if (e.dataTransfer.files.length) processFiles(Array.from(e.dataTransfer.files)); }} className={`w-full bg-black border border-dashed rounded-lg flex flex-col items-center justify-center transition-all ${height} ${isDragging ? 'border-[#fe9a00] bg-[#fe9a00]/10' : 'border-zinc-700 hover:border-[#fe9a00]'} ${isUploading ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
+      <input type="file" className="hidden" ref={fileInputRef} multiple={multiple} onChange={(e: any) => { if (e.target.files.length) processFiles(Array.from(e.target.files)); }} />
+      {isUploading ? <span className="font-bold text-[#fe9a00] text-xs animate-pulse">UPLOADING...</span> : <><span className="font-bold text-zinc-400 text-xs">{label}</span>{subtext && <span className="text-zinc-600 text-[10px] mt-1">{subtext}</span>}</>}
+    </div>
+  );
+};
+
+================
+File: src/useUnsavedWarning.ts
+================
+import { useEffect } from 'react';
+
+export const useUnsavedWarning = (hasUnsavedChanges: boolean) => {
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges) {
+        e.preventDefault();
+        e.returnValue = ''; // Triggers the browser's native "Leave Site?" prompt
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+};
+
+================
+File: src/vite-env.d.ts
+================
+/// <reference types="vite/client" />
+/// <reference types="vite-plugin-pwa/client" />
+
+================
+File: package.json
+================
+{
+  "name": "saturday-am-app-2-0",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1058.0",
+    "@supabase/supabase-js": "^2.106.2",
+    "framer-motion": "^12.40.0",
+    "lucide-react": "^1.17.0",
+    "react": "^19.2.6",
+    "react-dom": "^19.2.6",
+    "react-easy-crop": "^6.0.2",
+    "react-virtuoso": "^4.18.10",
+    "react-zoom-pan-pinch": "^4.0.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/postcss": "^4.3.0",
+    "@types/node": "^24.12.3",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.1",
+    "autoprefixer": "^10.5.0",
+    "eslint": "^10.3.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.2",
+    "globals": "^17.6.0",
+    "postcss": "^8.5.15",
+    "tailwindcss": "^4.3.0",
+    "typescript": "~6.0.2",
+    "typescript-eslint": "^8.59.2",
+    "vite": "^8.0.12",
+    "vite-plugin-pwa": "^1.3.0"
+  }
+}
+
+================
+File: tsconfig.app.json
+================
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023", "DOM"],
+    "module": "esnext",
+    "types": ["vite/client"],
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["src", "tailwind.config.js", "postcss.config.js"]
+}
+
+================
+File: tsconfig.json
+================
+{
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.node.json" }
+  ]
+}
+
+================
+File: tsconfig.node.json
+================
+{
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+    "target": "es2023",
+    "lib": ["ES2023"],
+    "module": "esnext",
+    "types": ["node"],
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "moduleDetection": "force",
+    "noEmit": true,
+
+    /* Linting */
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "erasableSyntaxOnly": true,
+    "noFallthroughCasesInSwitch": true
+  },
+  "include": ["vite.config.ts"]
+}
+
+================
+File: src/main.tsx
+================
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import App from './App.tsx';
+import './index.css';
+import { registerSW } from 'virtual:pwa-register';
+import { SeriesProvider } from './userSeriesData.tsx';
+
+let isReaderCurrentlyOpen = false;
+let pendingSwUpdate = false;
+
+window.addEventListener('readerToggled', (e: any) => {
+  isReaderCurrentlyOpen = Boolean(e?.detail?.isOpen);
+  // If an update arrived while the fan was reading a chapter, apply it the moment they close the reader!
+  if (!isReaderCurrentlyOpen && pendingSwUpdate) {
+    pendingSwUpdate = false;
+    updateSW(true);
+  }
+});
+
+// Initializes the service worker with automatic background update polling & instant activation
+const updateSW = registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    // If the user is actively inside the MangaReader, wait until they close the chapter
+    if (isReaderCurrentlyOpen) {
+      pendingSwUpdate = true;
+      return;
+    }
+    // Otherwise, immediately activate the new Service Worker and reload into the fresh build
+    updateSW(true);
+  },
+  onOfflineReady() {
+    console.log('App is ready to work offline!');
+  },
+  onRegisteredSW(_swUrl, registration) {
+    if (!registration) return;
+
+    // 1. Check for updates every time the user brings the app/tab back to the foreground
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        registration.update().catch(() => {});
+      }
+    });
+
+    // 2. Also poll for new deployments every 15 minutes for long sessions
+    setInterval(() => {
+      if (navigator.onLine) {
+        registration.update().catch(() => {});
+      }
+    }, 15 * 60 * 1000);
+  }
+});
+
+// 3. Catch Vite chunk load errors (when a user clicks a lazy route after a new deploy) and auto-reload cleanly
+window.addEventListener('vite:preloadError', () => {
+  if (!isReaderCurrentlyOpen) {
+    window.location.reload();
+  }
+});
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <SeriesProvider>
+      <App />
+    </SeriesProvider>
+  </React.StrictMode>
+);
+
+================
+File: src/profanityFilter.ts
+================
+// A comprehensive, browser-safe dictionary of profanity, slurs, and leetspeak variations.
+const BAD_WORDS = [
+  'fuck', 'fuk', 'fck', 'f_ck', 'f*ck', 'fucka', 'motherfucker',
+  'shit', 'sh1t', 'sh*t', 'bullshit',
+  'bitch', 'b1tch', 'b*tch',
+  'asshole', 'a-hole', 'a$$hole',
+  'cunt', 'c*nt',
+  'faggot', 'fag',
+  'nigger', 'nigga', 'n1gga', 'n*gga', 'n!gga', 'ni99a',
+  'spic',
+  'slut', 'sl*t',
+  'whore', 'wh0re',
+  'retard',
+  'kike', 'chink', 'gook', 'twat', 'pussy', 'dick', 'cock', 'bastard'
+];
+
+/**
+ * Replaces profanity with asterisks (e.g., "badword" becomes "***")
+ */
+export const cleanText = (text: string): string => {
+  if (!text) return text;
+  let cleaned = text;
+
+  BAD_WORDS.forEach((word) => {
+    // Safely escape special characters like *, $, or ! for the regex
+    const escapedWord = word.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
+    
+    // Check if the word is pure letters/numbers, or if it has special characters (like f*ck)
+    const isAlphanumeric = /^[a-zA-Z0-9]+$/.test(word);
+    
+    if (isAlphanumeric) {
+        // Safe standard word boundary PLUS any trailing letters (catches -ing, -er, -s automatically)
+        const regex = new RegExp(`\\b${escapedWord}[a-zA-Z]*\\b`, 'gi');
+        cleaned = cleaned.replace(regex, '***');
+    } else {
+        // Universally safe boundary for special characters PLUS trailing letters
+        const regex = new RegExp(`(^|\\s)${escapedWord}[a-zA-Z]*(?=\\s|$)`, 'gi');
+        cleaned = cleaned.replace(regex, '$1***');
+    }
+  });
+
+  return cleaned;
+};
+
+/**
+ * Returns true if the text contains any profanity or slurs.
+ * Used to block toxic usernames and flag inappropriate comments.
+ */
+export const containsInappropriateLanguage = (text: string): boolean => {
+  if (!text) return false;
+  
+  return BAD_WORDS.some((word) => {
+    const escapedWord = word.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&');
+    const isAlphanumeric = /^[a-zA-Z0-9]+$/.test(word);
+    
+    if (isAlphanumeric) {
+        return new RegExp(`\\b${escapedWord}[a-zA-Z]*\\b`, 'gi').test(text);
+    } else {
+        return new RegExp(`(^|\\s)${escapedWord}[a-zA-Z]*(?=\\s|$)`, 'gi').test(text);
+    }
+  });
+};
+
+// Alias to ensure any older imports don't break
+export const containsProfanity = containsInappropriateLanguage;
+
+================
+File: src/userSeriesData.tsx
+================
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { supabase } from './supabase';
+
+const SeriesContext = createContext<any>(null);
+
+export const SeriesProvider = ({ children }: { children: React.ReactNode }) => {
+  const [seriesList, setSeriesList] = useState<any[]>([]);
+  const [magazines, setMagazines] = useState<any[]>([]);
+  const [vaultAvatars, setVaultAvatars] = useState<any[]>([]);
+  const [cardSkins, setCardSkins] = useState<any[]>([]);
+  const [vaultFrames, setVaultFrames] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const fetchAllGlobalData = useCallback(async () => {
+    try {
+      const [
+        seriesRes,
+        magazinesRes,
+        avatarsRes,
+        skinsRes,
+        framesRes
+      ] = await Promise.all([
+        supabase.from('series').select('*, creators:series_creators(*)').order('display_order', { ascending: true }),
+        supabase.from('magazines').select('*').order('publish_date', { ascending: false }),
+        supabase.from('avatars').select('*').eq('is_active', true).order('created_at', { ascending: false }),
+        supabase.from('card_skins').select('*').eq('is_active', true).order('created_at', { ascending: false }),
+        supabase.from('avatar_frames').select('*').eq('is_active', true).order('created_at', { ascending: false })
+      ]);
+
+      if (seriesRes.error) throw seriesRes.error;
+
+      if (seriesRes.data) setSeriesList(seriesRes.data);
+      if (magazinesRes.data) setMagazines(magazinesRes.data);
+      if (avatarsRes.data) setVaultAvatars(avatarsRes.data);
+      if (skinsRes.data) setCardSkins(skinsRes.data);
+      if (framesRes.data) setVaultFrames(framesRes.data);
+    } catch (error) {
+      console.error("Global cache fetch error:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  const refreshSeriesData = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from('series')
+        .select('*, creators:series_creators(*)')
+        .order('display_order', { ascending: true });
+      if (!error && data) {
+        setSeriesList(data);
+      }
+    } catch (err) {
+      console.error("Failed to refresh series cache:", err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAllGlobalData();
+    window.addEventListener('seriesUpdated', refreshSeriesData);
+    return () => window.removeEventListener('seriesUpdated', refreshSeriesData);
+  }, [fetchAllGlobalData, refreshSeriesData]);
+
+  return (
+    <SeriesContext.Provider value={{ 
+      seriesList, 
+      magazines, 
+      vaultAvatars, 
+      cardSkins, 
+      vaultFrames, 
+      isLoading,
+      refreshSeriesData 
+    }}>
+      {children}
+    </SeriesContext.Provider>
+  );
+};
+
+export const useSeriesData = () => useContext(SeriesContext);
+
+================
+File: src/referralAttribution.ts
+================
+// Shared Payout, Tip Gross-Up & 365-Day Last-Click Referral Attribution Engine
+
+export const REFERRAL_CODE_KEY = 'am_referral_code';
+export const REFERRAL_CLICKED_AT_KEY = 'am_referral_clicked_at';
+export const REFERRAL_INVITE_DISMISSED_KEY = 'am_referral_invite_dismissed';
+export const REFERRAL_WINDOW_MS = 365 * 24 * 60 * 60 * 1000; // 1 Full Year (365 Days)
+
+export const DEV_CUT_PERCENT = 7.5;
+export const SAT_AM_MIN_PERCENT = 50.0;
+export const MAX_CREATOR_POOL_PERCENT = 100 - SAT_AM_MIN_PERCENT - DEV_CUT_PERCENT; // 42.5%
+
+export interface TipFeeBreakdown {
+  baseTipDollars: number;
+  coverFee: boolean;
+  fanPaysDollars: number;
+  processingFeeDollars: number;
+  creatorNetDollars: number;
+}
+
+// Exact Stripe US Card Fee Math (2.9% + $0.30) matching create-checkout-session
+export const calculateTipFeeBreakdown = (
+  baseTipDollars: number,
+  coverFee: boolean
+): TipFeeBreakdown => {
+  const baseCents = Math.round(Math.max(0, baseTipDollars) * 100);
+  if (baseCents <= 0) {
+    return {
+      baseTipDollars: 0,
+      coverFee,
+      fanPaysDollars: 0,
+      processingFeeDollars: 0,
+      creatorNetDollars: 0
+    };
+  }
+
+  if (coverFee) {
+    const grossedUpCents = Math.ceil((baseCents + 30) / (1 - 0.029));
+    const feeCents = grossedUpCents - baseCents;
+    return {
+      baseTipDollars: Number((baseCents / 100).toFixed(2)),
+      coverFee: true,
+      fanPaysDollars: Number((grossedUpCents / 100).toFixed(2)),
+      processingFeeDollars: Number((feeCents / 100).toFixed(2)),
+      creatorNetDollars: Number((baseCents / 100).toFixed(2))
+    };
+  }
+
+  const deductedFeeCents = Math.round(baseCents * 0.029) + 30;
+  const netCreatorCents = Math.max(0, baseCents - deductedFeeCents);
+  return {
+    baseTipDollars: Number((baseCents / 100).toFixed(2)),
+    coverFee: false,
+    fanPaysDollars: Number((baseCents / 100).toFixed(2)),
+    processingFeeDollars: Number((deductedFeeCents / 100).toFixed(2)),
+    creatorNetDollars: Number((netCreatorCents / 100).toFixed(2))
+  };
+};
+
+// Records a fresh referral link/code click (Last-Click Overwrites Older Code & Resets 365-Day Timer)
+export const recordReferralClick = (rawCode?: string | null): string => {
+  const clean = String(rawCode || '').trim().toUpperCase();
+  if (!clean || !clean.startsWith('VIP-')) return '';
+  try {
+    const nowIso = new Date().toISOString();
+    localStorage.setItem(REFERRAL_CODE_KEY, clean);
+    localStorage.setItem(REFERRAL_CLICKED_AT_KEY, nowIso);
+    sessionStorage.removeItem(REFERRAL_INVITE_DISMISSED_KEY);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('referralAttributionUpdated', { detail: { code: clean } })
+      );
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return clean;
+};
+
+// Reads active referral code if within the 365-day attribution window (checks localStorage + profile fallback)
+export const getActiveReferralAttribution = (
+  profile?: any
+): { code: string; clickedAt: string } | null => {
+  // Never apply a referral code if this user already triggered a paid Year-1 referral commission!
+  if (profile?.referral_commission_paid_at) {
+    return null;
+  }
+
+  const now = Date.now();
+
+  try {
+    const localCode = String(localStorage.getItem(REFERRAL_CODE_KEY) || '')
+      .trim()
+      .toUpperCase();
+    const localClickedAt = localStorage.getItem(REFERRAL_CLICKED_AT_KEY) || '';
+
+    if (localCode && localCode.startsWith('VIP-')) {
+      if (localClickedAt) {
+        const clickedMs = new Date(localClickedAt).getTime();
+        if (!isNaN(clickedMs) && now - clickedMs > REFERRAL_WINDOW_MS) {
+          localStorage.removeItem(REFERRAL_CODE_KEY);
+          localStorage.removeItem(REFERRAL_CLICKED_AT_KEY);
+        } else {
+          return { code: localCode, clickedAt: localClickedAt };
+        }
+      } else {
+        const stamped = new Date().toISOString();
+        localStorage.setItem(REFERRAL_CLICKED_AT_KEY, stamped);
+        return { code: localCode, clickedAt: stamped };
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+
+  // Cross-device / PWA fallback: check profile's saved `referred_by_code` & `referred_at`
+  const dbCode = String(profile?.referred_by_code || '').trim().toUpperCase();
+  if (dbCode && dbCode.startsWith('VIP-') && !profile?.is_premium) {
+    const dbRefAt = profile?.referred_at || profile?.created_at || '';
+    if (dbRefAt) {
+      const refMs = new Date(dbRefAt).getTime();
+      if (!isNaN(refMs) && now - refMs <= REFERRAL_WINDOW_MS) {
+        return { code: dbCode, clickedAt: dbRefAt };
+      }
+    } else {
+      return { code: dbCode, clickedAt: new Date().toISOString() };
+    }
+  }
+
+  return null;
+};
+
+export const clearLocalReferralAttribution = () => {
+  try {
+    localStorage.removeItem(REFERRAL_CODE_KEY);
+    localStorage.removeItem(REFERRAL_CLICKED_AT_KEY);
+  } catch {
+    // Ignore
+  }
+};
+
+================
+File: src/supabase.ts
+================
+import { createClient } from '@supabase/supabase-js';
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+
+console.log("🔍 URL Check:", supabaseUrl);
+console.log("🔑 Key Check:", supabaseKey ? "Key is loaded!" : "KEY IS UNDEFINED!");
+
+export const supabase = createClient(supabaseUrl, supabaseKey);
+
+export const getOrCreatePersistentVisitorId = (): string => {
+  try {
+    let vid = localStorage.getItem('am_visitor_id');
+    if (!vid) {
+      vid =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? `vis_${crypto.randomUUID()}`
+          : `vis_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+      localStorage.setItem('am_visitor_id', vid);
+    }
+    return vid;
+  } catch {
+    return `vis_anon_${Date.now()}`;
+  }
+};
+
+// --- GLOBAL TELEMETRY TRACKER ---
+export const trackTelemetry = async (eventType: string, metadata: any = {}) => {
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const userId = sessionData?.session?.user?.id || null;
+    const visitorId = getOrCreatePersistentVisitorId();
+
+    // Keep per-tab session ID for session-level tracking, and always include persistent visitor_id
+    let sessionId = sessionStorage.getItem('am_session_id');
+    if (!sessionId) {
+      sessionId =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `sess_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+      sessionStorage.setItem('am_session_id', sessionId);
+    }
+
+    const enrichedMetadata = {
+      ...(metadata && typeof metadata === 'object' ? metadata : {}),
+      visitor_id: metadata?.visitor_id || visitorId
+    };
+
+    await supabase.from('telemetry_events').insert([
+      {
+        event_type: eventType,
+        user_id: userId,
+        session_id: sessionId,
+        metadata: enrichedMetadata
+      }
+    ]);
+  } catch (err) {
+    console.error("Telemetry failed silently:", err);
+  }
+};
+
+================
+File: src/HypeEconomyContext.tsx
+================
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { supabase } from './supabase';
+
+export const FREE_ROLLOVER_CAP = 5;
+export const PREMIUM_ROLLOVER_CAP = 10;
+
+interface HypeEconomyContextType {
+  hypesRemaining: number; // Active Weekly Hypes (Orange - Capped at 5 Free / 10 PLUS)
+  vaultedHypes: number;   // Purchased / Bundle Hypes (Metallic Gold - Uncapped & Never Expire)
+  totalAvailableHypes: number; // hypesRemaining + vaultedHypes
+  rolloverCap: number;    // 5 for Free, 10 for PLUS
+  isLoading: boolean;
+  isPremium: boolean;
+  spendHype: (
+    targetType: 'chapter' | 'character' | 'creator' | 'series',
+    targetId: string | number,
+    seriesSlug?: string
+  ) => Promise<boolean>;
+  spendSuperHype: (seriesSlug: string) => Promise<boolean>;
+  refreshEconomy: () => Promise<void>;
+}
+
+const HypeEconomyContext = createContext<HypeEconomyContextType | undefined>(undefined);
+
+// Helper: Get most recent Saturday at 00:00:00 UTC
+const getLastSaturdayUTC = (): Date => {
+  const now = new Date();
+  const lastSat = new Date(
+    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0)
+  );
+  const daysSinceSaturday = (now.getUTCDay() + 1) % 7;
+  lastSat.setUTCDate(lastSat.getUTCDate() - daysSinceSaturday);
+  return lastSat;
+};
+
+export const HypeEconomyProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [hypesRemaining, setHypesRemaining] = useState<number>(0);
+  const [vaultedHypes, setVaultedHypes] = useState<number>(0);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isPremium, setIsPremium] = useState<boolean>(false);
+  const [userId, setUserId] = useState<string | null>(null);
+
+  const syncEconomy = useCallback(async (currentUserId: string) => {
+    try {
+      const [{ data: profile, error }, { data: settings }] = await Promise.all([
+        supabase
+          .from('profiles')
+          .select('super_hypes_left, hypes_remaining, vaulted_hypes, is_premium, last_hype_reset')
+          .eq('id', currentUserId)
+          .maybeSingle(),
+        supabase
+          .from('app_settings')
+          .select(
+            'free_hype_allowance, premium_hype_allowance, free_tier_hypes, premium_tier_hypes, hype_refill_period'
+          )
+          .eq('id', 1)
+          .maybeSingle()
+      ]);
+
+      if (error) throw error;
+      if (!profile) return;
+
+      const premiumStatus = Boolean(profile.is_premium);
+      setIsPremium(premiumStatus);
+
+      const freeAllowance = Number(
+        settings?.free_hype_allowance ?? settings?.free_tier_hypes ?? 1
+      );
+      const proAllowance = Number(
+        settings?.premium_hype_allowance ?? settings?.premium_tier_hypes ?? 3
+      );
+      const refillPeriod = settings?.hype_refill_period || 'weekly';
+      const tierAllowance = premiumStatus ? proAllowance : freeAllowance;
+      const tierRolloverCap = premiumStatus ? PREMIUM_ROLLOVER_CAP : FREE_ROLLOVER_CAP;
+
+      // Canonical Active & Vaulted balances
+      const rawActive =
+        profile.hypes_remaining !== null && profile.hypes_remaining !== undefined
+          ? Number(profile.hypes_remaining)
+          : profile.super_hypes_left !== null && profile.super_hypes_left !== undefined
+          ? Number(profile.super_hypes_left)
+          : tierAllowance;
+      const currentActive = Math.max(0, rawActive);
+      const currentVaulted = Math.max(0, Number(profile.vaulted_hypes || 0));
+
+      setVaultedHypes(currentVaulted);
+
+      const lastSaturday = getLastSaturdayUTC();
+      const lastResetDate = profile.last_hype_reset ? new Date(profile.last_hype_reset) : null;
+
+      let needsRefill = false;
+      if (refillPeriod === 'weekly') {
+        if (!lastResetDate || lastResetDate < lastSaturday) {
+          needsRefill = true;
+        }
+      } else if (refillPeriod === 'monthly') {
+        const now = new Date();
+        const firstOfMonth = new Date(
+          Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0, 0)
+        );
+        if (!lastResetDate || lastResetDate < firstOfMonth) {
+          needsRefill = true;
+        }
+      }
+
+      if (needsRefill) {
+        const nowIso = new Date().toISOString();
+        // Rollover unspent Active Hypes up to the tier cap (5 Free / 10 PLUS).
+        // If a user already has more than the cap from an older airdrop, never reduce their balance.
+        const rolledOverActive =
+          currentActive >= tierRolloverCap
+            ? currentActive
+            : Math.min(tierRolloverCap, currentActive + tierAllowance);
+
+        await supabase
+          .from('profiles')
+          .update({
+            hypes_remaining: rolledOverActive,
+            super_hypes_left: rolledOverActive,
+            last_hype_reset: nowIso
+          })
+          .eq('id', currentUserId);
+
+        setHypesRemaining(rolledOverActive);
+      } else {
+        // Keep super_hypes_left and hypes_remaining strictly identical
+        if (profile.super_hypes_left !== currentActive) {
+          await supabase
+            .from('profiles')
+            .update({
+              hypes_remaining: currentActive,
+              super_hypes_left: currentActive
+            })
+            .eq('id', currentUserId);
+        }
+        setHypesRemaining(currentActive);
+      }
+    } catch (err) {
+      console.error('Failed to sync economy:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  const refreshEconomy = useCallback(async () => {
+    try {
+      const {
+        data: { session },
+        error
+      } = await supabase.auth.getSession();
+      if (error) console.error('Session error:', error);
+
+      if (session?.user) {
+        setUserId(session.user.id);
+        await syncEconomy(session.user.id);
+      } else {
+        setUserId(null);
+        setHypesRemaining(0);
+        setVaultedHypes(0);
+        setIsLoading(false);
+      }
+    } catch (err) {
+      console.error('Error refreshing economy:', err);
+      setIsLoading(false);
+    }
+  }, [syncEconomy]);
+
+  useEffect(() => {
+    refreshEconomy();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        const uid = session.user.id;
+        setUserId(uid);
+        setTimeout(() => {
+          syncEconomy(uid);
+        }, 0);
+      } else {
+        setUserId(null);
+        setHypesRemaining(0);
+        setVaultedHypes(0);
+        setIsLoading(false);
+      }
+    });
+
+    const handleProfileUpdated = () => {
+      if (userId) {
+        syncEconomy(userId);
+      } else {
+        refreshEconomy();
+      }
+    };
+
+    window.addEventListener('profileUpdated', handleProfileUpdated);
+    return () => {
+      authListener.subscription.unsubscribe();
+      window.removeEventListener('profileUpdated', handleProfileUpdated);
+    };
+  }, [refreshEconomy, syncEconomy, userId]);
+
+  // Standard Hype Logic (Chapters, Characters, Creators, Series)
+  // Priority 1: Spend Active Weekly Hypes (Orange). Priority 2: Spend Vaulted Hypes.
+  const spendHype = async (
+    targetType: 'chapter' | 'character' | 'creator' | 'series',
+    targetId: string | number,
+    seriesSlug?: string
+  ): Promise<boolean> => {
+    if (!userId || hypesRemaining + vaultedHypes <= 0) return false;
+
+    const spendingActive = hypesRemaining > 0;
+    if (spendingActive) {
+      setHypesRemaining(prev => Math.max(0, prev - 1));
+    } else {
+      setVaultedHypes(prev => Math.max(0, prev - 1));
+    }
+
+    try {
+      // 1. Insert the Hype Record
+      const { error: insertError } = await supabase.from('hypes').insert([
+        {
+          user_id: userId,
+          target_type: targetType,
+          target_id: String(targetId)
+        }
+      ]);
+      if (insertError) throw insertError;
+
+      // 2. Fetch ground-truth profile balances
+      const { data: profile, error: profileFetchError } = await supabase
+        .from('profiles')
+        .select('total_hypes, fandom_score, super_hypes_left, hypes_remaining, vaulted_hypes, is_premium')
+        .eq('id', userId)
+        .single();
+      if (profileFetchError) throw profileFetchError;
+
+      if (profile) {
+        const dbActive = Math.max(
+          0,
+          Number(profile.hypes_remaining ?? profile.super_hypes_left ?? 0)
+        );
+        const dbVaulted = Math.max(0, Number(profile.vaulted_hypes || 0));
+
+        let nextActive = dbActive;
+        let nextVaulted = dbVaulted;
+
+        if (dbActive > 0) {
+          nextActive = dbActive - 1;
+        } else if (dbVaulted > 0) {
+          nextVaulted = dbVaulted - 1;
+        } else {
+          throw new Error('Insufficient Hype balance in database.');
+        }
+
+        const { error: updateError } = await supabase
+          .from('profiles')
+          .update({
+            total_hypes: Number(profile.total_hypes || 0) + 1,
+            fandom_score: Number(profile.fandom_score || 0) + 5,
+            hypes_remaining: nextActive,
+            super_hypes_left: nextActive,
+            vaulted_hypes: nextVaulted
+          })
+          .eq('id', userId);
+        if (updateError) throw updateError;
+
+        setHypesRemaining(nextActive);
+        setVaultedHypes(nextVaulted);
+      }
+
+      // 3. Update series leaderboard stats (+5)
+      const resolvedSeriesSlug =
+        seriesSlug || (targetType === 'series' ? String(targetId) : undefined);
+      if (resolvedSeriesSlug) {
+        const { data: seriesData, error: seriesFetchError } = await supabase
+          .from('series')
+          .select('weekly_hype, total_hype')
+          .eq('slug', resolvedSeriesSlug)
+          .maybeSingle();
+
+        if (!seriesFetchError && seriesData) {
+          await supabase
+            .from('series')
+            .update({
+              weekly_hype: Number(seriesData.weekly_hype || 0) + 5,
+              total_hype: Number(seriesData.total_hype || 0) + 5
+            })
+            .eq('slug', resolvedSeriesSlug);
+        }
+      }
+
+      window.dispatchEvent(new Event('profileUpdated'));
+      return true;
+    } catch (e) {
+      console.error('Database rejection on spendHype:', e);
+      if (spendingActive) {
+        setHypesRemaining(prev => prev + 1);
+      } else {
+        setVaultedHypes(prev => prev + 1);
+      }
+      return false;
+    }
+  };
+
+  // Super Hype Logic (Main Series Hype Button)
+  // Priority 1: Spend Active Weekly Hypes (Orange). Priority 2: Spend Vaulted Hypes.
+  const spendSuperHype = async (seriesSlug: string): Promise<boolean> => {
+    if (!userId || hypesRemaining + vaultedHypes <= 0) return false;
+
+    const spendingActive = hypesRemaining > 0;
+    if (spendingActive) {
+      setHypesRemaining(prev => Math.max(0, prev - 1));
+    } else {
+      setVaultedHypes(prev => Math.max(0, prev - 1));
+    }
+
+    try {
+      // 1. Insert into super_hypes (for Monthly Big 3) AND hypes (for Weekly Series Polls)
+      const { error: insertError } = await supabase.from('super_hypes').insert([
+        {
+          user_id: userId,
+          series_slug: seriesSlug
+        }
+      ]);
+      if (insertError) throw insertError;
+
+      await supabase.from('hypes').insert([
+        {
+          user_id: userId,
+          target_type: 'series',
+          target_id: String(seriesSlug)
+        }
+      ]);
+
+      // 2. Fetch ground-truth profile balances
+      const { data: profile, error: profileFetchError } = await supabase
+        .from('profiles')
+        .select(
+          'super_hypes, total_hypes, fandom_score, super_hypes_left, hypes_remaining, vaulted_hypes, is_premium'
+        )
+        .eq('id', userId)
+        .single();
+      if (profileFetchError) throw profileFetchError;
+
+      if (profile) {
+        const dbActive = Math.max(
+          0,
+          Number(profile.hypes_remaining ?? profile.super_hypes_left ?? 0)
+        );
+        const dbVaulted = Math.max(0, Number(profile.vaulted_hypes || 0));
+
+        let nextActive = dbActive;
+        let nextVaulted = dbVaulted;
+
+        if (dbActive > 0) {
+          nextActive = dbActive - 1;
+        } else if (dbVaulted > 0) {
+          nextVaulted = dbVaulted - 1;
+        } else {
+          throw new Error('Insufficient Hype balance in database.');
+        }
+
+        const { error: updateError } = await supabase
+          .from('profiles')
+          .update({
+            super_hypes: Number(profile.super_hypes || 0) + 1,
+            total_hypes: Number(profile.total_hypes || 0) + 1,
+            fandom_score: Number(profile.fandom_score || 0) + 10,
+            hypes_remaining: nextActive,
+            super_hypes_left: nextActive,
+            vaulted_hypes: nextVaulted
+          })
+          .eq('id', userId);
+        if (updateError) throw updateError;
+
+        setHypesRemaining(nextActive);
+        setVaultedHypes(nextVaulted);
+      }
+
+      // 3. Update series weekly_hype and total_hype (+10)
+      const { data: seriesData } = await supabase
+        .from('series')
+        .select('weekly_hype, total_hype')
+        .eq('slug', seriesSlug)
+        .maybeSingle();
+
+      if (seriesData) {
+        await supabase
+          .from('series')
+          .update({
+            weekly_hype: Number(seriesData.weekly_hype || 0) + 10,
+            total_hype: Number(seriesData.total_hype || 0) + 10
+          })
+          .eq('slug', seriesSlug);
+      }
+
+      window.dispatchEvent(new Event('profileUpdated'));
+      return true;
+    } catch (e) {
+      console.error('Database rejection on spendSuperHype:', e);
+      if (spendingActive) {
+        setHypesRemaining(prev => prev + 1);
+      } else {
+        setVaultedHypes(prev => prev + 1);
+      }
+      return false;
+    }
+  };
+
+  const totalAvailableHypes = hypesRemaining + vaultedHypes;
+  const rolloverCap = isPremium ? PREMIUM_ROLLOVER_CAP : FREE_ROLLOVER_CAP;
+
+  return (
+    <HypeEconomyContext.Provider
+      value={{
+        hypesRemaining,
+        vaultedHypes,
+        totalAvailableHypes,
+        rolloverCap,
+        isLoading,
+        isPremium,
+        spendHype,
+        spendSuperHype,
+        refreshEconomy
+      }}
+    >
+      {children}
+    </HypeEconomyContext.Provider>
+  );
+};
+
+export const useHypeEconomy = () => {
+  const context = useContext(HypeEconomyContext);
+  if (context === undefined) {
+    throw new Error('useHypeEconomy must be used within a HypeEconomyProvider');
+  }
+  return context;
+};
+
+================
+File: src/oneshotWednesday.tsx
+================
+// src/oneshotWednesday.ts
+
+export const PLUS_EARLY_ACCESS_MS = 12 * 60 * 60 * 1000; // 12 Hours in milliseconds
+export const ONESHOT_DEBUT_WINDOW_MS = 2 * 24 * 60 * 60 * 1000; // 48 Hours (2 Days) in milliseconds
+
+export const isCompletedRunSeries = (series: any, seriesList?: any[]): boolean => {
+  if (!series) return false;
+
+  const matchedFromList = seriesList?.find(
+    (s: any) => s.slug && series.slug && String(s.slug).toLowerCase() === String(series.slug).toLowerCase()
+  );
+
+  const effectiveHomeSection = String(
+    series.home_section ?? matchedFromList?.home_section ?? ''
+  )
+    .trim()
+    .toLowerCase();
+
+  const titleLower = String(series.title ?? matchedFromList?.title ?? '').toLowerCase();
+  const slugLower = String(series.slug ?? matchedFromList?.slug ?? '').toLowerCase();
+
+  return (
+    Boolean(series.is_completed_run) ||
+    effectiveHomeSection === 'completed runs' ||
+    effectiveHomeSection === 'completed run' ||
+    titleLower.includes('oneshot') ||
+    titleLower.includes('one-shot') ||
+    slugLower.includes('oneshot') ||
+    slugLower.includes('one-shot')
+  );
+};
+
+// Helper: Calculates the exact end timestamp (ms) of a One-Shot Debut.
+// Standard debuts last 48 hours. Thursday (Holiday / Thanksgiving) debuts run through Monday 11:59:59 PM EST (locking Tuesday 12:00 AM EST).
+export const getOneShotDebutEndMs = (debutStartMs: number): number => {
+  try {
+    const estString = new Date(debutStartMs).toLocaleString('en-US', { timeZone: 'America/New_York' });
+    const estStart = new Date(estString);
+
+    // 4 = Thursday in America/New_York (e.g. Thanksgiving 11/26 -> Locks Tuesday 12/1 at 12:00 AM EST)
+    if (estStart.getDay() === 4) {
+      const estEndMondayNight = new Date(estStart);
+      estEndMondayNight.setDate(estStart.getDate() + 4); // Thursday + 4 days = Monday
+      estEndMondayNight.setHours(23, 59, 59, 999);
+      const diffMs = estEndMondayNight.getTime() - estStart.getTime();
+      if (diffMs > ONESHOT_DEBUT_WINDOW_MS) {
+        return debutStartMs + diffMs;
+      }
+    }
+  } catch {
+    // Fallback to standard 48h window
+  }
+  return debutStartMs + ONESHOT_DEBUT_WINDOW_MS;
+};
+
+// Helper: Returns a future scheduled debut start timestamp (in ms) if publish_at is still in the future
+export const getScheduledOneShotDebutFutureMs = (series: any, seriesList?: any[]): number | null => {
+  if (!series || !isCompletedRunSeries(series, seriesList)) return null;
+  const matchedFromList = seriesList?.find(
+    (s: any) => s.slug && series.slug && String(s.slug).toLowerCase() === String(series.slug).toLowerCase()
+  );
+  const pubIso = series.publish_at || matchedFromList?.publish_at;
+  if (!pubIso) return null;
+  const ms = new Date(pubIso).getTime();
+  if (!isNaN(ms) && ms > Date.now() + 60000) {
+    return ms;
+  }
+  return null;
+};
+
+// Helper: Finds the valid debut start timestamp
+export const getOneShotDebutStartMs = (series: any, seriesList?: any[]): number | null => {
+  if (!series || !isCompletedRunSeries(series, seriesList)) return null;
+
+  const matchedFromList = seriesList?.find(
+    (s: any) => s.slug && series.slug && String(s.slug).toLowerCase() === String(series.slug).toLowerCase()
+  );
+
+  const now = Date.now();
+  const explicitPublishAt = series.publish_at || matchedFromList?.publish_at;
+
+  // If publish_at is explicitly set, ONLY evaluate publish_at (never fall back to updated_at while waiting for a future debut!)
+  if (explicitPublishAt) {
+    const pubMs = new Date(explicitPublishAt).getTime();
+    if (!isNaN(pubMs)) {
+      const endMs = getOneShotDebutEndMs(pubMs);
+      if (now >= pubMs - 60000 && now < endMs) {
+        return pubMs;
+      }
+      return null;
+    }
+  }
+
+  const fallbackCandidates = [series.created_at, matchedFromList?.created_at].filter(Boolean);
+  for (const iso of fallbackCandidates) {
+    const ms = new Date(iso).getTime();
+    if (!isNaN(ms)) {
+      const endMs = getOneShotDebutEndMs(ms);
+      if (now >= ms - 60000 && now < endMs) {
+        return ms;
+      }
+    }
+  }
+
+  return null;
+};
+
+// Checks if a Completed Run / One-Shot is currently inside its free Debut window
+export const isInOneShotDebutWindow = (series: any, seriesList?: any[]): boolean => {
+  return getOneShotDebutStartMs(series, seriesList) !== null;
+};
+
+// Returns live remaining milliseconds for an active OSW unlock (0 when expired)
+export const getOneShotRemainingMs = (series?: any, seriesList?: any[]): number => {
+  const debutStartMs = series ? getOneShotDebutStartMs(series, seriesList) : null;
+  if (debutStartMs !== null) {
+    const debutEndMs = getOneShotDebutEndMs(debutStartMs);
+    return Math.max(0, debutEndMs - Date.now());
+  }
+
+  if (!isCurrentlyWednesdayEST()) return 0;
+
+  try {
+    const estString = new Date().toLocaleString('en-US', { timeZone: 'America/New_York' });
+    const estNow = new Date(estString);
+    const endOfWednesday = new Date(estNow);
+    endOfWednesday.setHours(23, 59, 59, 999);
+    return Math.max(0, endOfWednesday.getTime() - estNow.getTime());
+  } catch {
+    return 0;
+  }
+};
+
+// Returns live countdown string ("4d 14h 05m" or "47h 12m 05s") for an active Debut Window OR Wednesday 11:59:59 PM EST
+export const getOneShotFreeCountdown = (series?: any, seriesList?: any[]): string => {
+  const debutStartMs = series ? getOneShotDebutStartMs(series, seriesList) : null;
+  if (debutStartMs !== null) {
+    const debutEndMs = getOneShotDebutEndMs(debutStartMs);
+    const diffMs = Math.max(0, debutEndMs - Date.now());
+
+    const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
+    const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+    const seconds = Math.floor((diffMs % (1000 * 60)) / 1000);
+
+    if (totalHours >= 48) {
+      const days = Math.floor(totalHours / 24);
+      const remHours = totalHours % 24;
+      return `${days}d ${remHours}h ${String(minutes).padStart(2, '0')}m`;
+    }
+
+    const h = String(totalHours).padStart(2, '0');
+    const m = String(minutes).padStart(2, '0');
+    const s = String(seconds).padStart(2, '0');
+    return `${h}h ${m}m ${s}s`;
+  }
+
+  return getWednesdayCountdownEST();
+};
+
+// Checks if it is currently Wednesday in US Eastern Time (America/New_York)
+export const isCurrentlyWednesdayEST = (): boolean => {
+  try {
+    const estString = new Date().toLocaleString('en-US', { timeZone: 'America/New_York' });
+    const estDate = new Date(estString);
+    return estDate.getDay() === 3; // 0 = Sun, 1 = Mon, 2 = Tue, 3 = Wednesday
+  } catch {
+    return new Date().getDay() === 3;
+  }
+};
+
+// Returns live countdown string ("14h 22m 05s") until Wednesday 11:59:59 PM EST
+export const getWednesdayCountdownEST = (): string => {
+  try {
+    const estString = new Date().toLocaleString('en-US', { timeZone: 'America/New_York' });
+    const estNow = new Date(estString);
+
+    const endOfWednesday = new Date(estNow);
+    endOfWednesday.setHours(23, 59, 59, 999);
+
+    const diffMs = Math.max(0, endOfWednesday.getTime() - estNow.getTime());
+    const hours = Math.floor(diffMs / (1000 * 60 * 60));
+    const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+    const seconds = Math.floor((diffMs % (1000 * 60)) / 1000);
+
+    const h = String(hours).padStart(2, '0');
+    const m = String(minutes).padStart(2, '0');
+    const s = String(seconds).padStart(2, '0');
+
+    return `${h}h ${m}m ${s}s`;
+  } catch {
+    return '24h';
+  }
+};
+
+// Deterministically picks 1 Completed Run per week so it cycles through every title 1 week at a time
+export const getOneShotWednesdaySeries = (seriesList: any[]): any | null => {
+  const completedRuns = (seriesList || [])
+    .filter((s: any) => isCompletedRunSeries(s, seriesList) && !s.is_hidden)
+    .sort((a: any, b: any) => {
+      const orderDiff = (a.display_order || 99) - (b.display_order || 99);
+      if (orderDiff !== 0) return orderDiff;
+      return String(a.slug || '').localeCompare(String(b.slug || ''));
+    });
+
+  if (completedRuns.length === 0) return null;
+
+  // Anchor epoch: Wednesday, Oct 28, 2026 @ 00:00:00 EDT
+  const estNowStr = new Date().toLocaleString('en-US', { timeZone: 'America/New_York' });
+  const estNow = new Date(estNowStr).getTime();
+  const anchorTime = new Date('2026-10-28T00:00:00').getTime();
+
+  const weeksSinceAnchor = Math.max(0, Math.floor((estNow - anchorTime) / (7 * 24 * 60 * 60 * 1000)));
+  const activeIndex = weeksSinceAnchor % completedRuns.length;
+
+  return completedRuns[activeIndex];
+};
+
+// Returns true if the series is unlocked for free today (either via Debut window OR Wednesday OSW rotation)
+export const isActiveOneShotWednesday = (series: any, seriesList: any[]): boolean => {
+  if (!series || !isCompletedRunSeries(series, seriesList)) return false;
+
+  // 1. Check if the series is inside its free Debut window (48h standard, or Thu -> Mon night holiday run)
+  if (isInOneShotDebutWindow(series, seriesList)) {
+    return true;
+  }
+
+  // 2. Otherwise check if today is Wednesday EST and this series is the weekly OSW spotlight
+  if (!isCurrentlyWednesdayEST()) return false;
+  const spotlight = getOneShotWednesdaySeries(seriesList);
+  return Boolean(spotlight && spotlight.slug === series.slug);
+};
+
+// Returns ONLY currently unlocked One-Shot Wednesday stories (automatically empty once the timer expires!)
+export const getActiveOneShotWednesdayUnlockedStories = (seriesList: any[]): any[] => {
+  if (!Array.isArray(seriesList) || seriesList.length === 0) return [];
+
+  return seriesList
+    .filter(
+      (s: any) =>
+        !s.is_hidden &&
+        isActiveOneShotWednesday(s, seriesList) &&
+        getOneShotRemainingMs(s, seriesList) > 0
+    )
+    .map((s: any) => {
+      const countdown = getOneShotFreeCountdown(s, seriesList);
+      const isDebut = isInOneShotDebutWindow(s, seriesList);
+      return {
+        ...s,
+        isOswSpotlightCard: true,
+        oswTimerText: countdown,
+        oswBadgeLabel: isDebut ? `⚡ FREE DEBUT • ${countdown}` : `⚡ FREE OSW • ${countdown}`
+      };
+    });
+};
+
+// Returns true if the chapter is released for the current user tier (PLUS gets chapters 12 hours early!)
+export const isChapterReleasedForUser = (
+  publishAt?: string | null,
+  isPlusUser: boolean = false
+): boolean => {
+  if (!publishAt) return true;
+  const releaseTime = new Date(publishAt).getTime();
+  const now = Date.now();
+  if (isPlusUser) {
+    return releaseTime - PLUS_EARLY_ACCESS_MS <= now;
+  }
+  return releaseTime <= now;
+};
+
+// Returns true if a chapter is currently inside its 12-hour PLUS Early Access window
+export const isInPlusEarlyAccessWindow = (publishAt?: string | null): boolean => {
+  if (!publishAt) return false;
+  const releaseTime = new Date(publishAt).getTime();
+  const now = Date.now();
+  return now < releaseTime && now >= releaseTime - PLUS_EARLY_ACCESS_MS;
+};
+
+// Calculates how many days/hours remain until a series' next scheduled chapter drop
+export const getNextScheduledChapterBadge = (
+  nextPublishAtIso?: string | null,
+  isPlusUser: boolean = false
+): { badgeText: string; shortText: string; daysLeft: number; isSoon: boolean } | null => {
+  if (!nextPublishAtIso) return null;
+  const rawReleaseMs = new Date(nextPublishAtIso).getTime();
+  if (isNaN(rawReleaseMs)) return null;
+
+  // PLUS subscribers unlock the chapter 12 hours earlier than standard users
+  const effectiveReleaseMs = isPlusUser ? rawReleaseMs - PLUS_EARLY_ACCESS_MS : rawReleaseMs;
+  const diffMs = effectiveReleaseMs - Date.now();
+
+  if (diffMs <= 0) return null;
+
+  const totalHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const totalDays = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
+
+  if (totalHours < 24) {
+    const mins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+    const timeStr = totalHours > 0 ? `${totalHours}H ${mins}M` : `${Math.max(1, mins)}M`;
+    return {
+      badgeText: isPlusUser ? `⚡ PLUS DROP IN ${timeStr}` : `NEXT CH: IN ${timeStr}`,
+      shortText: `Next Ch in ${timeStr}`,
+      daysLeft: 0,
+      isSoon: true
+    };
+  }
+
+  if (totalDays === 1) {
+    return {
+      badgeText: isPlusUser ? '⚡ PLUS DROP TOMORROW' : 'NEXT CH: TOMORROW',
+      shortText: 'Next Ch Tomorrow',
+      daysLeft: 1,
+      isSoon: true
+    };
+  }
+
+  return {
+    badgeText: `NEXT CH: ${totalDays} DAYS`,
+    shortText: `Next Ch in ${totalDays} Days`,
+    daysLeft: totalDays,
+    isSoon: totalDays <= 3
+  };
+};
+// Generates the upcoming N Wednesdays of One-Shot Wednesday picks so admins can notify creators ahead of time!
+export const getUpcomingOneShotWednesdaySchedule = (allSeries: any[], weeksCount: number = 12) => {
+  const results: { weekIndex: number; dateIso: string; dateLabel: string; series: any }[] = [];
+  const RealDate = globalThis.Date;
+  const now = new RealDate();
+  const cursor = new RealDate(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+  while (cursor.getDay() !== 3) {
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  for (let i = 0; i < weeksCount; i++) {
+    const wedDate = new RealDate(cursor.getTime() + i * 7 * 24 * 60 * 60 * 1000);
+    const simIso = wedDate.getFullYear() + '-' + String(wedDate.getMonth() + 1).padStart(2, '0') + '-' + String(wedDate.getDate()).padStart(2, '0') + 'T14:00:00-05:00';
+    const simMs = new RealDate(simIso).getTime();
+    let pick: any = null;
+    try {
+      const MockDate: any = function (...args: any[]) {
+        if (args.length === 0) return new RealDate(simMs);
+        // @ts-ignore
+        return new RealDate(...args);
+      };
+      MockDate.now = () => simMs;
+      MockDate.parse = RealDate.parse;
+      MockDate.UTC = RealDate.UTC;
+      MockDate.prototype = RealDate.prototype;
+      globalThis.Date = MockDate;
+      pick = (getOneShotWednesdaySeries as any)(allSeries, new RealDate(simMs));
+    } finally {
+      globalThis.Date = RealDate;
+    }
+    results.push({
+      weekIndex: i + 1,
+      dateIso: simIso.slice(0, 10),
+      dateLabel: wedDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
+      series: pick
+    });
+  }
+  return results;
+};
+
+================
+File: vite.config.ts
+================
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: [
+        'favicon.ico',
+        'apple-touch-icon.png',
+        'masked-icon.svg',
+        'ads.txt',
+        'robots.txt'
+      ],
+      manifest: {
+        name: 'Saturday AM - Manga Hype',
+        short_name: 'Saturday AM',
+        description: 'Read original diverse manga online with Saturday AM.',
+        theme_color: '#000000',
+        background_color: '#000000',
+        display: 'standalone',
+        orientation: 'portrait',
+        scope: '/',
+        start_url: '/',
+        icons: [
+          {
+            src: 'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/pwa-192x192-v4.png?v=4',
+            sizes: '192x192',
+            type: 'image/png',
+            purpose: 'any maskable'
+          },
+          {
+            src: 'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/pwa-512x512-v4.png?v=4',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'any maskable'
+          }
+        ]
+      },
+      workbox: {
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}'],
+        navigateFallback: '/index.html',
+        navigateFallbackDenylist: [
+          /^\/share/,
+          /^\/api/,
+          /^\/ads\.txt$/,
+          /^\/robots\.txt$/,
+          /^\/sitemap\.xml$/
+        ],
+        runtimeCaching: [
+          {
+            urlPattern:
+              /^https:\/\/pub-180171f859f64aa7aadb7001a6b96e65\.r2\.dev\/.*\.(?:png|jpg|jpeg|webp|svg|gif)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'saturday-am-r2-images',
+              expiration: {
+                maxEntries: 350,
+                maxAgeSeconds: 30 * 24 * 60 * 60 // 30 Days
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          },
+          {
+            urlPattern: /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'google-fonts-cache',
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 365 * 24 * 60 * 60 // 1 Year
+              },
+              cacheableResponse: {
+                statuses: [0, 200]
+              }
+            }
+          }
+        ]
+      }
+    })
+  ],
+  build: {
+    target: 'es2020',
+    cssCodeSplit: true,
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return;
+          if (id.includes('@aws-sdk') || id.includes('smithy') || id.includes('react-easy-crop')) {
+            return 'vendor-admin-upload';
+          }
+          if (id.includes('@supabase')) {
+            return 'vendor-supabase';
+          }
+          if (id.includes('lucide-react')) {
+            return 'vendor-icons';
+          }
+          if (id.includes('react-virtuoso') || id.includes('react-zoom-pan-pinch')) {
+            return 'vendor-reader-ui';
+          }
+          if (id.includes('react-dom') || id.includes('react/')) {
+            return 'vendor-react';
+          }
+        }
+      }
+    }
+  }
+});
+
+================
+File: index.html
+================
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    
+    <!-- Google AdSense Site Ownership Verification & Script -->
+    <meta name="google-adsense-account" content="ca-pub-9093097155970047" />
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9093097155970047" crossorigin="anonymous"></script>
+
+    <!-- Standard Favicon -->
+    <link rel="icon" type="image/png" href="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/pwa-512x512-v4.png?v=4" />
+    
+    <!-- Apple Touch Icon (iOS Home Screen) -->
+    <link rel="apple-touch-icon" href="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/pwa-512x512-v4.png?v=4" />
+    
+    <!-- iOS & Android PWA Standalone Support -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Saturday AM" />
+
+    <!-- Canonical URL & Crawler Directives -->
+    <link rel="canonical" href="https://www.mangahype.com/" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#000000" />
+    <title>Saturday AM App - Read Diverse Manga Online</title>
+    
+    <!-- Comprehensive Meta Description for Search Engine Indexing -->
+    <meta name="description" content="Read original diverse manga online with Saturday AM. Explore Apple Black, Clock Striker, Bully Eater, Hammer, Underground, Gun+Bone, Orisha, Oblivion Rouge, and more by global creators." />
+    
+    <!-- Early Preconnects to Cloudflare R2 CDN, Supabase, and Google Fonts -->
+    <link rel="preconnect" href="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev" crossorigin />
+    <link rel="preconnect" href="https://zcadkovymrnjpjaxvnao.supabase.co" crossorigin />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Unbounded:ital,wght@0,700;0,800;0,900;1,700;1,800;1,900&display=swap" rel="stylesheet" />
+
+    <!-- Preload the Hype Flame Loader Image so it renders instantaneously -->
+    <link rel="preload" as="image" href="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png" />
+
+    <!-- OpenGraph & Social Preview Meta Tags -->
+    <meta property="og:site_name" content="Saturday AM - Manga Hype" />
+    <meta property="og:title" content="Saturday AM - Manga Hype" />
+    <meta property="og:description" content="Read original diverse manga online with Saturday AM. Discover Apple Black, Clock Striker, Bully Eater, Hammer, Underground, and 30+ flagship series from global creators." />
+    <meta property="og:image" content="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20load%20screen.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:url" content="https://www.mangahype.com/" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Saturday AM - Manga Hype" />
+    <meta name="twitter:description" content="Read original diverse manga online with Saturday AM. Discover Apple Black, Clock Striker, Bully Eater, Hammer, Underground, and 30+ flagship series from global creators." />
+    <meta name="twitter:image" content="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20load%20screen.jpg" />
+
+    <!-- Early Global Event Listener for PWA Installation -->
+    <script>
+      window.deferredPrompt = null;
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        window.deferredPrompt = e;
+        localStorage.removeItem('am_pwa_installed');
+        window.dispatchEvent(new Event('pwa-install-ready'));
+      });
+
+      window.addEventListener('appinstalled', () => {
+        window.deferredPrompt = null;
+        localStorage.setItem('am_pwa_installed', 'true');
+      });
+    </script>
+
+    <!-- Schema.org JSON-LD Structured Data for Brand, Sitelinks & Full Manga Catalog -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://www.mangahype.com/#organization",
+          "name": "Saturday AM",
+          "alternateName": "Saturday AM Manga Hype",
+          "url": "https://www.mangahype.com/",
+          "logo": "https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/pwa-512x512-v4.png?v=4",
+          "sameAs": [
+            "https://www.saturday-am.com",
+            "https://shopsaturdayam.com"
+          ]
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://www.mangahype.com/#website",
+          "url": "https://www.mangahype.com/",
+          "name": "Saturday AM - Manga Hype",
+          "publisher": { "@id": "https://www.mangahype.com/#organization" },
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://www.mangahype.com/browse?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+          }
+        },
+        {
+          "@type": "WebApplication",
+          "name": "Saturday AM - Manga Hype",
+          "url": "https://www.mangahype.com/",
+          "applicationCategory": "EntertainmentApplication",
+          "operatingSystem": "All",
+          "description": "Digital manga reader featuring original diverse shonen manga from creators worldwide.",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          "hasPart": [
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Apple Black",
+              "url": "https://www.mangahype.com/series/apple-black",
+              "author": { "@type": "Person", "name": "Odunze Oguguo", "alternateName": "Whyt Manga" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Clock Striker",
+              "url": "https://www.mangahype.com/series/clock-striker",
+              "author": [
+                { "@type": "Person", "name": "Frederick L. Jones" },
+                { "@type": "Person", "name": "Issaka Galadima" }
+              ]
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Bully Eater",
+              "url": "https://www.mangahype.com/series/bully-eater",
+              "author": { "@type": "Person", "name": "Raymond Brown" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Hammer",
+              "url": "https://www.mangahype.com/series/hammer",
+              "author": { "@type": "Person", "name": "JeyOdin" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Underground",
+              "url": "https://www.mangahype.com/series/underground",
+              "author": { "@type": "Person", "name": "JR De Bard" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Oblivion Rouge",
+              "url": "https://www.mangahype.com/series/oblivion-rouge",
+              "author": { "@type": "Person", "name": "Pap Souleye Fall" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Orisha",
+              "url": "https://www.mangahype.com/series/orisha",
+              "author": { "@type": "Person", "name": "Huzayfa Umar", "alternateName": "Zayf" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Gun+Bone",
+              "url": "https://www.mangahype.com/series/gun-bone",
+              "author": { "@type": "Person", "name": "Erick Pedrucci" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "The Massively Multiplayer World of Ghosts (MMWOG)",
+              "url": "https://www.mangahype.com/series/mmwog",
+              "author": [
+                { "@type": "Person", "name": "Oscar Fong" },
+                { "@type": "Person", "name": "Frederick L. Jones" }
+              ]
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Redskin",
+              "url": "https://www.mangahype.com/series/redskin",
+              "author": { "@type": "Person", "name": "Yvan Soudy", "alternateName": "Staark" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Titan King",
+              "url": "https://www.mangahype.com/series/titan-king",
+              "author": { "@type": "Person", "name": "Tony Dawkins" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Soul Beat",
+              "url": "https://www.mangahype.com/series/soul-beat",
+              "author": { "@type": "Person", "name": "Morganne Walker" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Yellow Stringer",
+              "url": "https://www.mangahype.com/series/yellow-stringer",
+              "author": [
+                { "@type": "Person", "name": "Goeffrey Jean-Louis" },
+                { "@type": "Person", "name": "Frederick L. Jones" }
+              ]
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Fan-X-Boy",
+              "url": "https://www.mangahype.com/series/fan-x-boy",
+              "author": [
+                { "@type": "Person", "name": "Frank Simmonds" },
+                { "@type": "Person", "name": "Frederick L. Jones" }
+              ]
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Grimmheim",
+              "url": "https://www.mangahype.com/series/grimmheim",
+              "author": { "@type": "Person", "name": "Kristina Andabak" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Gunhild",
+              "url": "https://www.mangahype.com/series/gunhild",
+              "author": { "@type": "Person", "name": "Fred Tornager" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Henshin!",
+              "url": "https://www.mangahype.com/series/henshin",
+              "author": { "@type": "Person", "name": "Bon Idle" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Maximo: World Warrior",
+              "url": "https://www.mangahype.com/series/maximo",
+              "author": { "@type": "Person", "name": "Stefano Romano" }
+            },
+            {
+              "@type": "CreativeWorkSeries",
+              "name": "Zephyr",
+              "url": "https://www.mangahype.com/series/zephyr",
+              "author": { "@type": "Person", "name": "Staniel Russell" }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+  </head>
+  <body style="margin: 0; background-color: #000000;">
+    <div id="root">
+      <style>
+        @keyframes hype-pulse-glow {
+          0%, 100% { filter: drop-shadow(0 0 15px rgba(254,154,0,0.6)); transform: scale(1); }
+          50% { filter: drop-shadow(0 0 35px rgba(254,154,0,1)); transform: scale(1.06); }
+        }
+      </style>
+      <svg style="position: absolute; width: 0; height: 0; pointer-events: none;" aria-hidden="true">
+        <filter id="hype-flame-color" color-interpolation-filters="sRGB">
+          <feColorMatrix
+            type="matrix"
+            values="
+              0.004  0      0      0.996  0
+              0      0.396  0      0.604  0
+              0      0      1      0      0
+              0      0      0      1      0"
+          />
+        </filter>
+      </svg>
+      <div style="min-height: 100dvh; background-color: #000000; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 5rem; box-sizing: border-box;">
+        <div style="display: flex; align-items: center; justify-content: center; animation: hype-pulse-glow 2s ease-in-out infinite;">
+          <img 
+            src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png" 
+            alt="Saturday AM Loading" 
+            style="width: 7rem; height: 7rem; object-fit: contain; filter: url(#hype-flame-color);"
+          />
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+
+================
+File: src/App.tsx
+================
+import React, { useState, useEffect, useCallback, Suspense, lazy, useRef } from 'react';
+import { ArrowUp, X, Share, Menu, Download, Info, CheckCircle2, AlertTriangle, ShieldAlert } from 'lucide-react';
+import { supabase } from './supabase';
+import { Dropzone, ThumbnailCropperModal } from './Components/UploadTools';
+import { recordReferralClick, getActiveReferralAttribution } from './referralAttribution';
+
+// --- IMPORT OUR COMPONENTS ---
+import { FloatingPillNav } from './Components/FloatingPillNav';
+import { PrizeNotificationDot } from './Components/PrizeNotificationDot';
+import { HamburgerMenu } from './Components/HamburgerMenu';
+import { ShareModal } from './Components/ShareModal';
+import { PromoModal } from './Components/PromoModal';
+import { SplashIntro } from './Components/SplashIntro'; 
+import { GlobalHypeTracker } from './Components/GlobalHypeTracker';
+import { HypeEconomyProvider } from './HypeEconomyContext';
+import { useIntegrations } from "./Components/useIntegrations";
+
+// 1. Keep core UI and Modals loaded instantly
+import LoginModal from './Auth/LoginModal.tsx';
+import { GlobalFlexCard } from './Components/GlobalFlexCard';
+import { ReferralTrialBanner } from './Components/ReferralTrialBanner';
+import { CreatorOnboardingModal, hasAcceptedCreatorTerms } from './Components/CreatorOnboardingModal';
+
+const resolveLazyModule = (mod: any, preferredName?: string) => {
+  if (!mod) return { default: () => null };
+  if (preferredName && typeof mod[preferredName] === 'function') return { default: mod[preferredName] };
+  if (typeof mod.default === 'function') return { default: mod.default };
+  if (typeof mod.Subscription === 'function') return { default: mod.Subscription };
+  if (typeof mod.SubscriptionPage === 'function') return { default: mod.SubscriptionPage };
+  const firstExport = Object.values(mod).find(v => typeof v === 'function');
+  return { default: (firstExport as React.ComponentType<any>) || (() => null) };
+};
+
+// 2. Lazy Load the views safely
+const HomePage = lazy<React.ComponentType<any>>(() => import('./MainViews/HomePage').then(mod => resolveLazyModule(mod, 'HomePage')));
+const SeriesDetailPage = lazy<React.ComponentType<any>>(() => import('./MainViews/SeriesDetailPage').then(mod => resolveLazyModule(mod, 'SeriesDetailPage')));
+const AdminDashboard = lazy<React.ComponentType<any>>(() => import('./AmCommandCenter/AdminDashboard').then(mod => resolveLazyModule(mod, 'AdminDashboard')));
+const ShopifyAssetGen = lazy<React.ComponentType<any>>(() => import('./AmCommandCenter/ShopifyAssetGen').then(mod => resolveLazyModule(mod, 'ShopifyAssetGen')));
+const UserProfile = lazy<React.ComponentType<any>>(() => import('./VirtualProfile/UserProfile').then(mod => resolveLazyModule(mod, 'UserProfile')));
+const SubscriptionPage = lazy<React.ComponentType<any>>(() => import('./MainViews/Subscription.tsx').then(mod => resolveLazyModule(mod)));
+const AMNewsPage = lazy<React.ComponentType<any>>(() => import('./MainViews/AMNewsPage').then(mod => resolveLazyModule(mod, 'AMNewsPage')));
+const Shop = lazy<React.ComponentType<any>>(() => import('./MainViews/Shop').then(mod => resolveLazyModule(mod, 'Shop'))); 
+const LegalPages = lazy<React.ComponentType<any>>(() => import('./MainViews/LegalPages').then(mod => resolveLazyModule(mod, 'LegalPages'))); 
+const CharacterRoster = lazy<React.ComponentType<any>>(() => import('./MainViews/CharacterRoster').then(mod => resolveLazyModule(mod, 'CharacterRoster')));
+const CreatorsPage = lazy<React.ComponentType<any>>(() => import('./MainViews/CreatorsPage').then(mod => resolveLazyModule(mod, 'CreatorsPage')));
+const CreatorStudio = lazy<React.ComponentType<any>>(() => import('./MainViews/CreatorStudio').then(mod => resolveLazyModule(mod, 'CreatorStudio')));
+
+// 3. Lazy Load the views that use Default Exports
+const SettingsPage = lazy<React.ComponentType<any>>(() => import('./MainViews/Settings.tsx').then(mod => resolveLazyModule(mod)));
+const BingoBook = lazy<React.ComponentType<any>>(() => import('./VirtualProfile/BingoBook').then(mod => resolveLazyModule(mod)));
+const Favorites = lazy<React.ComponentType<any>>(() => import('./MainViews/MyFaves.tsx').then(mod => resolveLazyModule(mod)));
+const Browse = lazy<React.ComponentType<any>>(() => import('./MainViews/Browse.tsx').then(mod => resolveLazyModule(mod)));
+const Leaderboard = lazy<React.ComponentType<any>>(() => import('./MainViews/Leaderboard.tsx').then(mod => resolveLazyModule(mod)));
+
+// Authorized Saturday AM Admin Emails
+export const ADMIN_EMAILS = [
+  'odunze.oguguo@yahoo.com',
+  'saturday.editorial@gmail.com',
+  'demetrene.billups@gmail.com',
+  'publisher@saturday-am.com',
+  'rayme3000@gmail.com'
+];
+
+export const checkIsAdminUser = (userOrProfile: any, sessionEmail?: string): boolean => {
+  if (!userOrProfile && !sessionEmail) return false;
+  if (userOrProfile?.is_admin === true) return true;
+  const email = String(userOrProfile?.email || sessionEmail || '').trim().toLowerCase();
+  return ADMIN_EMAILS.includes(email);
+};
+
+export const getOrCreateVisitorId = (): string => {
+  try {
+    let vid = localStorage.getItem('am_visitor_id');
+    if (!vid) {
+      vid =
+        typeof crypto !== 'undefined' && crypto.randomUUID
+          ? `vis_${crypto.randomUUID()}`
+          : `vis_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+      localStorage.setItem('am_visitor_id', vid);
+    }
+    return vid;
+  } catch {
+    return `vis_anon_${Date.now()}`;
+  }
+};
+
+const TZ_TO_COUNTRY_FALLBACK: Record<string, { country: string; continent: string }> = {
+  'America/New_York': { country: 'US', continent: 'NA' },
+  'America/Chicago': { country: 'US', continent: 'NA' },
+  'America/Denver': { country: 'US', continent: 'NA' },
+  'America/Los_Angeles': { country: 'US', continent: 'NA' },
+  'America/Phoenix': { country: 'US', continent: 'NA' },
+  'America/Anchorage': { country: 'US', continent: 'NA' },
+  'Pacific/Honolulu': { country: 'US', continent: 'NA' },
+  'America/Toronto': { country: 'CA', continent: 'NA' },
+  'America/Vancouver': { country: 'CA', continent: 'NA' },
+  'America/Mexico_City': { country: 'MX', continent: 'NA' },
+  'America/Sao_Paulo': { country: 'BR', continent: 'SA' },
+  'Europe/London': { country: 'GB', continent: 'EU' },
+  'Europe/Paris': { country: 'FR', continent: 'EU' },
+  'Europe/Berlin': { country: 'DE', continent: 'EU' },
+  'Europe/Madrid': { country: 'ES', continent: 'EU' },
+  'Europe/Rome': { country: 'IT', continent: 'EU' },
+  'Europe/Amsterdam': { country: 'NL', continent: 'EU' },
+  'Africa/Lagos': { country: 'NG', continent: 'AF' },
+  'Africa/Accra': { country: 'GH', continent: 'AF' },
+  'Africa/Johannesburg': { country: 'ZA', continent: 'AF' },
+  'Africa/Nairobi': { country: 'KE', continent: 'AF' },
+  'Africa/Cairo': { country: 'EG', continent: 'AF' },
+  'Asia/Tokyo': { country: 'JP', continent: 'AS' },
+  'Asia/Seoul': { country: 'KR', continent: 'AS' },
+  'Asia/Manila': { country: 'PH', continent: 'AS' },
+  'Asia/Singapore': { country: 'SG', continent: 'AS' },
+  'Asia/Kolkata': { country: 'IN', continent: 'AS' },
+  'Australia/Sydney': { country: 'AU', continent: 'OC' },
+  'Pacific/Auckland': { country: 'NZ', continent: 'OC' }
+};
+
+export interface VisitorGeoInfo {
+  country: string;
+  continent: string;
+  region: string;
+  timezone: string;
+}
+
+let cachedGeoPromise: Promise<VisitorGeoInfo> | null = null;
+
+export const resolveVisitorGeo = (): Promise<VisitorGeoInfo> => {
+  if (cachedGeoPromise) return cachedGeoPromise;
+
+  cachedGeoPromise = (async () => {
+    const browserTz = (() => {
+      try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      } catch {
+        return '';
+      }
+    })();
+
+    try {
+      const saved = sessionStorage.getItem('am_visitor_geo_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed?.country) return parsed;
+      }
+    } catch {
+      // ignore storage read errors
+    }
+
+    try {
+      if (
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1'
+      ) {
+        const res = await fetch('/api/geo', { method: 'GET', credentials: 'same-origin' });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.country) {
+            const resolved: VisitorGeoInfo = {
+              country: String(data.country).toUpperCase(),
+              continent: String(data.continent || '').toUpperCase(),
+              region: String(data.region || ''),
+              timezone: String(data.timezone || browserTz)
+            };
+            try {
+              sessionStorage.setItem('am_visitor_geo_v1', JSON.stringify(resolved));
+            } catch {
+              // ignore
+            }
+            return resolved;
+          }
+        }
+      }
+    } catch {
+      // fall through to timezone inference
+    }
+
+    const tzGuess = TZ_TO_COUNTRY_FALLBACK[browserTz] || {
+      country: browserTz.startsWith('Europe/')
+        ? 'EU'
+        : browserTz.startsWith('Africa/')
+        ? 'NG'
+        : browserTz.startsWith('Asia/')
+        ? 'AS'
+        : browserTz.startsWith('Australia/')
+        ? 'AU'
+        : browserTz.startsWith('America/')
+        ? 'US'
+        : '',
+      continent: browserTz.startsWith('Europe/')
+        ? 'EU'
+        : browserTz.startsWith('Africa/')
+        ? 'AF'
+        : browserTz.startsWith('Asia/')
+        ? 'AS'
+        : browserTz.startsWith('Australia/') || browserTz.startsWith('Pacific/')
+        ? 'OC'
+        : browserTz.startsWith('America/')
+        ? 'NA'
+        : ''
+    };
+
+    const fallback: VisitorGeoInfo = {
+      country: tzGuess.country,
+      continent: tzGuess.continent,
+      region: '',
+      timezone: browserTz
+    };
+    try {
+      if (fallback.country) {
+        sessionStorage.setItem('am_visitor_geo_v1', JSON.stringify(fallback));
+      }
+    } catch {
+      // ignore
+    }
+    return fallback;
+  })();
+
+  return cachedGeoPromise;
+};
+
+const CLEAN_VIEW_ROUTES = [
+  'browse',
+  'creators',
+  'characters',
+  'leaderboard',
+  'news',
+  'shop',
+  'sub',
+  'legal',
+  'bingobook',
+  'ad-studio'
+];
+
+// Preserves active referral, item, search, chapter, or Stripe return params during history sync
+const buildCrawlableUrl = (view: string, seriesObj: any): string => {
+  let basePath = '/';
+  if (view === 'series' && seriesObj?.slug) {
+    basePath = `/series/${encodeURIComponent(seriesObj.slug)}`;
+  } else if (CLEAN_VIEW_ROUTES.includes(view)) {
+    basePath = `/${encodeURIComponent(view)}`;
+  }
+
+  try {
+    const currentParams = new URLSearchParams(window.location.search);
+    const preserved = new URLSearchParams();
+    const preservedKeys = [
+      'ref',
+      'referral',
+      'vip',
+      'invited_by',
+      'donation_status',
+      'amount',
+      'stripe_connected',
+      'acct',
+      'stripe_connect_error',
+      'store_product_success',
+      'bundle_status',
+      'bundle_id',
+      'status',
+      'sub_status'
+    ];
+
+    preservedKeys.forEach(k => {
+      const val = currentParams.get(k);
+      if (val) preserved.set(k, val);
+    });
+
+    if (view === 'creators' && currentParams.get('creator')) {
+      preserved.set('creator', currentParams.get('creator')!);
+    }
+    if (view === 'shop' && currentParams.get('item')) {
+      preserved.set('item', currentParams.get('item')!);
+    }
+    if (view === 'browse' && currentParams.get('q')) {
+      preserved.set('q', currentParams.get('q')!);
+    }
+    if (view === 'series' && currentParams.get('chapter')) {
+      preserved.set('chapter', currentParams.get('chapter')!);
+    }
+
+    const qs = preserved.toString();
+    return qs ? `${basePath}?${qs}` : basePath;
+  } catch {
+    return basePath;
+  }
+};
+
+class AppErrorBoundary extends React.Component<any, any> {
+  constructor(props: any) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error: any) {
+    try {
+      sessionStorage.setItem('currentView', 'home');
+      sessionStorage.removeItem('selectedSeries');
+    } catch {
+      // Ignore storage errors
+    }
+    return { hasError: true, error };
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-black text-white flex flex-col items-center justify-center p-6 text-center z-[9999] relative">
+          <h2 className="text-[#fe9a00] font-black text-3xl italic uppercase tracking-tighter mb-4">
+            System Glitch
+          </h2>
+          <p className="text-zinc-400 font-bold mb-8 max-w-md">
+            {this.state.error?.message || 'An unexpected error occurred.'}
+          </p>
+          <button
+            onClick={() => {
+              try {
+                sessionStorage.clear();
+              } catch {
+                // Ignore
+              }
+              window.location.replace('/');
+            }}
+            className="bg-[#fe9a00] text-black px-8 py-3 rounded-full font-black uppercase tracking-widest hover:bg-white transition-colors cursor-pointer"
+          >
+            Return to Home Page
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const ScrollToTopButton = () => {
+  const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    const toggleVisibility = () => {
+      if (window.scrollY > 300) { setIsVisible(true); } 
+      else { setIsVisible(false); }
+    };
+
+    window.addEventListener('scroll', toggleVisibility);
+    return () => window.removeEventListener('scroll', toggleVisibility);
+  }, []);
+
+  const scrollToTop = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+  if (!isVisible) return null;
+
+  return (
+    <button 
+      onClick={scrollToTop} 
+      className="fixed right-6 z-50 p-3 bg-[#fe9a00] text-black rounded-full shadow-[0_0_15px_rgba(254,154,0,0.4)] hover:bg-white hover:scale-110 transition-all duration-300 group pb-[max(0.75rem,env(safe-area-inset-bottom))] bottom-[calc(6rem+env(safe-area-inset-bottom))] cursor-pointer" 
+      aria-label="Back to top"
+    >
+      <ArrowUp className="w-6 h-6 group-hover:-translate-y-1 transition-transform" />
+    </button>
+  );
+};
+
+export default function App() {
+  useIntegrations();
+
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+
+    const checkForUpdates = async () => {
+      try {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        for (const reg of registrations) {
+          await reg.update();
+          if (reg.waiting) {
+            reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          }
+        }
+      } catch {
+        // Ignore SW update check errors
+      }
+    };
+
+    checkForUpdates();
+
+    let refreshing = false;
+    const handleControllerChange = () => {
+      if (refreshing) return;
+      refreshing = true;
+      window.location.reload();
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);
+    const handleFocus = () => {
+      if (document.visibilityState === 'visible') checkForUpdates();
+    };
+    document.addEventListener('visibilitychange', handleFocus);
+
+    return () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', handleControllerChange);
+      document.removeEventListener('visibilitychange', handleFocus);
+    };
+  }, []);
+
+  const [currentView, setCurrentView] = useState(() => {
+    const pathname = window.location.pathname;
+    if (/^\/series\/[^/?#]+/i.test(pathname)) return 'series';
+    const cleanViewMatch = pathname.match(/^\/([a-z0-9-]+)\/?$/i);
+    if (cleanViewMatch && CLEAN_VIEW_ROUTES.includes(cleanViewMatch[1].toLowerCase())) {
+      return cleanViewMatch[1].toLowerCase();
+    }
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('series') || params.get('slug')) return 'series';
+    if (params.get('creator') && !params.has('donation_status')) return 'creators';
+    const urlView = params.get('view');
+    if (urlView) return urlView.toLowerCase();
+    const saved = sessionStorage.getItem('currentView');
+    if (saved === 'sub' && !urlView) return 'home';
+    return saved || 'home';
+  });
+
+  const [selectedSeries, setSelectedSeries] = useState(() => {
+    const saved = sessionStorage.getItem('selectedSeries');
+    return saved ? JSON.parse(saved) : null;
+  });
+
+  const [showIntro, setShowIntro] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pathname = window.location.pathname;
+    if (
+      params.has('series') ||
+      params.has('slug') ||
+      params.has('creator') ||
+      params.has('view') ||
+      (pathname !== '/' && pathname !== '/index.html') ||
+      /bot|googlebot|bingbot|crawler|spider|robot|crawling|discordbot|twitterbot|facebookexternalhit|bluesky/i.test(
+        navigator.userAgent
+      )
+    ) {
+      return false;
+    }
+    return !localStorage.getItem('am_has_seen_intro');
+  });
+
+  const [showLogin, setShowLogin] = useState(false);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isFlexCardOpen, setIsFlexCardOpen] = useState(false);
+  const [upsellConfig, setUpsellConfig] = useState<{ title: string; message: string; target?: 'signup' | 'sub'; buttonText?: string } | null>(null);
+  const [showGlobalShareModal, setShowGlobalShareModal] = useState(false);
+
+  const [pendingCreatorInvite, setPendingCreatorInvite] = useState<string | null>(() => {
+    return localStorage.getItem('am_pending_creator_invite') || null;
+  });
+
+  const [stripeConnectNotice, setStripeConnectNotice] = useState<{
+    status: 'success' | 'error';
+    accountId?: string;
+    message?: string;
+  } | null>(null);
+
+  const [showPasswordReset, setShowPasswordReset] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+
+  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [userTier, setUserTier] = useState<'visitor' | 'free' | 'premium'>('visitor');
+  const [authResolved, setAuthResolved] = useState(false);
+
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(() => (window as any).deferredPrompt || null);
+  const [isAppInstalled, setIsAppInstalled] = useState<boolean>(() => {
+    return (
+      localStorage.getItem('am_pwa_installed') === 'true' ||
+      window.matchMedia('(display-mode: standalone)').matches ||
+      ('standalone' in navigator && Boolean((navigator as any).standalone)) ||
+      document.referrer.includes('android-app://')
+    );
+  });
+  const [showInstallPrompt, setShowInstallPrompt] = useState(false);
+  const [showIosPrompt, setShowIosPrompt] = useState(false); 
+  const [isIOSDevice, setIsIOSDevice] = useState(false);
+  const [desktopShowHelp, setDesktopShowHelp] = useState(false);
+
+  const isPopState = useRef(false);
+  const isFetchingProfile = useRef(false);
+  const presenceChannelRef = useRef<any>(null);
+
+  const isUserAdmin = checkIsAdminUser(currentUser);
+
+  // --- DYNAMIC SEO ENGINE (SYNCED WITH CLEAN EDGE CANONICAL PATHS) ---
+  useEffect(() => {
+    const setMetaContent = (selector: string, content: string) => {
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute('content', content);
+    };
+
+    const setCanonicalHref = (href: string) => {
+      let link = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null;
+      if (!link) {
+        link = document.createElement('link');
+        link.rel = 'canonical';
+        document.head.appendChild(link);
+      }
+      link.href = href;
+    };
+
+    const setDynamicJsonLd = (schemaObj: Record<string, any> | null) => {
+      let scriptEl = document.getElementById('dynamic-seo-jsonld') as HTMLScriptElement | null;
+      if (!schemaObj) {
+        if (scriptEl) scriptEl.remove();
+        return;
+      }
+      if (!scriptEl) {
+        scriptEl = document.createElement('script');
+        scriptEl.id = 'dynamic-seo-jsonld';
+        scriptEl.type = 'application/ld+json';
+        document.head.appendChild(scriptEl);
+      }
+      scriptEl.textContent = JSON.stringify(schemaObj);
+    };
+
+    if (currentView === 'series' && selectedSeries?.slug) {
+      const sTitle = selectedSeries.title || selectedSeries.slug;
+      const sCreator = selectedSeries.creator_name || 'Saturday AM';
+      const sGenre = selectedSeries.genre || 'Shonen Manga';
+      const sSynopsis =
+        selectedSeries.synopsis ||
+        selectedSeries.description ||
+        `Read ${sTitle} by ${sCreator} online on Saturday AM Manga Hype. Discover original diverse ${sGenre} manga chapters, characters, and creator updates.`;
+      const sImage =
+        selectedSeries.cover_url ||
+        selectedSeries.character_url ||
+        'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20load%20screen.jpg';
+      const canonicalUrl = `https://www.mangahype.com/series/${encodeURIComponent(selectedSeries.slug)}`;
+
+      const fullTitle = `${sTitle} Manga by ${sCreator} | Read Online on Saturday AM`;
+      document.title = fullTitle;
+      setMetaContent('meta[name="description"]', sSynopsis.slice(0, 160));
+      setMetaContent('meta[property="og:title"]', fullTitle);
+      setMetaContent('meta[property="og:description"]', sSynopsis.slice(0, 200));
+      setMetaContent('meta[property="og:image"]', sImage);
+      setMetaContent('meta[property="og:url"]', canonicalUrl);
+      setMetaContent('meta[name="twitter:title"]', fullTitle);
+      setMetaContent('meta[name="twitter:description"]', sSynopsis.slice(0, 200));
+      setMetaContent('meta[name="twitter:image"]', sImage);
+      setCanonicalHref(canonicalUrl);
+
+      setDynamicJsonLd({
+        '@context': 'https://schema.org',
+        '@type': 'ComicSeries',
+        name: sTitle,
+        url: canonicalUrl,
+        image: sImage,
+        genre: sGenre,
+        description: sSynopsis,
+        publisher: {
+          '@type': 'Organization',
+          name: 'Saturday AM'
+        },
+        author: {
+          '@type': 'Person',
+          name: sCreator
+        }
+      });
+      return;
+    }
+
+    const viewMetaMap: Record<string, { title: string; desc: string; path: string }> = {
+      creators: {
+        title: 'Manga Creators Roster | Saturday AM Manga Hype',
+        desc: 'Meet the global manga creators behind Apple Black, Clock Striker, Bully Eater, Hammer, Orisha, Oblivion Rouge, and more on Saturday AM.',
+        path: '/creators'
+      },
+      browse: {
+        title: 'Browse Diverse Manga Series & One-Shots | Saturday AM',
+        desc: 'Browse the complete Saturday AM manga vault. Read shonen action, fantasy, sci-fi, and exclusive One-Shot Wednesdays online.',
+        path: '/browse'
+      },
+      characters: {
+        title: 'Manga Character Roster & Combat Files | Saturday AM',
+        desc: 'Explore official character bios, stats, and combat files from Saturday AM flagship manga series.',
+        path: '/characters'
+      },
+      leaderboard: {
+        title: 'Global Manga Hype Leaderboards | Saturday AM',
+        desc: 'See the top-ranked manga series, chapters, characters, creators, and Super Fans on the Saturday AM Hype Leaderboards.',
+        path: '/leaderboard'
+      },
+      news: {
+        title: 'Saturday AM News & Manga Announcements | Manga Hype',
+        desc: 'Stay updated with the latest Saturday AM manga releases, creator interviews, convention appearances, and anime/game news.',
+        path: '/news'
+      },
+      shop: {
+        title: 'AM Shop - Official Manga Volumes & Merch | Saturday AM',
+        desc: 'Shop official Saturday AM graphic novels, manga volumes, apparel, and collectibles while earning bonus Hypes.',
+        path: '/shop'
+      },
+      sub: {
+        title: 'Saturday AM+ PLUS Membership - Read Manga Without Limits',
+        desc: 'Upgrade to Saturday AM+ PLUS for $1.99/mo or $20/yr to unlock the entire manga vault, 12-hour early access, and Super Hypes.',
+        path: '/sub'
+      }
+    };
+
+    const matchedView = viewMetaMap[currentView];
+    if (matchedView) {
+      const canonicalUrl = `https://www.mangahype.com${matchedView.path}`;
+      document.title = matchedView.title;
+      setMetaContent('meta[name="description"]', matchedView.desc);
+      setMetaContent('meta[property="og:title"]', matchedView.title);
+      setMetaContent('meta[property="og:description"]', matchedView.desc);
+      setMetaContent('meta[property="og:url"]', canonicalUrl);
+      setMetaContent('meta[name="twitter:title"]', matchedView.title);
+      setMetaContent('meta[name="twitter:description"]', matchedView.desc);
+      setCanonicalHref(canonicalUrl);
+      setDynamicJsonLd(null);
+    } else {
+      const defaultTitle = 'Saturday AM App - Read Diverse Manga Online';
+      const defaultDesc =
+        'Read original diverse manga online with Saturday AM. Explore Apple Black, Clock Striker, Bully Eater, Hammer, Underground, Gun+Bone, Orisha, Oblivion Rouge, and more by global creators.';
+      document.title = defaultTitle;
+      setMetaContent('meta[name="description"]', defaultDesc);
+      setMetaContent('meta[property="og:title"]', 'Saturday AM - Manga Hype');
+      setMetaContent('meta[property="og:description"]', defaultDesc);
+      setMetaContent('meta[property="og:url"]', 'https://www.mangahype.com/');
+      setMetaContent('meta[name="twitter:title"]', 'Saturday AM - Manga Hype');
+      setMetaContent('meta[name="twitter:description"]', defaultDesc);
+      setCanonicalHref('https://www.mangahype.com/');
+      setDynamicJsonLd(null);
+    }
+  }, [currentView, selectedSeries]);
+
+  // --- 1. SINGLE UNIFIED REALTIME ONLINE PRESENCE CHANNEL (WITH LIVE COUNTRY GEO) ---
+  useEffect(() => {
+    const visitorId = getOrCreateVisitorId();
+    const channel = supabase.channel('am_live_presence_v2', {
+      config: { presence: { key: visitorId } }
+    });
+
+    presenceChannelRef.current = channel;
+
+    const broadcastPresenceToWindow = () => {
+      try {
+        const state = channel.presenceState();
+        const list: any[] = [];
+        Object.values(state).forEach((entries: any) => {
+          if (Array.isArray(entries) && entries.length > 0) {
+            list.push(entries[0]);
+          }
+        });
+        (window as any).__amLiveOnlineUsers = list;
+        window.dispatchEvent(new CustomEvent('amPresenceUpdated', { detail: list }));
+      } catch {
+        // Ignore presence sync errors
+      }
+    };
+
+    channel
+      .on('presence', { event: 'sync' }, broadcastPresenceToWindow)
+      .on('presence', { event: 'join' }, broadcastPresenceToWindow)
+      .on('presence', { event: 'leave' }, broadcastPresenceToWindow)
+      .subscribe(async (status: string) => {
+        if (status === 'SUBSCRIBED') {
+          const geo = await resolveVisitorGeo();
+          await channel.track({
+            visitor_id: visitorId,
+            user_id: currentUser?.id || null,
+            username: currentUser?.username || 'Visitor',
+            tier: currentUser?.is_premium ? 'premium' : currentUser?.id ? 'free' : 'visitor',
+            is_admin: Boolean(currentUser?.is_admin),
+            role: currentUser?.role || 'visitor',
+            view: currentView,
+            country: geo.country || '',
+            continent: geo.continent || '',
+            online_at: new Date().toISOString()
+          });
+        }
+      });
+
+    return () => {
+      supabase.removeChannel(channel);
+      presenceChannelRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!presenceChannelRef.current) return;
+    const visitorId = getOrCreateVisitorId();
+    resolveVisitorGeo().then(geo => {
+      presenceChannelRef.current
+        ?.track({
+          visitor_id: visitorId,
+          user_id: currentUser?.id || null,
+          username: currentUser?.username || 'Visitor',
+          tier: currentUser?.is_premium ? 'premium' : currentUser?.id ? 'free' : 'visitor',
+          is_admin: Boolean(currentUser?.is_admin),
+          role: currentUser?.role || 'visitor',
+          view: currentView,
+          country: geo.country || '',
+          continent: geo.continent || '',
+          online_at: new Date().toISOString()
+        })
+        .catch(() => {});
+    });
+  }, [currentView, currentUser]);
+
+  // --- 2. LIGHTWEIGHT DAILY UNIQUE VISITOR PING (HUMAN-ONLY + CLOUDFLARE GEO) ---
+  useEffect(() => {
+    if (!authResolved) return;
+    try {
+      const ua = navigator.userAgent || '';
+      const isAutomatedCrawler =
+        Boolean(navigator.webdriver) ||
+        /bot|googlebot|bingbot|yandex|duckduckbot|baiduspider|slurp|crawler|spider|robot|crawling|headlesschrome|lighthouse|pagespeed|gtmetrix|discordbot|twitterbot|facebookexternalhit|bluesky|whatsapp|telegrambot|applebot|semrush|ahrefs|mj12bot|bytespider|gptbot|claudebot|perplexitybot/i.test(
+          ua
+        );
+
+      // Skip search crawlers, link-preview bots, headless browsers, and local dev servers
+      const host = window.location.hostname;
+      if (isAutomatedCrawler || host === 'localhost' || host === '127.0.0.1') {
+        return;
+      }
+
+      const todayKey = new Date().toISOString().split('T')[0];
+      const lastPingDate = localStorage.getItem('am_last_visit_ping_date');
+      const visitorId = getOrCreateVisitorId();
+
+      if (lastPingDate !== todayKey) {
+        localStorage.setItem('am_last_visit_ping_date', todayKey);
+        resolveVisitorGeo().then(geo => {
+          supabase
+            .from('telemetry_events')
+            .insert([
+              {
+                user_id: currentUser?.id || null,
+                session_id: visitorId,
+                event_type: 'app_visit',
+                metadata: {
+                  visitor_id: visitorId,
+                  tier: userTier,
+                  landing_view: currentView,
+                  landing_path: window.location.pathname,
+                  country: geo.country || null,
+                  continent: geo.continent || null,
+                  region: geo.region || null,
+                  timezone: geo.timezone || null
+                }
+              }
+            ])
+            .then(() => {});
+        });
+      }
+    } catch {
+      // Non-blocking visitor ping
+    }
+  }, [authResolved, currentUser?.id, userTier, currentView]);
+
+  const handleTriggerUpsell = useCallback((config: any) => {
+    if (userTier === 'premium' || currentUser?.is_premium) {
+      setUpsellConfig(null);
+      return;
+    }
+    setUpsellConfig(config);
+  }, [userTier, currentUser?.is_premium]);
+
+  useEffect(() => {
+    if (userTier === 'premium' || currentUser?.is_premium) {
+      setUpsellConfig(null);
+    }
+  }, [userTier, currentUser?.is_premium]);
+
+  // --- AUTO-CAPTURE DEEP LINKS (CLEAN PATHS + LEGACY QUERY PARAMS + 365-DAY REFERRALS) ---
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const pathname = window.location.pathname;
+    const creatorInviteParam = params.get('creator_invite');
+    const magicPromo = params.get('promo') || params.get('code');
+    const stripeConnected = params.get('stripe_connected');
+    const stripeConnectError = params.get('stripe_connect_error');
+
+    const refParam = params.get('ref') || params.get('referral') || params.get('vip');
+    if (refParam && refParam.trim().toUpperCase().startsWith('VIP-')) {
+      const freshRefCode = recordReferralClick(refParam);
+      supabase.auth.getSession().then(async ({ data: { session } }) => {
+        if (session?.user && freshRefCode) {
+          const { data: prof } = await supabase
+            .from('profiles')
+            .select('is_premium, referral_commission_paid_at')
+            .eq('id', session.user.id)
+            .maybeSingle();
+          if (prof && !prof.is_premium && !prof.referral_commission_paid_at) {
+            await supabase
+              .from('profiles')
+              .update({
+                referred_by_code: freshRefCode,
+                referred_at: new Date().toISOString()
+              })
+              .eq('id', session.user.id);
+          }
+        }
+      });
+    }
+
+    const pathSeriesMatch = pathname.match(/^\/series\/([^/?#]+)/i);
+    const pathViewMatch = pathname.match(/^\/([a-z0-9-]+)\/?$/i);
+
+    const seriesSlugParam =
+      params.get('series') ||
+      params.get('slug') ||
+      (pathSeriesMatch ? decodeURIComponent(pathSeriesMatch[1]) : null);
+    const chapterParam = params.get('chapter');
+
+    if (seriesSlugParam && seriesSlugParam !== 'app') {
+      const cleanSlug = seriesSlugParam.trim().toLowerCase();
+      supabase
+        .from('series')
+        .select('*')
+        .ilike('slug', cleanSlug)
+        .maybeSingle()
+        .then(({ data: foundSeries }) => {
+          if (foundSeries) {
+            const payload = chapterParam
+              ? { ...foundSeries, autoOpenChapterId: chapterParam }
+              : foundSeries;
+            setSelectedSeries(payload);
+            setCurrentView('series');
+          }
+        });
+    }
+
+    const creatorParam = params.get('creator');
+    if (creatorParam && !params.has('donation_status')) {
+      sessionStorage.setItem('am_target_creator', creatorParam.trim());
+      setCurrentView('creators');
+    }
+
+    const viewParam =
+      params.get('view') ||
+      (pathViewMatch && CLEAN_VIEW_ROUTES.includes(pathViewMatch[1].toLowerCase())
+        ? pathViewMatch[1]
+        : null);
+
+    if (
+      viewParam &&
+      ['home', ...CLEAN_VIEW_ROUTES].includes(viewParam.toLowerCase()) &&
+      !seriesSlugParam
+    ) {
+      setCurrentView(viewParam.toLowerCase());
+    }
+
+    if (creatorInviteParam) {
+      const cleanInvite = creatorInviteParam.trim().toUpperCase();
+      localStorage.setItem('am_pending_creator_invite', cleanInvite);
+      setPendingCreatorInvite(cleanInvite);
+      window.history.replaceState({}, '', window.location.pathname);
+      return;
+    }
+
+    if (stripeConnected === 'success') {
+      const acctId = params.get('acct') || '';
+      setStripeConnectNotice({
+        status: 'success',
+        accountId: acctId
+      });
+      window.history.replaceState({}, '', window.location.pathname);
+      return;
+    }
+
+    if (stripeConnectError) {
+      setStripeConnectNotice({
+        status: 'error',
+        message: stripeConnectError
+      });
+      window.history.replaceState({}, '', window.location.pathname);
+      return;
+    }
+
+    if (magicPromo) {
+      const cleanCode = magicPromo.trim().toUpperCase();
+      if (cleanCode.startsWith('SAM-CR-')) {
+        localStorage.setItem('am_pending_creator_invite', cleanCode);
+        setPendingCreatorInvite(cleanCode);
+        window.history.replaceState({}, '', window.location.pathname);
+        return;
+      }
+      localStorage.setItem('auto_fill_premium_code', cleanCode);
+      window.history.replaceState({}, '', window.location.pathname);
+
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session?.user) {
+          setCurrentView('sub');
+        } else {
+          setShowLogin(true);
+        }
+      });
+    } else if (params.has('v')) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+  }, []);
+
+  useEffect(() => {
+    window.history.replaceState(
+      { view: currentView, series: selectedSeries },
+      '',
+      buildCrawlableUrl(currentView, selectedSeries)
+    );
+
+    const handlePopState = (e: PopStateEvent) => {
+      isPopState.current = true;
+
+      if (e.state && e.state.view) {
+        setSelectedSeries(e.state.series || null);
+        setCurrentView(e.state.view);
+        return;
+      }
+
+      const pName = window.location.pathname;
+      const pMatch = pName.match(/^\/([a-z0-9-]+)\/?$/i);
+      if (pMatch && CLEAN_VIEW_ROUTES.includes(pMatch[1].toLowerCase())) {
+        setCurrentView(pMatch[1].toLowerCase());
+      } else {
+        const qView = new URLSearchParams(window.location.search).get('view');
+        setCurrentView(qView ? qView.toLowerCase() : 'home');
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (isPopState.current) {
+      isPopState.current = false;
+    } else {
+      const nextUrl = buildCrawlableUrl(currentView, selectedSeries);
+      if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+        window.history.pushState(
+          { view: currentView, series: selectedSeries },
+          '',
+          nextUrl
+        );
+      }
+    }
+  }, [currentView, selectedSeries]);
+
+  useEffect(() => {
+    sessionStorage.setItem('currentView', currentView);
+    if (selectedSeries) {
+      sessionStorage.setItem('selectedSeries', JSON.stringify(selectedSeries));
+    } else {
+      sessionStorage.removeItem('selectedSeries');
+    }
+  }, [currentView, selectedSeries]);
+
+  // --- AUTOMATIC PAGE VISIT UPSELL TRACKER (EVERY 3 VISITS FOR VISITORS, EVERY 7 FOR FREE USERS) ---
+  useEffect(() => {
+    if (!authResolved) return;
+
+    if (userTier === 'premium' || currentUser?.is_premium) {
+      setUpsellConfig(null);
+      return;
+    }
+
+    if (
+      ['sub', 'admin', 'ad-studio', 'settings', 'legal', 'creator-studio'].includes(currentView) ||
+      showLogin ||
+      Boolean(pendingCreatorInvite)
+    ) {
+      return;
+    }
+
+    const rawVisits = sessionStorage.getItem('am_nav_counter') || '0';
+    const nextVisits = parseInt(rawVisits, 10) + 1;
+    sessionStorage.setItem('am_nav_counter', nextVisits.toString());
+
+    if (userTier === 'visitor' && nextVisits % 3 === 0) {
+      setUpsellConfig({
+        title: '',
+        message: '',
+        target: 'signup'
+      });
+      return;
+    }
+
+    if (userTier === 'free' && nextVisits % 7 === 0) {
+      setUpsellConfig({
+        title: '',
+        message: '',
+        target: 'sub'
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentView, selectedSeries?.slug, authResolved]);
+
+  const handleIntroComplete = () => {
+    localStorage.setItem('am_has_seen_intro', 'true');
+    setShowIntro(false);
+  };
+
+  useEffect(() => {
+    const fetchUserProfile = async (sessionUser: any) => {
+      if (!sessionUser?.id || isFetchingProfile.current) return;
+      isFetchingProfile.current = true;
+
+      try {
+        const fallbackName = sessionUser.user_metadata?.username || 'Reader';
+        const fallbackPremium = Boolean(sessionUser.user_metadata?.is_premium);
+        const fallbackAdmin = checkIsAdminUser(null, sessionUser.email);
+
+        setCurrentUser((prev: any) => prev || {
+          id: sessionUser.id,
+          email: sessionUser.email,
+          username: fallbackName,
+          avatar_url: '',
+          frame_id: 'none',
+          total_hypes: 0,
+          super_hypes_left: fallbackPremium ? 3 : 1,
+          is_premium: fallbackPremium,
+          is_admin: fallbackAdmin
+        });
+
+        const { data } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('id', sessionUser.id)
+          .maybeSingle();
+
+        let resolvedUserObj: any = null;
+
+        if (data) {
+          const verifiedAdmin = checkIsAdminUser(data, sessionUser.email);
+          resolvedUserObj = {
+            ...data,
+            email: data.email || sessionUser.email,
+            is_admin: verifiedAdmin
+          };
+          setCurrentUser(resolvedUserObj);
+
+          // Sync Last-Click Referral Attribution (365-day window) between browser and DB for non-PLUS users
+          if (!resolvedUserObj.is_premium && !resolvedUserObj.referral_commission_paid_at) {
+            const activeRef = getActiveReferralAttribution(resolvedUserObj);
+            if (activeRef && activeRef.code !== resolvedUserObj.referred_by_code) {
+              supabase
+                .from('profiles')
+                .update({
+                  referred_by_code: activeRef.code,
+                  referred_at: activeRef.clickedAt || new Date().toISOString(),
+                  ...(resolvedUserObj.signup_referred_by ? {} : { signup_referred_by: activeRef.code })
+                })
+                .eq('id', sessionUser.id)
+                .then(() => {});
+            }
+          }
+
+          const isPro = Boolean(data.is_premium);
+          setUserTier(isPro ? 'premium' : 'free');
+          if (isPro) setUpsellConfig(null);
+        } else {
+          setUserTier(fallbackPremium ? 'premium' : 'free');
+          if (fallbackPremium) setUpsellConfig(null);
+          const pendingRef = getActiveReferralAttribution();
+          await supabase.from('profiles').upsert([
+            {
+              id: sessionUser.id,
+              email: sessionUser.email,
+              username: fallbackName,
+              is_premium: fallbackPremium,
+              is_admin: fallbackAdmin,
+              super_hypes_left: fallbackPremium ? 3 : 1,
+              ...(pendingRef
+                ? {
+                    signup_referred_by: pendingRef.code,
+                    referred_by_code: pendingRef.code,
+                    referred_at: pendingRef.clickedAt
+                  }
+                : {})
+            }
+          ], { onConflict: 'id' });
+          resolvedUserObj = {
+            id: sessionUser.id,
+            email: sessionUser.email,
+            username: fallbackName,
+            avatar_url: '',
+            frame_id: 'none',
+            total_hypes: 0,
+            super_hypes_left: fallbackPremium ? 3 : 1,
+            is_premium: fallbackPremium,
+            is_admin: fallbackAdmin
+          };
+          setCurrentUser(resolvedUserObj);
+        }
+
+        const metaInvite = String(sessionUser.user_metadata?.pending_creator_invite || '').trim().toUpperCase();
+        const alreadyAccepted =
+          Boolean(resolvedUserObj?.creator_terms_accepted_at) ||
+          Boolean(sessionUser.user_metadata?.creator_terms_accepted_at) ||
+          Boolean(localStorage.getItem(`am_creator_tos_accepted_${sessionUser.id}`));
+
+        if (metaInvite && !alreadyAccepted) {
+          localStorage.setItem('am_pending_creator_invite', metaInvite);
+          setPendingCreatorInvite(metaInvite);
+        }
+
+        const visitorId = getOrCreateVisitorId();
+        const convKey = `am_conv_logged_${sessionUser.id}`;
+        if (!localStorage.getItem(convKey)) {
+          localStorage.setItem(convKey, 'true');
+          resolveVisitorGeo().then(geo => {
+            supabase
+              .from('telemetry_events')
+              .insert([
+                {
+                  user_id: sessionUser.id,
+                  session_id: visitorId,
+                  event_type: 'visitor_converted_signup',
+                  metadata: {
+                    visitor_id: visitorId,
+                    email: sessionUser.email,
+                    country: geo.country || null,
+                    continent: geo.continent || null,
+                    timezone: geo.timezone || null
+                  }
+                }
+              ])
+              .then(() => {});
+          });
+        }
+      } catch (err) {
+        console.error("Error fetching user profile:", err);
+      } finally {
+        isFetchingProfile.current = false;
+        setAuthResolved(true);
+      }
+    };
+
+    const checkSessionAndFetch = () => {
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session?.user) {
+          fetchUserProfile(session.user);
+        } else {
+          setCurrentUser(null);
+          setUserTier('visitor');
+          setAuthResolved(true);
+        }
+      });
+    };
+
+    checkSessionAndFetch();
+
+    const handleProfileUpdate = (e: any) => {
+      if (e.detail) {
+        setCurrentUser((prev: any) => ({
+          ...prev,
+          frame_id: e.detail.avatar_frame_id,
+          avatar_frame_id: e.detail.avatar_frame_id, 
+          avatar_url: e.detail.avatar_url
+        }));
+      } else {
+        setTimeout(() => {
+          checkSessionAndFetch();
+        }, 50);
+      }
+    };
+    
+    const handleInstantLogout = () => {
+      setCurrentUser(null);
+      setUserTier('visitor');
+      setAuthResolved(true);
+    };
+
+    window.addEventListener('profileUpdated', handleProfileUpdate);
+    window.addEventListener('instantLogout', handleInstantLogout);
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setShowPasswordReset(true);
+      }
+      if (event === 'SIGNED_OUT') {
+        setCurrentUser(null);
+        setUserTier('visitor');
+        setAuthResolved(true);
+      } else if (session?.user) {
+        const user = session.user;
+        setShowLogin(false);
+        setTimeout(() => {
+          fetchUserProfile(user);
+        }, 0);
+      } else if (event === 'INITIAL_SESSION' && !session) {
+        setCurrentUser(null);
+        setUserTier('visitor');
+        setAuthResolved(true);
+      }
+    });
+
+    return () => {
+      subscription.unsubscribe();
+      window.removeEventListener('profileUpdated', handleProfileUpdate);
+      window.removeEventListener('instantLogout', handleInstantLogout);
+    };
+  }, []);
+
+  // --- NATIVE 1-CLICK PWA INSTALL CONTROLLER ---
+  useEffect(() => {
+    const isStandalone = 
+      window.matchMedia('(display-mode: standalone)').matches || 
+      ('standalone' in navigator && Boolean((navigator as any).standalone)) ||
+      document.referrer.includes('android-app://');
+
+    if (isStandalone) {
+      localStorage.setItem('am_pwa_installed', 'true');
+      setIsAppInstalled(true);
+      setShowInstallPrompt(false);
+      setShowIosPrompt(false);
+      return; 
+    }
+
+    if ('getInstalledRelatedApps' in navigator) {
+      (navigator as any).getInstalledRelatedApps().then((apps: any[]) => {
+        if (Array.isArray(apps) && apps.length > 0) {
+          localStorage.setItem('am_pwa_installed', 'true');
+          setIsAppInstalled(true);
+          setShowInstallPrompt(false);
+        }
+      }).catch(() => {});
+    }
+
+    const checkCooldown = (key: string) => {
+      const val = localStorage.getItem(key);
+      if (!val) return false;
+      if (val === 'true') {
+        localStorage.removeItem(key);
+        return false;
+      }
+      const time = Number(val);
+      if (isNaN(time)) return false;
+      return Date.now() - time < 24 * 60 * 60 * 1000;
+    };
+
+    const userAgent = window.navigator.userAgent.toLowerCase();
+    const isIOS = /iphone|ipad|ipod/.test(userAgent);
+    setIsIOSDevice(isIOS);
+
+    if (isIOS) {
+      if (!checkCooldown('am_ios_prompt_dismissed') && localStorage.getItem('am_pwa_installed') !== 'true') {
+        const timer = setTimeout(() => setShowIosPrompt(true), 2000);
+        return () => clearTimeout(timer);
+      }
+      return;
+    }
+
+    if ((window as any).deferredPrompt) {
+      localStorage.removeItem('am_pwa_installed');
+      setIsAppInstalled(false);
+      setDeferredPrompt((window as any).deferredPrompt);
+      if (!checkCooldown('am_install_prompt_dismissed')) {
+        setShowInstallPrompt(true);
+      }
+    }
+
+    const handleBeforeInstall = (e: any) => {
+      e.preventDefault?.();
+      localStorage.removeItem('am_pwa_installed');
+      setIsAppInstalled(false);
+      (window as any).deferredPrompt = e;
+      setDeferredPrompt(e);
+      if (!checkCooldown('am_install_prompt_dismissed')) {
+        setShowInstallPrompt(true);
+      }
+    };
+
+    const handlePwaReady = () => {
+      if ((window as any).deferredPrompt) {
+        localStorage.removeItem('am_pwa_installed');
+        setIsAppInstalled(false);
+        setDeferredPrompt((window as any).deferredPrompt);
+        if (!checkCooldown('am_install_prompt_dismissed')) {
+          setShowInstallPrompt(true);
+        }
+      }
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    window.addEventListener('pwa-install-ready', handlePwaReady);
+
+    return () => { 
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+      window.removeEventListener('pwa-install-ready', handlePwaReady);
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleAppInstalled = () => {
+      localStorage.setItem('am_pwa_installed', 'true');
+      setIsAppInstalled(true);
+      setShowInstallPrompt(false);
+      setShowIosPrompt(false);
+      setDesktopShowHelp(false);
+      setDeferredPrompt(null);
+      (window as any).deferredPrompt = null;
+    };
+
+    const displayModeQuery = window.matchMedia('(display-mode: standalone)');
+    const handleDisplayModeChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        handleAppInstalled();
+      }
+    };
+
+    window.addEventListener('appinstalled', handleAppInstalled);
+    displayModeQuery.addEventListener?.('change', handleDisplayModeChange);
+
+    return () => {
+      window.removeEventListener('appinstalled', handleAppInstalled);
+      displayModeQuery.removeEventListener?.('change', handleDisplayModeChange);
+    };
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (isIOSDevice) {
+      setShowIosPrompt(true); 
+      setShowInstallPrompt(false);
+      return;
+    } 
+    
+    const activePrompt = deferredPrompt || (window as any).deferredPrompt;
+
+    if (activePrompt) {
+      try {
+        await activePrompt.prompt();
+        const { outcome } = await activePrompt.userChoice;
+        if (outcome === 'accepted') {
+          localStorage.setItem('am_pwa_installed', 'true');
+          setIsAppInstalled(true);
+          setShowInstallPrompt(false);
+          setDesktopShowHelp(false);
+          setDeferredPrompt(null);
+          (window as any).deferredPrompt = null;
+        }
+      } catch (err) {
+        console.error("Install prompt error:", err);
+      }
+    } else {
+      setDesktopShowHelp(prev => !prev);
+    }
+  };
+
+  const dismissInstallPrompt = () => {
+    setShowInstallPrompt(false);
+    setDesktopShowHelp(false);
+    localStorage.setItem('am_install_prompt_dismissed', Date.now().toString());
+  };
+
+  const dismissIosPrompt = () => {
+    setShowIosPrompt(false);
+    localStorage.setItem('am_ios_prompt_dismissed', Date.now().toString());
+  };
+
+  const handleNavigate = useCallback((data: any) => {
+    if (data.action === 'login' || data.action === 'signup') {
+      setShowLogin(true);
+      return;
+    }
+    if (data.action && data.action !== 'series') {
+      setCurrentView(data.action);
+      return;
+    }
+    setSelectedSeries(data);
+    setCurrentView('series');
+  }, []);
+
+  return (
+    <HypeEconomyProvider>
+      {showIntro && <SplashIntro onComplete={handleIntroComplete} />}
+
+      <style>
+        {`
+          @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Unbounded:wght@700;800;900&display=swap');
+          @keyframes fade-out { 0% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+          .animate-fade-out { animation: fade-out 3s forwards; }
+          
+          @keyframes hype-pulse-glow {
+            0%, 100% { filter: drop-shadow(0 0 15px rgba(254,154,0,0.6)); transform: scale(1); }
+            50% { filter: drop-shadow(0 0 35px rgba(254,154,0,1)); transform: scale(1.06); }
+          }
+          .animate-hype-glow { animation: hype-pulse-glow 2s ease-in-out infinite; }
+
+          html, body { font-family: 'Plus Jakarta Sans', sans-serif; overscroll-behavior-y: none; -webkit-overflow-scrolling: touch; background-color: #000000; }
+          h1, h2, h3, h4, h5, h6, .font-black { font-family: 'Unbounded', sans-serif !important; font-style: italic !important; letter-spacing: -0.03em !important; }
+          .tracking-widest { letter-spacing: 0.15em !important; font-style: normal !important; font-family: 'Plus Jakarta Sans', sans-serif !important; font-weight: 800; }
+          .no-scrollbar::-webkit-scrollbar { display: none; }
+          .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+          .card-perspective { perspective: 1000px; }
+          .card-flipper { transition: transform 0.8s cubic-bezier(0.175, 0.885, 0.32, 1.275); transform-style: preserve-3d; }
+          .card-flipper.is-flipped { transform: rotateY(180deg); }
+          .card-face { -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+          .card-back { transform: rotateY(180deg); }
+          #main-app-container > div { background-color: transparent !important; }
+          .z-\\[-1\\].bg-black.fixed.inset-0 { display: none !important; }
+        `}
+      </style>
+
+      {/* SVG Color Filter */}
+      <svg className="absolute w-0 h-0 pointer-events-none" aria-hidden="true">
+        <filter id="hype-flame-color" colorInterpolationFilters="sRGB">
+          <feColorMatrix
+            type="matrix"
+            values="
+              0.004  0      0      0.996  0
+              0      0.396  0      0.604  0
+              0      0      1      0      0
+              0      0      0      1      0"
+          />
+        </filter>
+      </svg>
+
+      <div className="fixed inset-0 z-0 bg-black pointer-events-none">
+        <img src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20narrow.png" alt="Manga Collage" className="w-full h-full object-cover md:hidden opacity-100" />
+        <img src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20wide.png" alt="Manga Collage" className="hidden md:block w-full h-full object-cover opacity-100" />
+        <div className="absolute inset-x-0 top-0 h-48 sm:h-64 bg-gradient-to-b from-black/90 via-black/40 to-transparent pointer-events-none" />
+        <div className="absolute inset-x-0 bottom-0 h-48 sm:h-64 bg-gradient-to-t from-black/90 via-black/60 to-transparent pointer-events-none" />
+      </div>
+
+      {showLogin && <LoginModal onClose={() => setShowLogin(false)} onSuccess={() => setShowLogin(false)} />}
+      <ShareModal isOpen={showGlobalShareModal} onClose={() => setShowGlobalShareModal(false)} currentUser={currentUser} series={null} />
+
+      <CreatorOnboardingModal
+        isOpen={
+          !showLogin &&
+          (Boolean(pendingCreatorInvite) ||
+            (currentView === 'creator-studio' &&
+              Boolean(currentUser) &&
+              !isUserAdmin &&
+              !hasAcceptedCreatorTerms(currentUser)))
+        }
+        currentUser={currentUser}
+        inviteCode={pendingCreatorInvite}
+        onRequireLogin={() => setShowLogin(true)}
+        onCancel={() => {
+          setPendingCreatorInvite(null);
+          localStorage.removeItem('am_pending_creator_invite');
+          if (currentView === 'creator-studio') setCurrentView('home');
+        }}
+        onSuccess={(updatedProfile: any) => {
+          setCurrentUser(updatedProfile);
+          setUserTier('premium');
+          setPendingCreatorInvite(null);
+          localStorage.removeItem('am_pending_creator_invite');
+          setCurrentView('creator-studio');
+        }}
+      />
+
+      {stripeConnectNotice && (
+        <div className="fixed inset-0 z-[7500] bg-black/90 backdrop-blur-xl flex items-center justify-center p-6 animate-fade-in" onClick={() => setStripeConnectNotice(null)}>
+          <div className="bg-zinc-950 border-2 border-[#fe9a00] p-8 rounded-3xl w-full max-w-md flex flex-col items-center text-center shadow-[0_0_50px_rgba(254,154,0,0.25)] relative" onClick={e => e.stopPropagation()}>
+            <button onClick={() => setStripeConnectNotice(null)} className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors cursor-pointer"><X className="w-5 h-5" /></button>
+            {stripeConnectNotice.status === 'success' ? (
+              <>
+                <div className="w-20 h-20 bg-emerald-500/20 border-2 border-emerald-500 rounded-full flex items-center justify-center mb-6 shadow-[0_0_30px_rgba(16,185,129,0.3)]">
+                  <CheckCircle2 className="w-10 h-10 text-emerald-400" />
+                </div>
+                <h2 className="text-2xl font-black italic uppercase tracking-tighter text-white mb-2">
+                  Stripe Connected!
+                </h2>
+                <p className="text-zinc-300 text-xs sm:text-sm font-bold leading-relaxed mb-4">
+                  Your creator payout account is now linked to Saturday AM Manga Hype! You are ready to receive <span className="text-[#fe9a00]">Creator Tips & Fan Mail</span> directly from fans.
+                </p>
+                {stripeConnectNotice.accountId && (
+                  <div className="bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-2 mb-6 text-[11px] font-mono text-[#fe9a00]">
+                    Connected ID: {stripeConnectNotice.accountId}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="w-20 h-20 bg-red-500/20 border-2 border-red-500 rounded-full flex items-center justify-center mb-6">
+                  <AlertTriangle className="w-10 h-10 text-red-500" />
+                </div>
+                <h2 className="text-2xl font-black italic uppercase tracking-tighter text-white mb-2">
+                  Connection Incomplete
+                </h2>
+                <p className="text-zinc-400 text-xs font-bold leading-relaxed mb-6">
+                  {stripeConnectNotice.message || 'We could not finish linking your Stripe account. Please try the onboarding link again or contact Saturday AM support.'}
+                </p>
+              </>
+            )}
+            <button
+              onClick={() => setStripeConnectNotice(null)}
+              className="w-full bg-[#fe9a00] text-black font-black uppercase tracking-widest py-3.5 rounded-xl hover:bg-white transition-colors shadow-[0_0_20px_rgba(254,154,0,0.3)] cursor-pointer"
+            >
+              Continue to Saturday AM
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showPasswordReset && (
+        <div className="fixed inset-0 z-[6000] bg-black/95 backdrop-blur-xl flex items-center justify-center p-6 animate-fade-in">
+          <div className="bg-zinc-900 border border-zinc-800 p-8 rounded-2xl w-full max-w-sm flex flex-col shadow-2xl relative">
+            <button onClick={() => setShowPasswordReset(false)} className="absolute top-4 right-4 text-zinc-500 hover:text-white transition-colors cursor-pointer"><X className="w-5 h-5" /></button>
+            <h2 className="text-2xl font-black italic uppercase text-[#fe9a00] mb-2">New Password</h2>
+            <p className="text-xs text-zinc-400 font-bold mb-6">Enter your new password below.</p>
+            <input type="password" placeholder="New Password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full bg-black border border-zinc-700 text-white px-4 py-3 rounded-lg mb-4 focus:border-[#fe9a00] outline-none font-bold" />
+            <button onClick={async () => { const { error } = await supabase.auth.updateUser({ password: newPassword }); if (!error) { alert("Password updated successfully!"); setShowPasswordReset(false); setNewPassword(''); } else { alert(error.message); } }} className="w-full bg-[#fe9a00] text-black font-black uppercase tracking-widest py-3 rounded-lg hover:bg-white transition-colors shadow-[0_0_20px_rgba(254,154,0,0.3)] cursor-pointer">Save Password</button>
+          </div>
+        </div>
+      )}
+
+      {upsellConfig && !showLogin && userTier !== 'premium' && !currentUser?.is_premium && (
+        <PromoModal
+          userTier={userTier}
+          forceMode={upsellConfig.target === 'signup' || userTier === 'visitor' ? 'visitor' : 'premium'}
+          customTitle={upsellConfig.title || undefined}
+          customMessage={upsellConfig.message || undefined}
+          onClose={() => setUpsellConfig(null)}
+          onAction={(code?: string) => {
+            if (code) localStorage.setItem('auto_fill_premium_code', code);
+            const isSignup = upsellConfig.target === 'signup' || userTier === 'visitor';
+            setUpsellConfig(null);
+            if (isSignup) {
+              setShowLogin(true);
+            } else {
+              handleNavigate({ action: 'sub' });
+            }
+          }}
+        />
+      )}
+
+      <HamburgerMenu
+        isOpen={isMenuOpen}
+        onClose={() => setIsMenuOpen(false)}
+        onNavigate={handleNavigate}
+        onOpenFlexCard={() => setIsFlexCardOpen(true)}
+        userTier={userTier}
+        onUpsell={handleTriggerUpsell}
+        currentUser={currentUser}
+        canInstall={!isAppInstalled && (Boolean(deferredPrompt) || isIOSDevice)}
+        onInstall={handleInstallClick}
+        onLoginClick={() => setShowLogin(true)}
+        onShareClick={() => setShowGlobalShareModal(true)}
+      />
+
+      {isFlexCardOpen && <GlobalFlexCard isOpen={isFlexCardOpen} onClose={() => setIsFlexCardOpen(false)} onNavigate={handleNavigate} />}
+
+      <AppErrorBoundary>
+        <ReferralTrialBanner
+          currentUser={currentUser}
+          currentView={currentView}
+          onManageClick={() => setCurrentView('settings')}
+        />
+        <Suspense fallback={
+          <div className="min-h-[100dvh] bg-transparent flex flex-col items-center justify-center gap-4 pb-20">
+            <div className="relative flex items-center justify-center animate-hype-glow">
+              <img 
+                src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png" 
+                alt="Saturday AM Loading" 
+                className="w-24 h-24 sm:w-28 sm:h-28 object-contain"
+                style={{ filter: 'url(#hype-flame-color)' }}
+              />
+            </div>
+          </div>
+        }>
+          <div id="main-app-container" className="relative z-10 min-h-screen w-full bg-transparent">
+            {currentView === 'home' && (<HomePage userTier={userTier} currentUser={currentUser} onNavigate={handleNavigate} onAdminAccess={() => setCurrentView('admin')} onLoginClick={() => setShowLogin(true)} onMenuToggle={() => setIsMenuOpen(true)} />)}
+            {currentView === 'series' && (<SeriesDetailPage userTier={userTier} series={selectedSeries} onBack={() => { setCurrentView('home'); setSelectedSeries(null); }} onLoginClick={() => setShowLogin(true)} onNavigate={handleNavigate} onUpsell={handleTriggerUpsell} />)}
+            {currentView === 'admin' && (
+              isUserAdmin ? (
+                <AdminDashboard onBack={() => setCurrentView('home')} Dropzone={Dropzone} ThumbnailCropperModal={ThumbnailCropperModal} />
+              ) : (
+                <div className="min-h-screen bg-black/95 text-white flex flex-col items-center justify-center p-6 text-center animate-fade-in">
+                  <div className="w-16 h-16 rounded-full bg-red-500/10 border border-red-500/40 flex items-center justify-center mb-5">
+                    <ShieldAlert className="w-8 h-8 text-red-500" />
+                  </div>
+                  <h2 className="text-2xl font-black italic uppercase tracking-tighter text-white mb-2">
+                    Admin Access Required
+                  </h2>
+                  <p className="text-xs text-zinc-400 font-bold max-w-sm mb-6 leading-relaxed">
+                    Please sign in with an authorized Saturday AM administrator account to access the AM Command Center.
+                  </p>
+                  <div className="flex items-center gap-3">
+                    {!currentUser && (
+                      <button
+                        onClick={() => setShowLogin(true)}
+                        className="px-6 py-3 bg-[#fe9a00] text-black font-black uppercase tracking-widest text-xs rounded-xl hover:bg-white transition-colors cursor-pointer"
+                      >
+                        Sign In
+                      </button>
+                    )}
+                    <button
+                      onClick={() => setCurrentView('home')}
+                      className="px-6 py-3 bg-zinc-900 border border-zinc-700 text-white font-black uppercase tracking-widest text-xs rounded-xl hover:border-white transition-colors cursor-pointer"
+                    >
+                      Return Home
+                    </button>
+                  </div>
+                </div>
+              )
+            )}
+            {currentView === 'profile' && (<UserProfile userTier={userTier} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} onLoginClick={() => setShowLogin(true)} onUpsell={handleTriggerUpsell} />)}
+            {currentView === 'sub' && (<SubscriptionPage userTier={userTier} onBack={() => setCurrentView('home')} onLoginClick={() => setShowLogin(true)} onNavigate={handleNavigate} />)}
+            {currentView === 'leaderboard' && (<Leaderboard userTier={userTier} currentUser={currentUser} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} />)}
+            {currentView === 'settings' && (<SettingsPage userTier={userTier} onNavigate={handleNavigate} onLoginClick={() => setShowLogin(true)} onBack={() => setCurrentView('home')} onSignOut={() => { setCurrentView('home'); }} />)}
+            {currentView === 'news' && (<AMNewsPage onBack={() => setCurrentView('home')} />)}
+            {currentView === 'bingobook' && (<BingoBook userTier={userTier} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} />)}
+            {currentView === 'faves' && (<Favorites userTier={userTier} setActiveTab={setCurrentView} onNavigate={handleNavigate} />)}
+            {currentView === 'browse' && (<Browse userTier={userTier} onNavigate={handleNavigate} />)}
+            {currentView === 'creators' && (<CreatorsPage userTier={userTier} currentUser={currentUser} onNavigate={handleNavigate} onLoginClick={() => setShowLogin(true)} />)}
+            {currentView === 'creator-studio' && (<CreatorStudio currentUser={currentUser} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} />)}
+            {currentView === 'shop' && (<Shop userTier={userTier} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} />)}
+            {currentView === 'legal' && (<LegalPages onBack={() => setCurrentView('home')} />)}
+            {currentView === 'characters' && (<CharacterRoster currentUser={currentUser} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} />)}
+            {currentView === 'ad-studio' && (
+              ['rayme3000@gmail.com', 'publisher@saturday-am.com', 'dbillups1632@gmail.com'].includes(
+                String(currentUser?.email || '').trim().toLowerCase()
+              ) ? (
+                <ShopifyAssetGen isStandalonePortal={true} onExitStandalone={() => setCurrentView('home')} />
+              ) : (
+                <div className="min-h-screen bg-black/95 text-white flex flex-col items-center justify-center p-6 text-center">
+                  <ShieldAlert className="w-10 h-10 text-red-500 mb-4" />
+                  <h2 className="text-2xl font-black italic uppercase text-white mb-4">Authorized Admin Access Required</h2>
+                  <button onClick={() => setCurrentView('home')} className="px-6 py-3 bg-[#fe9a00] text-black font-black uppercase text-xs rounded-xl cursor-pointer">Return Home</button>
+                </div>
+              )
+            )}
+          </div>
+        </Suspense>
+      </AppErrorBoundary>
+
+      {!['settings', 'admin', 'ad-studio', 'sub'].includes(currentView) && (
+        <>
+          <FloatingPillNav 
+          currentView={currentView} 
+          onNavigate={handleNavigate} 
+          currentUser={currentUser} 
+          userTier={userTier}
+          onOpenFlexCard={() => setIsFlexCardOpen(true)}
+          onUpsell={handleTriggerUpsell}
+        />
+          <PrizeNotificationDot currentUser={currentUser} currentView={currentView} onNavigate={handleNavigate} />
+        </>
+      )}
+
+      {!['admin', 'ad-studio', 'sub', 'settings', 'legal'].includes(currentView) && currentUser && userTier !== 'visitor' && (
+        <GlobalHypeTracker currentUser={currentUser} /> 
+      )}
+
+      {!['home', 'settings', 'admin', 'ad-studio', 'sub', 'shop', 'legal'].includes(currentView) && (
+        <button 
+          onClick={() => setIsMenuOpen(true)}
+          className="fixed top-4 sm:top-6 right-4 sm:right-6 z-[150] p-3 bg-black/60 backdrop-blur-md border border-zinc-800 rounded-full text-white hover:text-[#fe9a00] hover:border-[#fe9a00] shadow-lg transition-all group cursor-pointer"
+          aria-label="Open Menu"
+        >
+          <Menu className="w-5 h-5 sm:w-6 sm:h-6 group-hover:scale-110 transition-transform" />
+        </button>
+      )}
+
+      {showInstallPrompt && !isAppInstalled && !showIosPrompt && currentView !== 'admin' && currentView !== 'ad-studio' && (
+        <div className="fixed top-3 sm:top-5 left-1/2 -translate-x-1/2 w-[90%] max-w-sm z-[6000] bg-zinc-950/95 border border-[#fe9a00]/70 p-2.5 sm:p-3 rounded-xl shadow-[0_10px_35px_rgba(0,0,0,0.9)] flex flex-col gap-2 animate-fade-in backdrop-blur-xl">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 sm:w-8 sm:h-8 bg-black rounded-lg border border-zinc-700 p-0.5 flex items-center justify-center shrink-0">
+                <img src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/logos/saturdayam%20LOGO%20cleaned%20ToBeVectored%20foot.png" className="w-full h-full object-contain" alt="Logo" />
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="text-white font-black italic uppercase text-[11px] sm:text-xs tracking-wider leading-tight truncate">Saturday AM</span>
+                <span className="text-[#fe9a00] text-[9px] font-bold tracking-tight mt-0.5 truncate">For the best experience, install the app</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button 
+                onClick={handleInstallClick} 
+                className="bg-[#fe9a00] hover:bg-white text-black px-3 py-1.5 rounded-lg font-black uppercase text-[9px] tracking-wider transition-all shadow-[0_0_10px_rgba(254,154,0,0.3)] cursor-pointer flex items-center gap-1"
+              >
+                <Download className="w-3 h-3" /> Install
+              </button>
+              <button 
+                onClick={dismissInstallPrompt} 
+                className="p-1 text-zinc-500 hover:text-white transition-colors cursor-pointer"
+                title="Dismiss"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {desktopShowHelp && (
+            <div className="bg-black/70 border border-zinc-800 p-2 rounded-lg text-[9px] text-zinc-400 font-bold leading-relaxed animate-fade-in flex items-start gap-1.5">
+              <Info className="w-3.5 h-3.5 text-[#fe9a00] shrink-0 mt-0.5" />
+              <span>
+                Look for the <strong className="text-white">Install icon</strong> in your browser's address bar or click Chrome menu (<strong className="text-white">⋮</strong>) &gt; <strong className="text-white">Install Saturday AM</strong>.
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {showIosPrompt && !isAppInstalled && currentView !== 'admin' && currentView !== 'ad-studio' && (
+        <div className="fixed bottom-0 left-0 w-full z-[6000] bg-zinc-950 border-t border-zinc-800 p-4 sm:p-5 shadow-[0_-10px_40px_rgba(0,0,0,0.8)] flex flex-col gap-3 animate-fade-in-up pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 bg-black rounded-lg border border-zinc-700 p-1 flex items-center justify-center shadow-inner shrink-0">
+                <img src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/logos/saturdayam%20LOGO%20cleaned%20ToBeVectored%20foot.png" className="w-full h-full object-contain" alt="Logo" />
+              </div>
+              <div className="flex flex-col">
+                <span className="text-white font-black italic uppercase text-xs tracking-wider leading-tight">Install App</span>
+                <span className="text-[#fe9a00] text-[9px] font-bold mt-0.5 leading-snug">For the best experience, install the app</span>
+              </div>
+            </div>
+            <button onClick={dismissIosPrompt} className="p-1.5 text-zinc-500 hover:text-white bg-zinc-900 rounded-full transition-colors cursor-pointer shrink-0"><X className="w-3.5 h-3.5" /></button>
+          </div>
+          
+          <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-3 flex flex-col gap-2">
+            <p className="text-[11px] text-zinc-300 font-bold flex items-center gap-2"><span className="w-4 h-4 rounded-full bg-[#fe9a00] text-black flex items-center justify-center text-[9px] font-black shrink-0">1</span>Tap the <Share className="w-3.5 h-3.5 text-[#fe9a00] mx-0.5 shrink-0" /> icon in your Safari menu bar</p>
+            <p className="text-[11px] text-zinc-300 font-bold flex items-center gap-2"><span className="w-4 h-4 rounded-full bg-[#fe9a00] text-black flex items-center justify-center text-[9px] font-black shrink-0">2</span>Scroll down and select <strong className="text-white">"Add to Home Screen"</strong></p>
+          </div>
+        </div>
+      )}
+
+      <ScrollToTopButton />
+    </HypeEconomyProvider>
+  );
+}
+
+
+
+
+
+================================================================
+End of Codebase
+================================================================

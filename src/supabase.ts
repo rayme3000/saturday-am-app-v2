@@ -10,6 +10,17 @@ export const supabase = createClient(supabaseUrl, supabaseKey);
 
 export const getOrCreatePersistentVisitorId = (): string => {
   try {
+    if (localStorage.getItem('am_age_gate_blocked_until')) return 'vis_restricted';
+    const consent = localStorage.getItem('am_privacy_consent_v1');
+    const hasAuthToken = Object.keys(localStorage).some(k => k.startsWith('sb-') && k.endsWith('-auth-token'));
+    if (consent !== 'accepted' && !hasAuthToken) {
+      let ephem = sessionStorage.getItem('am_ephemeral_vid');
+      if (!ephem) {
+        ephem = typeof crypto !== 'undefined' && crypto.randomUUID ? `ephem_${crypto.randomUUID()}` : `ephem_${Date.now()}`;
+        sessionStorage.setItem('am_ephemeral_vid', ephem);
+      }
+      return ephem;
+    }
     let vid = localStorage.getItem('am_visitor_id');
     if (!vid) {
       vid =
