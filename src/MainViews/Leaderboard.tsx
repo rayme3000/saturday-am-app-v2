@@ -32,7 +32,7 @@ const leaderboardTutorialSlides = [
     id: 'leaderboard-1',
     title: 'Global Rankings',
     description:
-      'Compete 100% free in the Monthly Fandom Prize Pool by completing chapters, dropping weekly Hypes (equal 5-Hype/50-pt monthly contest cap for all tiers), logging in daily, commenting, and sharing! Paid tips & store purchases boost your All-Time Profile Fandom Score & series rankings, never Monthly Contest standings.',
+      'Compete 100% free in the Monthly Fandom Prize Pool by completing chapters, dropping weekly Hypes (equal 5-Hype/50-pt cap for all tiers), logging in daily, commenting, and sharing! Paid tips & store purchases boost All-Time Profile Fandom Score, never Monthly Contest standings.',
     mediaUrl:
       'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/Tutorial%20Videos/Leaderboard.mp4'
   }
@@ -380,7 +380,7 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
   contestTheme: 'Monthly Fandom Prize Pool',
   seasonTitle: 'Top 5 Super Fan Drop',
   seasonSubtitle:
-    'No purchase necessary! Read chapters, login daily, comment, and drop Hypes (equal 50-pt monthly Hype cap for all tiers) to finish in the Top 5 Super Fans!',
+    'No purchase necessary! Complete chapters, login daily, comment, and drop Hypes (equal 50-pt monthly Hype cap for all tiers) to finish in the Top 5 Super Fans!',
   heroBannerUrl:
     'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20wide.png',
   heroPosX: 50,
@@ -1154,7 +1154,8 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
         };
 
         // Zero-Pay-to-Win Compliance: Paid Creator Tips boost All-Time Profile Fandom Score only (0 Monthly Contest pts)
-        (monthlyTipsRes.data || []).forEach((t: any) => {
+        // Zero-Pay-to-Win: Tips boost All-Time Score only (0 Monthly Contest pts)
+(monthlyTipsRes.data || []).forEach((t: any) => {
           const tipUid = t.donor_user_id || t.user_id;
           registerUserLoginDay(tipUid, t.created_at);
         });
@@ -1171,13 +1172,11 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
 
         // Equal Free-Play Hype Cap: Max 5 Hypes (50 pts) per month count toward Monthly Contest so Free & PLUS compete equally
         const monthlyContestHypeCountByUser = new Map<string, number>();
+        const monthlyHypeCapMap = new Map<string, number>();
         (monthlyHypesRes.data || []).forEach((h: any) => {
-          const uidStr = String(h.user_id || '').trim();
-          const usedHypes = monthlyContestHypeCountByUser.get(uidStr) || 0;
-          if (usedHypes < 5) {
-            monthlyContestHypeCountByUser.set(uidStr, usedHypes + 1);
-            addMonthlyPoints(uidStr, 10);
-          }
+          const u = String(h.user_id || '').trim();
+          const n = monthlyHypeCapMap.get(u) || 0;
+          if (n < 5) { monthlyHypeCapMap.set(u, n + 1); addMonthlyPoints(u, 10); }
           registerUserLoginDay(h.user_id, h.created_at);
         });
 
@@ -2493,20 +2492,8 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
 
               <div className="flex flex-wrap items-center justify-center gap-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-zinc-300">
                 <span className="text-[#fe9a00] italic mr-0.5">Earn Pts:</span>
-
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 italic">
-                  ✓ 100% Free-Play Cap
-                </span>
-                <button
-                  type="button"
-                  onClick={e => {
-                    e.stopPropagation();
-                    if (onNavigate) onNavigate({ action: 'legal' });
-                  }}
-                  className="px-3 py-1 rounded-full bg-zinc-900 hover:bg-[#fe9a00] border border-zinc-700 text-[#fe9a00] hover:text-black transition-colors cursor-pointer underline"
-                >
-                  Official Rules
-                </button>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/50 text-emerald-300 italic">100% Free-Play Cap</span>
+                <button type="button" onClick={e => { e.stopPropagation(); onNavigate?.({ action: 'legal' }); }} className="px-2.5 py-1 rounded-full bg-zinc-900 text-[#fe9a00] border border-zinc-700 underline cursor-pointer">Official Rules</button>
 
                 <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-200 italic">
                   Hypes &amp; Reads

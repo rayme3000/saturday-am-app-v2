@@ -493,10 +493,7 @@ const WinnerFulfillmentAndSocialStudio = ({
       };
 
       // Zero-Pay-to-Win Compliance: Paid Creator Tips count toward All-Time Fandom Score only (0 Monthly Contest pts)
-      (tips || []).forEach((t: any) => {
-        const tipUid = t.donor_user_id || t.user_id;
-        addPts(tipUid, 0, t.created_at);
-      });
+      (tips || []).forEach((t: any) => { const tipUid = t.donor_user_id || t.user_id; addPts(tipUid, 0, t.created_at); });
 
       const seenReads = new Set<string>();
       (reads || []).forEach((r: any) => {
