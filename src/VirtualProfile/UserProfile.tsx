@@ -449,7 +449,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
           .select('leaderboard_prizes_config')
           .eq('id', 1)
           .maybeSingle(),
-        supabase.from('avatars').select('id, image_url, is_free_starter, created_at')
+        supabase.from('avatars').select('id, name, image_url, is_free_starter, created_at')
       ]);
 
     const lockedUrls = new Set<string>();
@@ -463,9 +463,13 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
         row.avatar_urls.filter(Boolean).forEach((u: string) => lockedUrls.add(String(u)));
       }
     });
-    const prizeJsonStr = prizeSettingsRes.data?.leaderboard_prizes_config
-      ? JSON.stringify(prizeSettingsRes.data.leaderboard_prizes_config)
-      : '';
+    // Only check active tier prizeItems (never pastWinnersHistory, which has starter avatars!)
+    const rawPrizeCfg = prizeSettingsRes.data?.leaderboard_prizes_config || {};
+    const activeTierPrizeStr = JSON.stringify({
+      tiers: rawPrizeCfg.tiers || [],
+      grandPrizeItems: rawPrizeCfg.grandPrizeItems || [],
+      scheduledMonths: rawPrizeCfg.scheduledMonths || {}
+    });
 
     let computedStarterSet: Set<string> | null = null;
     if (Array.isArray(dbAvatarsMetaRes.data) && dbAvatarsMetaRes.data.length > 0) {
@@ -476,15 +480,21 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
       dbAvatarsMetaRes.data.forEach((r: any) => {
         const url = String(r.image_url || '');
         if (!url) return;
-        if (prizeJsonStr && prizeJsonStr.includes(url)) {
-          lockedUrls.add(url);
+        // Store/Bundle items stay locked unless explicitly owned
+        if (lockedUrls.has(url)) return;
+        // Explicit `is_free_starter === true` ALWAYS unlocks for both Free & PLUS users!
+        if (hasStarterCol) {
+          if (r.is_free_starter === true) {
+            computedStarterSet!.add(url);
+          } else {
+            lockedUrls.add(url);
+          }
           return;
         }
-        if (lockedUrls.has(url)) return;
-        if (hasStarterCol ? r.is_free_starter === true : !isNewItem(r.created_at)) {
-          computedStarterSet!.add(url);
-        } else {
+        if (activeTierPrizeStr.includes(url) || isNewItem(r.created_at)) {
           lockedUrls.add(url);
+        } else {
+          computedStarterSet!.add(url);
         }
       });
     }
@@ -911,6 +921,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
         ownedList.includes(url) || ownedList.includes(String(avatar.id));
       if (isOwnedByUser) return true;
       if (storeLockedAvatarUrls.has(url)) return false;
+      if (avatar.is_free_starter === true) return true;
       if (avatar.is_free_starter === false) return false;
       if (starterAvatarUrls) return starterAvatarUrls.has(url);
       return !isNewItem(avatar.created_at);
@@ -1105,7 +1116,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
             </div>
 
             <div className="flex items-center gap-1.5 text-[9px] font-bold text-zinc-400 uppercase tracking-widest bg-black/60 px-2.5 py-1 rounded-full backdrop-blur-sm border border-zinc-800">
-              <RefreshCw className="w-3 h-3 text-[#fe9a00]" /> Refills in {timeLeft}
+              <RefreshCw className="w-3 h-3 text-[#fe9a00]" /><span>Refills in {timeLeft}</span>
             </div>
           </div>
         )}
@@ -1174,7 +1185,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                   Monthly Leaderboard Rank
                 </h3>
                 <div className="text-4xl sm:text-5xl font-black italic uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-[#fe9a00] drop-shadow-md">
-                  {profileStats.rank === 'CREW' ? 'CREW' : `#${profileStats.rank}`}
+                  <span>{profileStats.rank === 'CREW' ? 'CREW' : `#${profileStats.rank}`}</span>
                 </div>
                 <button
                   onClick={() => onNavigate({ action: 'leaderboard' })}
@@ -1372,14 +1383,14 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
               }}
               className="flex items-center justify-center gap-4 bg-white text-black px-8 py-5 rounded-2xl font-black uppercase tracking-widest hover:bg-[#fe9a00] hover:scale-105 transition-all shadow-[0_0_20px_rgba(255,255,255,0.4)] w-full sm:w-max cursor-pointer"
             >
-              <CreditCard className="w-6 h-6" /> Flex your Hype Card
+              <CreditCard className="w-6 h-6" /><span>Flex your Hype Card</span>
             </button>
 
             <button
               onClick={() => onNavigate({ action: 'shop' })}
               className="flex items-center justify-center gap-3 bg-zinc-900 border border-[#fe9a00]/60 text-[#fe9a00] px-7 py-5 rounded-2xl font-black uppercase tracking-widest hover:bg-[#fe9a00] hover:text-black transition-all shadow-[0_0_20px_rgba(254,154,0,0.2)] w-full sm:w-max cursor-pointer"
             >
-              <ShoppingBag className="w-5 h-5" /> Get Card Skins &amp; Bundles
+              <ShoppingBag className="w-5 h-5" /><span>Get Card Skins &amp; Bundles</span>
             </button>
           </div>
 
@@ -1727,7 +1738,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                           />
                           {isUnlockedExclusive && (
                             <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-30 bg-[#fe9a00] text-black text-[6px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-full border border-black whitespace-nowrap pointer-events-none">
-                              VAULT
+                              OWNED
                             </div>
                           )}
                           {isNewItem(avatar.created_at) && (

@@ -1,6 +1,26 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
+
+// Prevent Chrome/Safari Google Translate & extensions from crashing React 19 DOM updates
+if (typeof window !== "undefined" && typeof Node !== "undefined" && !(window as any).__amDomTranslateShieldInstalled) {
+  (window as any).__amDomTranslateShieldInstalled = true;
+  const origRemoveChild = Node.prototype.removeChild;
+  Node.prototype.removeChild = function <T extends Node>(child: T): T {
+    if (child && child.parentNode !== this) {
+      return child;
+    }
+    return origRemoveChild.call(this, child) as T;
+  };
+  const origInsertBefore = Node.prototype.insertBefore;
+  Node.prototype.insertBefore = function <T extends Node>(newNode: T, refNode: Node | null): T {
+    if (refNode && refNode.parentNode !== this) {
+      return this.appendChild(newNode) as T;
+    }
+    return origInsertBefore.call(this, newNode, refNode) as T;
+  };
+}
+
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
 import { SeriesProvider } from './userSeriesData.tsx';
