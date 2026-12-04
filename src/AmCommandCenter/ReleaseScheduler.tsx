@@ -34,13 +34,21 @@ import {
 // Generates an ISO timestamp corresponding to 9:00 AM Eastern Time (America/New_York) for a given YYYY-MM-DD
 export const toNineAmEstIso = (dateStr: string, timeStr: string = '09:00'): string => {
   const cleanTime = (timeStr || '09:00').slice(0, 5);
+  try {
+    const probeUtc = new Date(`${dateStr}T12:00:00Z`);
+    const tzName = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      timeZoneName: 'shortOffset'
+    })
+      .formatToParts(probeUtc)
+      .find(p => p.type === 'timeZoneName')?.value || 'GMT-5';
+    const isEdt = tzName.includes('-4');
+    const offset = isEdt ? '-04:00' : '-05:00';
+    const nyDate = new Date(`${dateStr}T${cleanTime}:00${offset}`);
+    if (!isNaN(nyDate.getTime())) return nyDate.toISOString();
+  } catch {}
   const estDate = new Date(`${dateStr}T${cleanTime}:00-05:00`);
-  if (!isNaN(estDate.getTime())) {
-    return estDate.toISOString();
-  }
-  const [year, month, day] = dateStr.split('-').map(Number);
-  const [hour, minute] = cleanTime.split(':').map(Number);
-  return new Date(year, month - 1, day, hour, minute, 0).toISOString();
+  return !isNaN(estDate.getTime()) ? estDate.toISOString() : new Date().toISOString();
 };
 
 // Formats a Date or ISO timestamp into YYYY-MM-DD in Eastern Time so UTC offsets never shift the day
@@ -136,7 +144,7 @@ export const CANONICAL_SERIES_TRACK_DEFAULTS: Record<
   zephyr: { dayType: 'MONDAY', cadence: 'weekly', chaptersPerDrop: 1 },
   'titan-king': { dayType: 'MONDAY', cadence: 'weekly', chaptersPerDrop: 1 },
   orisha: { dayType: 'MONDAY', cadence: 'weekly', chaptersPerDrop: 1 },
-  'apple-black': { dayType: 'SATURDAY', cadence: 'odd_weeks', chaptersPerDrop: 1 },
+  'apple-black': { dayType: 'SATURDAY', cadence: 'weekly', chaptersPerDrop: 1 },
   'clock-striker': { dayType: 'SATURDAY', cadence: 'launch_then_even', chaptersPerDrop: 1 },
   'saturday-playdate': { dayType: 'SATURDAY', cadence: 'weekly', chaptersPerDrop: 1 },
   'bully-eater': { dayType: 'SATURDAY', cadence: 'weekly', chaptersPerDrop: 1 },
@@ -296,6 +304,16 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
   const [batchDate, setBatchDate] = useState(() => formatDateInput(new Date()));
   const [batchCount, setBatchCount] = useState(3);
 
+  const persistTracksToCloud = useCallback(async (nextTracks: TrackAssignment[]) => {
+    try {
+      localStorage.setItem(STORAGE_TRACKS_KEY, JSON.stringify(nextTracks));
+      const { data: row } = await supabase.from('app_settings').select('leaderboard_prizes_config').eq('id', 1).maybeSingle();
+      const existingCfg = (row?.leaderboard_prizes_config && typeof row.leaderboard_prizes_config === "object") ? row.leaderboard_prizes_config : {};
+      await supabase.from('app_settings').update({
+        leaderboard_prizes_config: { ...existingCfg, releaseTracksV1: nextTracks }
+      }).eq('id', 1);
+    } catch {}
+  }, []);
   const showNotice = (msg: string) => {
     setStatusBanner(msg);
     setTimeout(() => setStatusBanner(null), 5000);
@@ -309,6 +327,15 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
     }
   }, [trackAssignments]);
 
+  useEffect(() => {
+    supabase.from('app_settings').select('leaderboard_prizes_config').eq('id', 1).maybeSingle().then(({ data }) => {
+      const cloudTracks = data?.leaderboard_prizes_config?.releaseTracksV1;
+      if (Array.isArray(cloudTracks) && cloudTracks.length > 0) {
+        setTrackAssignments(cloudTracks);
+        try { localStorage.setItem(STORAGE_TRACKS_KEY, JSON.stringify(cloudTracks)); } catch {}
+      }
+    });
+  }, []);
   useEffect(() => {
     supabase
       .from('home_sections')
@@ -557,6 +584,7 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
 
     const nextTracks = [...trackAssignments.filter(t => t.seriesSlug !== seriesSlug), newItem];
     setTrackAssignments(nextTracks);
+    persistTracksToCloud(nextTracks);
 
     const seriesChaps = chaptersBySeries[seriesSlug] || [];
     const unreleasedCount = seriesChaps.filter(isChapterUnreleased).length;
@@ -583,8 +611,17 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
   const handleUpdateTrackItem = async (id: string, patch: Partial<TrackAssignment>) => {
     const existing = trackAssignments.find(t => t.id === id);
     if (!existing) return;
-    const updatedItem: TrackAssignment = { ...existing, ...patch };
-    setTrackAssignments(prev => prev.map(item => (item.id === id ? updatedItem : item)));
+    const autoResetOffset =
+      (patch.cadence === 'weekly' && existing.cadence !== 'weekly' && patch.startWeekOffset === undefined) ||
+      (patch.dayType !== undefined && patch.dayType !== existing.dayType && patch.startWeekOffset === undefined);
+    const updatedItem: TrackAssignment = {
+      ...existing,
+      ...patch,
+      ...(autoResetOffset ? { startWeekOffset: 1 } : {})
+    };
+    const nextList = trackAssignments.map(item => (item.id === id ? updatedItem : item));
+    setTrackAssignments(nextList);
+    persistTracksToCloud(nextList);
 
     // Only touch DB if user changed Day, Cadence, Ch/Drop, or Start Week on an unpaused series with queued chapters
     const scheduleRuleChanged =
@@ -632,7 +669,9 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
       )
     )
       return;
-    setTrackAssignments(prev => prev.filter(t => t.id !== item.id));
+    const nextList = trackAssignments.filter(t => t.id !== item.id);
+    setTrackAssignments(nextList);
+    persistTracksToCloud(nextList);
   };
 
   // ============================================================================

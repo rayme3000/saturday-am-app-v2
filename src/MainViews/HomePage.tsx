@@ -95,8 +95,14 @@ export const invalidateHomeHeroCache = () => {
   try { localStorage.removeItem("am_notifications_cache"); } catch {}
   memHeroSlides = null;
   memHomeSections = null;
+  memLatestChapters = null;
   lastHomeFetchTime = 0;
 };
+
+if (typeof window !== "undefined") {
+  window.addEventListener("seriesUpdated", () => { memLatestChapters = null; lastHomeFetchTime = 0; });
+  window.addEventListener("vaultUpdated", () => { memLatestChapters = null; lastHomeFetchTime = 0; });
+}
 
 const homeTutorialSlides = [
   {

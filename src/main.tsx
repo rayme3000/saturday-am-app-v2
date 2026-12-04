@@ -72,10 +72,20 @@ const updateSW = registerSW({
 });
 
 // 3. Catch Vite chunk load errors (when a user clicks a lazy route after a new deploy) and auto-reload cleanly
-window.addEventListener('vite:preloadError', () => {
-  if (!isReaderCurrentlyOpen) {
-    window.location.reload();
+window.addEventListener('vite:preloadError', (event: any) => {
+  if (isReaderCurrentlyOpen) return;
+  event?.preventDefault?.();
+  const guardKey = 'am_chunk_reload_ts';
+  const lastTs = Number(sessionStorage.getItem(guardKey) || 0);
+  if (Date.now() - lastTs < 8000) return;
+  sessionStorage.setItem(guardKey, String(Date.now()));
+  const targetView = sessionStorage.getItem('currentView') || '';
+  const url = new URL(window.location.href);
+  if (targetView && targetView !== 'home' && targetView !== 'series') {
+    url.pathname = '/' + encodeURIComponent(targetView);
   }
+  url.searchParams.set('v', String(Date.now()));
+  window.location.replace(url.toString());
 });
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

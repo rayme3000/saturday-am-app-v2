@@ -291,6 +291,7 @@ export const HamburgerMenu = memo(
           </a>
           {currentUser?.is_admin && (
             <button
+              onMouseEnter={() => import('../AmCommandCenter/AdminDashboard').catch(() => {})}
               onClick={() => {
                 onNavigate({ action: 'admin' });
                 onClose();

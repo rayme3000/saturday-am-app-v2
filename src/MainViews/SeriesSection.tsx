@@ -153,9 +153,11 @@ export const SeriesSection = ({ title, series, onSeriesClick, currentUser, userT
     fetchEarliestDrops();
     window.addEventListener('seriesUpdated', fetchEarliestDrops);
     window.addEventListener('vaultUpdated', fetchEarliestDrops);
+    window.addEventListener('focus', fetchEarliestDrops);
     return () => {
       window.removeEventListener('seriesUpdated', fetchEarliestDrops);
       window.removeEventListener('vaultUpdated', fetchEarliestDrops);
+      window.removeEventListener('focus', fetchEarliestDrops);
     };
   }, [seriesSlugs, isPlusSubscriber]);
 
@@ -337,15 +339,11 @@ export const SeriesSection = ({ title, series, onSeriesClick, currentUser, userT
           const shouldGlowCard = showFreeWednesdayCue || isDropDaySpotlight;
           const cardCountdownText = showFreeWednesdayCue ? getOneShotFreeCountdown(s, series) : getWednesdayCountdownEST();
 
+          const hasLiveEarliestLoaded = Object.keys(earliestNextDropMap).length > 0;
           const candidateFromParent = nextScheduledBySeries[s.slug] || s.next_chapter_publish_at || null;
           const candidateEarliest = earliestNextDropMap[s.slug] || null;
-          let nextDropIso = candidateEarliest || candidateFromParent;
-          if (candidateEarliest && candidateFromParent) {
-            nextDropIso =
-              new Date(candidateEarliest).getTime() <= new Date(candidateFromParent).getTime()
-                ? candidateEarliest
-                : candidateFromParent;
-          }
+          // Always trust the live DB query (`earliestNextDropMap`) once loaded so stale parent cache never shows 7d!
+          const nextDropIso = hasLiveEarliestLoaded ? candidateEarliest : (candidateEarliest || candidateFromParent);
 
           const nextChapterCountdown = !isCompleted
             ? buildRoleAwareNextChapterBadge(nextDropIso, isPlusSubscriber)

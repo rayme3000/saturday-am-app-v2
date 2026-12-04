@@ -230,7 +230,9 @@ const CLEAN_VIEW_ROUTES = [
   'sub',
   'legal',
   'bingobook',
-  'ad-studio'
+  'ad-studio',
+  'admin',
+  'creator-studio'
 ];
 
 // Preserves active referral, item, search, chapter, or Stripe return params during history sync
@@ -1363,9 +1365,17 @@ export default function App() {
       return;
     }
     if (data.action && data.action !== 'series') {
+      try {
+        sessionStorage.setItem('currentView', data.action);
+        sessionStorage.removeItem('selectedSeries');
+      } catch {}
       setCurrentView(data.action);
       return;
     }
+    try {
+      sessionStorage.setItem('currentView', 'series');
+      sessionStorage.setItem('selectedSeries', JSON.stringify(data));
+    } catch {}
     setSelectedSeries(data);
     setCurrentView('series');
   }, []);
@@ -1565,7 +1575,9 @@ export default function App() {
             {currentView === 'home' && (<HomePage userTier={userTier} currentUser={currentUser} onNavigate={handleNavigate} onAdminAccess={() => setCurrentView('admin')} onLoginClick={() => setShowLogin(true)} onMenuToggle={() => setIsMenuOpen(true)} />)}
             {currentView === 'series' && (<SeriesDetailPage userTier={userTier} series={selectedSeries} onBack={() => { setCurrentView('home'); setSelectedSeries(null); }} onLoginClick={() => setShowLogin(true)} onNavigate={handleNavigate} onUpsell={handleTriggerUpsell} />)}
             {currentView === 'admin' && (
-              isUserAdmin ? (
+              !authResolved ? (
+                <div className="min-h-screen bg-black flex items-center justify-center text-[#fe9a00] font-black uppercase tracking-widest text-xs">Verifying Command Center Access...</div>
+              ) : isUserAdmin ? (
                 <AdminDashboard onBack={() => setCurrentView('home')} Dropzone={Dropzone} ThumbnailCropperModal={ThumbnailCropperModal} />
               ) : (
                 <div className="min-h-screen bg-black/95 text-white flex flex-col items-center justify-center p-6 text-center animate-fade-in">
