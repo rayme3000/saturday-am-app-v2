@@ -368,13 +368,14 @@ export const generateAndSaveSeriesHeroPair = async (
   return { desktopUrl, mobileUrl, isOneshot };
 };
 
-// Builds editable Banner & Ad Designer template objects (PC + Mobile) for a series so Raymond can tweak layers anytime
+// Builds editable Banner & Ad Designer template objects (PC + Mobile) for a series
 export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: any[] = []) => {
   const isOneshot = isCompletedRunSeries(series, allSeries);
-  const badgeText = isOneshot ? 'ONE-SHOT WED' : 'NEW CHAPTER';
+  const headlineLabel = isOneshot ? 'ONE-SHOT WEDNESDAY' : 'NEW CHAPTER';
+  const badgeText = isOneshot ? 'FREE TODAY' : 'OUT NOW';
   const subLine = isOneshot
-    ? 'FREE 24H UNLOCK • TAP TO READ NOW'
-    : `BY ${String(series?.creator_name || 'SATURDAY AM').toUpperCase()} • NEW CHAPTER OUT NOW`;
+    ? '24-HOUR FREE UNLOCK • TAP TO READ'
+    : `BY ${String(series?.creator_name || 'SATURDAY AM').toUpperCase()}`;
 
   const makeTpl = (isDesktop: boolean) => ({
     id: `tpl_series_${series.slug}_${isDesktop ? 'pc' : 'mob'}`,
@@ -388,29 +389,37 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
     usePhotoOwnBg: true,
     merchFitMode: 'cover',
     hideArtGroup: false,
-    hideMainHeadline: Boolean(series.logo_url),
+    hideMainHeadline: false,
     hideMainSubtext: false,
     showFlameWatermark: false,
     flameOpacity: 0.12,
-    headlineWrapMode: 'auto',
-    promoText: String(series.title || '').toUpperCase(),
+    headlineWrapMode: 'single_line',
+    promoText: headlineLabel,
     subText: subLine,
-    showPriceBadge: true,
+    customHeadlineColor: '#ffffff',
+    customSubtextColor: '#fe9a00',
+    textStrokeEnabled: true,
+    textStrokeColor: '#000000',
+    textStrokeWidth: 7,
+    textShadowEnabled: true,
+    textShadowColor: '#000000',
+    textShadowBlur: 20,
+    showPriceBadge: false,
     badgeValue: badgeText,
-    badgeSubLabel: isOneshot ? 'FREE TODAY' : 'OUT NOW',
+    badgeSubLabel: '',
     transforms: isDesktop
       ? {
-          art: { x: 0.5, y: 0.5, scale: 1.04 },
-          headline: { x: 0.28, y: 0.5, scale: 1.05 },
-          subtext: { x: 0.28, y: 0.88, scale: 0.95 },
-          badge: { x: 0.88, y: 0.24, scale: 0.85 },
+          art: { x: 0.5, y: 0.36, scale: 1.05 },
+          headline: { x: 0.27, y: 0.80, scale: 0.78 },
+          subtext: { x: 0.27, y: 0.91, scale: 0.95 },
+          badge: { x: 0.88, y: 0.22, scale: 0.82 },
           flame: { x: 0.5, y: 0.5, scale: 1.0 }
         }
       : {
-          art: { x: 0.5, y: 0.5, scale: 1.04 },
-          headline: { x: 0.5, y: 0.74, scale: 1.05 },
+          art: { x: 0.5, y: 0.42, scale: 1.05 },
+          headline: { x: 0.5, y: 0.85, scale: 0.86 },
           subtext: { x: 0.5, y: 0.93, scale: 0.95 },
-          badge: { x: 0.5, y: 0.1, scale: 0.85 },
+          badge: { x: 0.5, y: 0.09, scale: 0.82 },
           flame: { x: 0.5, y: 0.5, scale: 1.0 }
         },
     characterLayers: [],
@@ -421,9 +430,13 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
             id: `logo_${series.slug}`,
             label: `${series.title} Logo`,
             imageUrl: series.logo_url,
-            x: isDesktop ? 0.28 : 0.5,
-            y: isDesktop ? 0.52 : 0.74,
+            x: isDesktop ? 0.27 : 0.5,
+            y: isDesktop ? 0.44 : 0.66,
             scale: isDesktop ? 1.85 : 1.95,
+            shadowEnabled: true,
+            glowEnabled: true,
+            glowColor: '#ffffff',
+            glowBlur: 18,
             hidden: false
           }
         ]

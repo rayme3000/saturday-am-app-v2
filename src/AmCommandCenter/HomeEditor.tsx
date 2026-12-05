@@ -1385,37 +1385,6 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
           </button>
         </div>
 
-        <div className="mb-5 bg-black/80 border border-[#fe9a00]/50 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="text-[10px] font-bold text-zinc-300">
-            <strong className="text-[#fe9a00] uppercase">⚡ New Series 1-Click Auto-Sync Hero Builder:</strong>{' '}
-            Pick any series to auto-generate its PC + Mobile Hero Banner (Hero Image + Big Logo + Badge) and sync it with 48h Chapter Drops or One-Shot Wednesdays!
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <select
-              value={quickSyncSeriesSlug}
-              onChange={e => setQuickSyncSeriesSlug(e.target.value)}
-              className="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-xs font-bold text-white cursor-pointer"
-            >
-              <option value="">-- Choose Series --</option>
-              {allSeries
-                .filter((s: any) => Boolean(s.cover_url || s.character_url))
-                .map((s: any) => (
-                  <option key={s.slug} value={s.slug}>
-                    {s.title} {s.home_section === "Completed Runs" ? "(OSW)" : "(48h Sync)"}
-                  </option>
-                ))}
-            </select>
-            <button
-              type="button"
-              disabled={!quickSyncSeriesSlug || isQuickBuildingSeriesHero}
-              onClick={() => handleQuickBuildSingleSeriesAutoSlide(quickSyncSeriesSlug)}
-              className="px-3.5 py-2 rounded-lg bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-wider text-[10px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
-            >
-              {isQuickBuildingSeriesHero ? "Building..." : "+ Build & Add Sync Slide"}
-            </button>
-          </div>
-        </div>
-
         <div className="space-y-5">
           {slides.map((slide: any, index: number) => {
             const isStudioOpen = activeStudioSlideId === slide.id;
@@ -2097,6 +2066,36 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
               </div>
             );
           })}
+        </div>
+        <div className="mt-6 bg-black/80 border border-[#fe9a00]/50 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-[10px] font-bold text-zinc-300">
+            <strong className="text-[#fe9a00] uppercase">⚡ New Series 1-Click Auto-Sync Hero Builder:</strong>{' '}
+            Pick any series to auto-generate its PC + Mobile Hero Banner (Hero Image + Big Logo + Badge) and sync it with 48h Chapter Drops or One-Shot Wednesdays!
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <select
+              value={quickSyncSeriesSlug}
+              onChange={e => setQuickSyncSeriesSlug(e.target.value)}
+              className="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-xs font-bold text-white cursor-pointer"
+            >
+              <option value="">-- Choose Series --</option>
+              {allSeries
+                .filter((s: any) => Boolean(s.cover_url || s.character_url))
+                .map((s: any) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.title} {s.home_section === "Completed Runs" ? "(OSW)" : "(48h Sync)"}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              disabled={!quickSyncSeriesSlug || isQuickBuildingSeriesHero}
+              onClick={() => handleQuickBuildSingleSeriesAutoSlide(quickSyncSeriesSlug)}
+              className="px-3.5 py-2 rounded-lg bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-wider text-[10px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
+            >
+              {isQuickBuildingSeriesHero ? "Building..." : "+ Build & Add Sync Slide"}
+            </button>
+          </div>
         </div>
       </div>
 

@@ -367,6 +367,10 @@ interface BrandLogoLayer {
   x: number;
   y: number;
   scale: number;
+  shadowEnabled?: boolean;
+  glowEnabled?: boolean;
+  glowColor?: string;
+  glowBlur?: number;
   hidden?: boolean;
 }
 
@@ -1041,6 +1045,16 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     'auto'
   );
 
+  const [customHeadlineColor, setCustomHeadlineColor] = useState<string>('');
+  const [customSubtextColor, setCustomSubtextColor] = useState<string>('');
+  const [textStrokeEnabled, setTextStrokeEnabled] = useState<boolean>(false);
+  const [textStrokeColor, setTextStrokeColor] = useState<string>('#000000');
+  const [textStrokeWidth, setTextStrokeWidth] = useState<number>(6);
+  const [textShadowEnabled, setTextShadowEnabled] = useState<boolean>(true);
+  const [textShadowColor, setTextShadowColor] = useState<string>('#000000');
+  const [textShadowBlur, setTextShadowBlur] = useState<number>(16);
+  const perPresetWorkspaceRef = useRef<Record<string, any>>({});
+  const loadedSeriesSlugRef = useRef<string>("");
   const [promoText, setPromoText] = useState('OUT NOW IN THE AM SHOP!');
   const [subText, setSubText] = useState('FREE SHIPPING ON ORDERS OVER $75 • +VAULTED HYPES!');
   const [badgeValue, setBadgeValue] = useState('$14.99');
@@ -1171,10 +1185,66 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     return out;
   }, [seriesList, customCharLibrary]);
 
+  const snapshotCurrentWorkspace = () => ({
+    transforms: JSON.parse(JSON.stringify(transforms)),
+    logoLayers: JSON.parse(JSON.stringify(logoLayers)),
+    characterLayers: JSON.parse(JSON.stringify(characterLayers)),
+    signatureLayers: JSON.parse(JSON.stringify(signatureLayers)),
+    extraCopyBlocks: JSON.parse(JSON.stringify(extraCopyBlocks)),
+    promoText,
+    subText,
+    headlineWrapMode,
+    hideMainHeadline,
+    hideMainSubtext,
+    customHeadlineColor,
+    customSubtextColor,
+    textStrokeEnabled,
+    textStrokeColor,
+    textStrokeWidth,
+    textShadowEnabled,
+    textShadowColor,
+    textShadowBlur,
+    showPriceBadge,
+    badgeValue,
+    badgeSubLabel
+  });
+
+  const applyWorkspaceSnapshot = (snap: any) => {
+    if (!snap) return;
+    if (snap.transforms) setTransforms(JSON.parse(JSON.stringify(snap.transforms)));
+    if (snap.logoLayers) setLogoLayers(JSON.parse(JSON.stringify(snap.logoLayers)));
+    if (snap.characterLayers) setCharacterLayers(JSON.parse(JSON.stringify(snap.characterLayers)));
+    if (snap.signatureLayers) setSignatureLayers(JSON.parse(JSON.stringify(snap.signatureLayers)));
+    if (snap.extraCopyBlocks) setExtraCopyBlocks(JSON.parse(JSON.stringify(snap.extraCopyBlocks)));
+    if (snap.promoText !== undefined) setPromoText(snap.promoText);
+    if (snap.subText !== undefined) setSubText(snap.subText);
+    if (snap.headlineWrapMode) setHeadlineWrapMode(snap.headlineWrapMode);
+    if (snap.hideMainHeadline !== undefined) setHideMainHeadline(snap.hideMainHeadline);
+    if (snap.hideMainSubtext !== undefined) setHideMainSubtext(snap.hideMainSubtext);
+    if (snap.customHeadlineColor !== undefined) setCustomHeadlineColor(snap.customHeadlineColor);
+    if (snap.customSubtextColor !== undefined) setCustomSubtextColor(snap.customSubtextColor);
+    if (snap.textStrokeEnabled !== undefined) setTextStrokeEnabled(snap.textStrokeEnabled);
+    if (snap.textStrokeColor !== undefined) setTextStrokeColor(snap.textStrokeColor);
+    if (snap.textStrokeWidth !== undefined) setTextStrokeWidth(snap.textStrokeWidth);
+    if (snap.textShadowEnabled !== undefined) setTextShadowEnabled(snap.textShadowEnabled);
+    if (snap.textShadowColor !== undefined) setTextShadowColor(snap.textShadowColor);
+    if (snap.textShadowBlur !== undefined) setTextShadowBlur(snap.textShadowBlur);
+    if (snap.showPriceBadge !== undefined) setShowPriceBadge(snap.showPriceBadge);
+    if (snap.badgeValue !== undefined) setBadgeValue(snap.badgeValue);
+    if (snap.badgeSubLabel !== undefined) setBadgeSubLabel(snap.badgeSubLabel);
+  };
+
   const handlePresetSelect = (preset: AssetPreset) => {
+    if (preset.id === selectedPreset.id) return;
+    perPresetWorkspaceRef.current[selectedPreset.id] = snapshotCurrentWorkspace();
     setSelectedPreset(preset);
     setLibraryCategory(preset.defaultLibraryCategory);
-    setTransforms(buildDefaultTransforms(preset, layoutMode));
+    const savedForTarget = perPresetWorkspaceRef.current[preset.id];
+    if (savedForTarget) {
+      applyWorkspaceSnapshot(savedForTarget);
+    } else if (layoutMode !== "complete_merch") {
+      setTransforms(buildDefaultTransforms(preset, layoutMode));
+    }
   };
 
   const handleModeSelect = (mode: LayoutMode) => {
@@ -1380,6 +1450,10 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       x: isWidePreset ? 0.88 : 0.82,
       y: 0.14,
       scale: 1.0,
+      shadowEnabled: true,
+      glowEnabled: false,
+      glowColor: '#ffffff',
+      glowBlur: 18,
       hidden: false
     };
     setLogoLayers(prev => [...prev, nextLogo]);
@@ -1502,6 +1576,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       headlineWrapMode,
       promoText,
       subText,
+      customHeadlineColor,
+      customSubtextColor,
+      textStrokeEnabled,
+      textStrokeColor,
+      textStrokeWidth,
+      textShadowEnabled,
+      textShadowColor,
+      textShadowBlur,
       showPriceBadge,
       badgeValue,
       badgeSubLabel,
@@ -1558,6 +1640,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     setHeadlineWrapMode(tpl.headlineWrapMode || 'auto');
     setPromoText(tpl.promoText ?? '');
     setSubText(tpl.subText ?? '');
+    setCustomHeadlineColor(tpl.customHeadlineColor ?? '');
+    setCustomSubtextColor(tpl.customSubtextColor ?? '');
+    setTextStrokeEnabled(Boolean(tpl.textStrokeEnabled));
+    setTextStrokeColor(tpl.textStrokeColor || '#000000');
+    setTextStrokeWidth(Number(tpl.textStrokeWidth ?? 6));
+    setTextShadowEnabled(tpl.textShadowEnabled !== false);
+    setTextShadowColor(tpl.textShadowColor || '#000000');
+    setTextShadowBlur(Number(tpl.textShadowBlur ?? 16));
     setShowPriceBadge(Boolean(tpl.showPriceBadge));
     setBadgeValue(tpl.badgeValue ?? '');
     setBadgeSubLabel(tpl.badgeSubLabel ?? '');
@@ -1574,7 +1664,27 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     if (!s || !(s.cover_url || s.character_url)) {
       return alert("Selected series does not have a hero/cover image uploaded yet.");
     }
+    const targetPresetId = device === "pc" ? "app_hero_desktop_3_1" : "app_hero_mobile_2_3";
+    // If we are already editing this exact series, save current view & restore other view without resetting!
+    if (loadedSeriesSlugRef.current === slug) {
+      perPresetWorkspaceRef.current[selectedPreset.id] = snapshotCurrentWorkspace();
+      const existingSnap = perPresetWorkspaceRef.current[targetPresetId];
+      if (existingSnap) {
+        const foundPreset = PRESETS.find(p => p.id === targetPresetId) || PRESETS[0];
+        setSelectedPreset(foundPreset);
+        setLibraryCategory(foundPreset.defaultLibraryCategory);
+        applyWorkspaceSnapshot(existingSnap);
+        setLibraryAssetTitle(`${s.title} — ${device === "pc" ? "PC Hero (3:1)" : "Mobile Hero (2:3)"}`);
+        flashNotice(`Switched to your ${device.toUpperCase()} layout for "${s.title}" (edits preserved)!`);
+        return;
+      }
+    } else {
+      perPresetWorkspaceRef.current = {};
+      loadedSeriesSlugRef.current = slug;
+    }
     const [pcTpl, mobTpl] = buildEditableDesignerTemplatesForSeries(s, seriesList);
+    perPresetWorkspaceRef.current.app_hero_desktop_3_1 = pcTpl;
+    perPresetWorkspaceRef.current.app_hero_mobile_2_3 = mobTpl;
     const chosen = device === "pc" ? pcTpl : mobTpl;
     await handleLoadTemplate(chosen);
     setLibraryAssetTitle(`${s.title} — ${device === "pc" ? "PC Hero (3:1)" : "Mobile Hero (2:3)"}`);
@@ -1841,10 +1951,13 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         } else if (layoutMode === 'complete_merch') {
           const img = loadedSlotItems[0].img;
           if (isCleanPhotoBg && merchFitMode === 'cover') {
-            const cw = W * artT.scale;
-            const ch = H * artT.scale;
-            drawImageCoverClipped(ctx, img, artCx - cw / 2, artCy - ch / 2, cw, ch, 0.5);
-            nextBoxes.art = { x: artCx - cw / 2, y: artCy - ch / 2, w: cw, h: ch, cx: artCx, cy: artCy };
+            const natW = Math.max(1, img.naturalWidth || W);
+            const natH = Math.max(1, img.naturalHeight || H);
+            const baseCoverScale = Math.max(W / natW, H / natH);
+            const dw = natW * baseCoverScale * artT.scale;
+            const dh = natH * baseCoverScale * artT.scale;
+            ctx.drawImage(img, artCx - dw / 2, artCy - dh / 2, dw, dh);
+            nextBoxes.art = { x: artCx - dw / 2, y: artCy - dh / 2, w: dw, h: dh, cx: artCx, cy: artCy };
           } else {
             const maxW = (isCleanPhotoBg ? W * 0.9 : stageW) * 1.05;
             const maxH = (isCleanPhotoBg ? H * 0.9 : stageH) * 1.05;
@@ -1959,7 +2072,36 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         };
       });
 
-      const useDarkText = isCleanPhotoBg || Boolean(selectedTheme.isLightTheme);
+      const useDarkText = Boolean(selectedTheme.isLightTheme) && !isCleanPhotoBg;
+      const resolvedHeadlineFill = customHeadlineColor || (isCleanPhotoBg ? "#ffffff" : useDarkText ? "#09090b" : selectedTheme.headlineColor);
+      const resolvedSubtextFill = customSubtextColor || (isCleanPhotoBg ? "#fe9a00" : selectedTheme.subColor);
+
+      const drawStyledCopyLine = (textStr: string, xPos: number, yPos: number, fillHex: string, strokeScale = 1) => {
+        if (textStrokeEnabled && textStrokeWidth > 0) {
+          ctx.save();
+          ctx.lineJoin = "round";
+          ctx.miterLimit = 2;
+          ctx.strokeStyle = textStrokeColor || "#000000";
+          ctx.lineWidth = Math.max(2, Math.round(textStrokeWidth * strokeScale * (Math.min(W, H) / 600)));
+          if (textShadowEnabled) {
+            ctx.shadowColor = textShadowColor || "rgba(0,0,0,0.85)";
+            ctx.shadowBlur = textShadowBlur;
+            ctx.shadowOffsetY = Math.round(Math.max(2, textShadowBlur * 0.22));
+          }
+          ctx.strokeText(textStr, xPos, yPos);
+          ctx.restore();
+        }
+        ctx.save();
+        if (textShadowEnabled && !textStrokeEnabled) {
+          ctx.shadowColor = textShadowColor || "rgba(0,0,0,0.85)";
+          ctx.shadowBlur = textShadowBlur;
+          ctx.shadowOffsetY = Math.round(Math.max(2, textShadowBlur * 0.22));
+        }
+        ctx.fillStyle = fillHex;
+        ctx.fillText(textStr, xPos, yPos);
+        ctx.restore();
+      };
+
       if (!hideMainHeadline && promoText.trim()) {
         const hT = transforms.headline;
         const hcx = hT.x * W;
@@ -1973,18 +2115,12 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           : [promoText.trim().toUpperCase()];
 
         ctx.save();
-        if (!useDarkText) {
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-          ctx.shadowBlur = 16;
-          ctx.shadowOffsetY = 4;
-        }
-        ctx.fillStyle = useDarkText ? '#09090b' : selectedTheme.headlineColor;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
         const baseHSize = isWidePreset
           ? Math.round(H * (lines.length > 1 ? 0.105 : 0.11))
-          : Math.round(Math.min(W * 0.052, H * 0.065));
+          : Math.round(Math.min(W * 0.058, H * 0.065));
         const fontSize = Math.max(14, Math.round(baseHSize * hT.scale));
         ctx.font = `italic 900 ${fontSize}px "Unbounded", Impact, sans-serif`;
 
@@ -1995,7 +2131,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           const m = ctx.measureText(line).width;
           if (m > maxLineW) maxLineW = m;
           const ly = hcy - blockH / 2 + lineHeight / 2 + idx * lineHeight;
-          ctx.fillText(line, hcx, ly);
+          drawStyledCopyLine(line, hcx, ly, resolvedHeadlineFill, 1.0);
         });
         ctx.restore();
 
@@ -2016,16 +2152,15 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         const cleanSub = subText.trim().toUpperCase();
 
         ctx.save();
-        ctx.fillStyle = isCleanPhotoBg ? '#18181b' : selectedTheme.subColor;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
 
         const baseSubSize = isWidePreset
-          ? Math.round(H * 0.034)
-          : Math.round(Math.min(W * 0.024, H * 0.03));
+          ? Math.round(H * 0.036)
+          : Math.round(Math.min(W * 0.026, H * 0.03));
         const subSize = Math.max(11, Math.round(baseSubSize * sT.scale));
         ctx.font = `900 ${subSize}px "Plus Jakarta Sans", sans-serif`;
-        ctx.fillText(cleanSub, scx, scy);
+        drawStyledCopyLine(cleanSub, scx, scy, resolvedSubtextFill, 0.65);
         const subW = Math.max(60, ctx.measureText(cleanSub).width);
         ctx.restore();
 
@@ -2043,59 +2178,43 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         if (block.hidden || (!block.headline.trim() && !block.subtext.trim())) return;
         const bcx = block.x * W;
         const bcy = block.y * H;
-
         const hSize = Math.max(
           13,
-          Math.round(
-            (isWidePreset ? H * 0.075 : Math.min(W * 0.042, H * 0.05)) * block.scale
-          )
+          Math.round((isWidePreset ? H * 0.075 : Math.min(W * 0.046, H * 0.05)) * block.scale)
         );
         const sSize = Math.max(
           10,
-          Math.round(
-            (isWidePreset ? H * 0.028 : Math.min(W * 0.02, H * 0.024)) * block.scale
-          )
+          Math.round((isWidePreset ? H * 0.028 : Math.min(W * 0.022, H * 0.024)) * block.scale)
         );
 
         ctx.save();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        if (!useDarkText) {
-          ctx.shadowColor = 'rgba(0,0,0,0.45)';
-          ctx.shadowBlur = 12;
-          ctx.shadowOffsetY = 3;
-        }
-
         let maxW = 80;
         let totalH = 0;
 
         if (block.headline.trim() && block.subtext.trim()) {
           ctx.font = `italic 900 ${hSize}px "Unbounded", Impact, sans-serif`;
-          ctx.fillStyle = useDarkText ? '#09090b' : selectedTheme.headlineColor;
           const upH = block.headline.trim().toUpperCase();
           maxW = Math.max(maxW, ctx.measureText(upH).width);
-          ctx.fillText(upH, bcx, bcy - sSize * 0.7);
+          drawStyledCopyLine(upH, bcx, bcy - sSize * 0.7, resolvedHeadlineFill, 0.9);
 
-          ctx.shadowBlur = 0;
           ctx.font = `900 ${sSize}px "Plus Jakarta Sans", sans-serif`;
-          ctx.fillStyle = isCleanPhotoBg ? '#27272a' : selectedTheme.subColor;
           const upS = block.subtext.trim().toUpperCase();
           maxW = Math.max(maxW, ctx.measureText(upS).width);
-          ctx.fillText(upS, bcx, bcy + hSize * 0.62);
+          drawStyledCopyLine(upS, bcx, bcy + hSize * 0.62, resolvedSubtextFill, 0.6);
           totalH = hSize + sSize * 1.8;
         } else if (block.headline.trim()) {
           ctx.font = `italic 900 ${hSize}px "Unbounded", Impact, sans-serif`;
-          ctx.fillStyle = useDarkText ? '#09090b' : selectedTheme.headlineColor;
           const upH = block.headline.trim().toUpperCase();
           maxW = Math.max(maxW, ctx.measureText(upH).width);
-          ctx.fillText(upH, bcx, bcy);
+          drawStyledCopyLine(upH, bcx, bcy, resolvedHeadlineFill, 0.9);
           totalH = hSize * 1.4;
         } else {
           ctx.font = `900 ${sSize}px "Plus Jakarta Sans", sans-serif`;
-          ctx.fillStyle = isCleanPhotoBg ? '#27272a' : selectedTheme.subColor;
           const upS = block.subtext.trim().toUpperCase();
           maxW = Math.max(maxW, ctx.measureText(upS).width);
-          ctx.fillText(upS, bcx, bcy);
+          drawStyledCopyLine(upS, bcx, bcy, resolvedSubtextFill, 0.6);
           totalH = sSize * 1.6;
         }
         ctx.restore();
@@ -2135,11 +2254,25 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         const lh = Math.max(16, lw * (natH / natW));
         const lcx = layer.x * W;
         const lcy = layer.y * H;
+        const blurAmt = Math.max(4, Number(layer.glowBlur ?? 18)) * (Math.min(W, H) / 600);
+
+        if (layer.glowEnabled) {
+          ctx.save();
+          ctx.shadowColor = layer.glowColor || "#ffffff";
+          ctx.shadowBlur = blurAmt;
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+          ctx.drawImage(img, lcx - lw / 2, lcy - lh / 2, lw, lh);
+          ctx.drawImage(img, lcx - lw / 2, lcy - lh / 2, lw, lh);
+          ctx.restore();
+        }
 
         ctx.save();
-        ctx.shadowColor = 'rgba(0,0,0,0.65)';
-        ctx.shadowBlur = 14;
-        ctx.shadowOffsetY = 4;
+        if (layer.shadowEnabled !== false) {
+          ctx.shadowColor = "rgba(0,0,0,0.88)";
+          ctx.shadowBlur = blurAmt * 0.9;
+          ctx.shadowOffsetY = Math.round(Math.max(3, blurAmt * 0.25));
+        }
         ctx.drawImage(img, lcx - lw / 2, lcy - lh / 2, lw, lh);
         ctx.restore();
 
@@ -2266,6 +2399,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       headlineWrapMode,
       promoText,
       subText,
+      customHeadlineColor,
+      customSubtextColor,
+      textStrokeEnabled,
+      textStrokeColor,
+      textStrokeWidth,
+      textShadowEnabled,
+      textShadowColor,
+      textShadowBlur,
       showPriceBadge,
       badgeValue,
       badgeSubLabel,
@@ -2505,80 +2646,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           </div>
         )}
 
-        <div className="bg-gradient-to-r from-zinc-950 via-black to-amber-950/30 border-2 border-[#fe9a00]/70 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-[0_0_25px_rgba(254,154,0,0.15)]">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div>
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 fill-[#fe9a00]" /> Series &amp; One-Shot Hero Banner Studio (Future-Proof Auto-Builder)
-              </span>
-              <p className="text-[11px] text-zinc-300 font-bold mt-0.5">
-                Uses each series&apos; Detail Hero Image + Big Series Logo + &ldquo;NEW CHAPTER&rdquo; or &ldquo;ONE-SHOT WEDNESDAY&rdquo; badge. Load any series onto the canvas to customize, or batch-build all series &amp; auto-sync with the Release Scheduler!
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={Boolean(batchHeroProgress)}
-                onClick={() => handleBatchGenerateAllSeriesHeroes(true)}
-                className="px-4 py-2.5 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5 cursor-pointer shadow-lg disabled:opacity-50"
-              >
-                {batchHeroProgress ? (
-                  <><Loader2 className="w-3.5 h-3.5 animate-spin" /> {batchHeroProgress}</>
-                ) : (
-                  <>⚡ Build All Series Heroes + Sync 48h &amp; OSW</>
-                )}
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-zinc-800/80">
-            <select
-              value={heroBuilderSlug}
-              onChange={e => setHeroBuilderSlug(e.target.value)}
-              className="flex-1 bg-black border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white cursor-pointer focus:border-[#fe9a00]"
-            >
-              <option value="">-- Pick Any Current or Future Series to Edit or Build Single Pair --</option>
-              {(seriesList || [])
-                .filter((s: any) => Boolean(s?.cover_url || s?.character_url))
-                .map((s: any) => (
-                  <option key={s.slug} value={s.slug}>
-                    {s.title} {s.home_section === "Completed Runs" ? "(One-Shot / Vault)" : "(Ongoing Series)"}{s.is_hidden ? " [Hidden]" : ""}
-                  </option>
-                ))}
-            </select>
-            <button
-              type="button"
-              disabled={!heroBuilderSlug}
-              onClick={() => handleLoadSeriesHeroIntoCanvas(heroBuilderSlug, "pc")}
-              className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-[#fe9a00] text-white hover:text-black border border-zinc-700 text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
-            >
-              Edit PC (3:1) on Canvas
-            </button>
-            <button
-              type="button"
-              disabled={!heroBuilderSlug}
-              onClick={() => handleLoadSeriesHeroIntoCanvas(heroBuilderSlug, "mob")}
-              className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-[#fe9a00] text-white hover:text-black border border-zinc-700 text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
-            >
-              Edit Mobile (2:3) on Canvas
-            </button>
-            <button
-              type="button"
-              disabled={!heroBuilderSlug || Boolean(batchHeroProgress)}
-              onClick={async () => {
-                const found = (seriesList || []).find((x: any) => x.slug === heroBuilderSlug);
-                if (!found) return;
-                setBatchHeroProgress(`Building ${found.title}...`);
-                const res = await generateAndSaveSeriesHeroPair(found, seriesList);
-                setBatchHeroProgress(null);
-                if (res) flashNotice(`Saved PC + Mobile Hero Pair for "${found.title}" to Graphic Library!`);
-              }}
-              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-white text-black text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
-            >
-              + Quick-Save PC &amp; Mobile Pair
-            </button>
-          </div>
-        </div>
         <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -3108,43 +3175,103 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                     key={lg.id}
                     onClick={() => setActiveLayerKey(lg.id)}
                     className={
-                      'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border cursor-pointer ' +
+                      'p-2.5 rounded-xl border space-y-2 cursor-pointer ' +
                       (activeLayerKey === lg.id
                         ? 'bg-zinc-900 border-[#fe9a00]'
                         : 'bg-zinc-950 border-zinc-800')
                     }
                   >
-                    <div className="flex items-center gap-2 min-w-0 flex-1">
-                      <img src={lg.imageUrl} alt="" className="h-4 w-auto object-contain shrink-0" />
-                      <span className="text-[10px] font-black text-white truncate">
-                        {lg.label} ({Math.round(lg.scale * 100)}%)
-                      </span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <img src={lg.imageUrl} alt="" className="h-4 w-auto object-contain shrink-0" />
+                        <span className="text-[10px] font-black text-white truncate">
+                          {lg.label} ({Math.round(lg.scale * 100)}%)
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setLogoLayers(prev =>
+                              prev.map(x => (x.id === lg.id ? { ...x, hidden: !x.hidden } : x))
+                            );
+                          }}
+                          className="p-1 rounded bg-black text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
+                        >
+                          {lg.hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setLogoLayers(prev => prev.filter(x => x.id !== lg.id));
+                          }}
+                          className="p-1 rounded bg-black text-zinc-500 hover:text-red-400 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1">
+                    <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-zinc-800/80" onClick={e => e.stopPropagation()}>
                       <button
                         type="button"
-                        onClick={e => {
-                          e.stopPropagation();
+                        onClick={() =>
                           setLogoLayers(prev =>
-                            prev.map(x => (x.id === lg.id ? { ...x, hidden: !x.hidden } : x))
-                          );
-                        }}
-                        className="p-1 rounded bg-black text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
-                        title={lg.hidden ? 'Unhide Logo' : 'Hide Logo'}
+                            prev.map(x =>
+                              x.id === lg.id ? { ...x, shadowEnabled: x.shadowEnabled === false } : x
+                            )
+                          )
+                        }
+                        className={`px-2 py-1 rounded text-[8px] font-black uppercase border cursor-pointer ${
+                          lg.shadowEnabled !== false
+                            ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                            : 'bg-black text-zinc-400 border-zinc-700'
+                        }`}
                       >
-                        {lg.hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        Drop Shadow
                       </button>
                       <button
                         type="button"
-                        onClick={e => {
-                          e.stopPropagation();
-                          setLogoLayers(prev => prev.filter(x => x.id !== lg.id));
-                        }}
-                        className="p-1 rounded bg-black text-zinc-500 hover:text-red-400 cursor-pointer"
-                        title="Remove Logo"
+                        onClick={() =>
+                          setLogoLayers(prev =>
+                            prev.map(x =>
+                              x.id === lg.id ? { ...x, glowEnabled: !x.glowEnabled } : x
+                            )
+                          )
+                        }
+                        className={`px-2 py-1 rounded text-[8px] font-black uppercase border cursor-pointer ${
+                          lg.glowEnabled
+                            ? 'bg-emerald-400 text-black border-emerald-400'
+                            : 'bg-black text-zinc-400 border-zinc-700'
+                        }`}
                       >
-                        <Trash2 className="w-3 h-3" />
+                        Outer Glow
                       </button>
+                      <input
+                        type="color"
+                        title="Outer Glow Color"
+                        value={lg.glowColor || "#ffffff"}
+                        onChange={e =>
+                          setLogoLayers(prev =>
+                            prev.map(x => (x.id === lg.id ? { ...x, glowColor: e.target.value, glowEnabled: true } : x))
+                          )
+                        }
+                        className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer p-0"
+                      />
+                      <input
+                        type="range"
+                        min={4}
+                        max={48}
+                        value={lg.glowBlur ?? 18}
+                        onChange={e =>
+                          setLogoLayers(prev =>
+                            prev.map(x => (x.id === lg.id ? { ...x, glowBlur: Number(e.target.value) } : x))
+                          )
+                        }
+                        title="Glow / Shadow Spread"
+                        className="flex-1 min-w-[70px] accent-[#fe9a00] cursor-pointer"
+                      />
                     </div>
                   </div>
                 ))}
@@ -3516,6 +3643,101 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                 </div>
               ))}
 
+              <div className="bg-zinc-950 border border-[#fe9a00]/40 rounded-xl p-3.5 space-y-3">
+                <span className="text-[9px] font-black uppercase tracking-widest text-[#fe9a00] block">
+                  Copy Colors, Stroke Outline &amp; Drop Shadow
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="flex items-center justify-between bg-black border border-zinc-800 rounded-lg px-2.5 py-1.5">
+                    <span className="text-[9px] font-black uppercase text-zinc-300">Headline Color</span>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        value={customHeadlineColor || "#ffffff"}
+                        onChange={e => setCustomHeadlineColor(e.target.value)}
+                        className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer p-0"
+                      />
+                      {customHeadlineColor && (
+                        <button type="button" onClick={() => setCustomHeadlineColor("")} className="text-[8px] font-bold text-zinc-500 hover:text-white cursor-pointer">Auto</button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between bg-black border border-zinc-800 rounded-lg px-2.5 py-1.5">
+                    <span className="text-[9px] font-black uppercase text-zinc-300">Subtext Color</span>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="color"
+                        value={customSubtextColor || "#fe9a00"}
+                        onChange={e => setCustomSubtextColor(e.target.value)}
+                        className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer p-0"
+                      />
+                      {customSubtextColor && (
+                        <button type="button" onClick={() => setCustomSubtextColor("")} className="text-[8px] font-bold text-zinc-500 hover:text-white cursor-pointer">Auto</button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-2 pt-1 border-t border-zinc-800/80">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 cursor-pointer text-[9px] font-black uppercase text-white">
+                      <input
+                        type="checkbox"
+                        checked={textStrokeEnabled}
+                        onChange={e => setTextStrokeEnabled(e.target.checked)}
+                        className="accent-[#fe9a00] w-3.5 h-3.5 cursor-pointer"
+                      />
+                      <span>Text Stroke Outline ({textStrokeWidth}px)</span>
+                    </label>
+                    <input
+                      type="color"
+                      value={textStrokeColor}
+                      onChange={e => { setTextStrokeColor(e.target.value); setTextStrokeEnabled(true); }}
+                      className="w-5 h-5 rounded bg-transparent border-0 cursor-pointer p-0"
+                    />
+                  </div>
+                  {textStrokeEnabled && (
+                    <input
+                      type="range"
+                      min={2}
+                      max={16}
+                      value={textStrokeWidth}
+                      onChange={e => setTextStrokeWidth(Number(e.target.value))}
+                      className="w-full accent-[#fe9a00] cursor-pointer"
+                    />
+                  )}
+                </div>
+
+                <div className="space-y-2 pt-1 border-t border-zinc-800/80">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 cursor-pointer text-[9px] font-black uppercase text-white">
+                      <input
+                        type="checkbox"
+                        checked={textShadowEnabled}
+                        onChange={e => setTextShadowEnabled(e.target.checked)}
+                        className="accent-[#fe9a00] w-3.5 h-3.5 cursor-pointer"
+                      />
+                      <span>Text Drop Shadow ({textShadowBlur}px)</span>
+                    </label>
+                    <input
+                      type="color"
+                      value={textShadowColor}
+                      onChange={e => { setTextShadowColor(e.target.value); setTextShadowEnabled(true); }}
+                      className="w-5 h-5 rounded bg-transparent border-0 cursor-pointer p-0"
+                    />
+                  </div>
+                  {textShadowEnabled && (
+                    <input
+                      type="range"
+                      min={2}
+                      max={40}
+                      value={textShadowBlur}
+                      onChange={e => setTextShadowBlur(Number(e.target.value))}
+                      className="w-full accent-[#fe9a00] cursor-pointer"
+                    />
+                  )}
+                </div>
+              </div>
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-black uppercase tracking-wider text-zinc-200">
@@ -3744,6 +3966,82 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   : `Batch Export All (${uploadedArt.filter(a => !a.hidden).length}) Items`}
               </button>
             </div>
+          </div>
+        </div>
+
+        {/* MOVED TO VERY BOTTOM FOR CLEAN WORKFLOW */}
+        <div className="bg-gradient-to-r from-zinc-950 via-black to-amber-950/30 border-2 border-[#fe9a00]/70 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-[0_0_25px_rgba(254,154,0,0.15)]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 fill-[#fe9a00]" /> Series &amp; One-Shot Hero Banner Studio (Future-Proof Auto-Builder)
+              </span>
+              <p className="text-[11px] text-zinc-300 font-bold mt-0.5">
+                Uses each series&apos; Detail Hero Image + Big Series Logo + &ldquo;NEW CHAPTER&rdquo; or &ldquo;ONE-SHOT WEDNESDAY&rdquo; badge. Load any series onto the canvas to customize, or batch-build all series &amp; auto-sync with the Release Scheduler!
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={Boolean(batchHeroProgress)}
+                onClick={() => handleBatchGenerateAllSeriesHeroes(true)}
+                className="px-4 py-2.5 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5 cursor-pointer shadow-lg disabled:opacity-50"
+              >
+                {batchHeroProgress ? (
+                  <><Loader2 className="w-3.5 h-3.5 animate-spin" /> {batchHeroProgress}</>
+                ) : (
+                  <>⚡ Build All Series Heroes + Sync 48h &amp; OSW</>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-zinc-800/80">
+            <select
+              value={heroBuilderSlug}
+              onChange={e => setHeroBuilderSlug(e.target.value)}
+              className="flex-1 bg-black border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white cursor-pointer focus:border-[#fe9a00]"
+            >
+              <option value="">-- Pick Any Current or Future Series to Edit or Build Single Pair --</option>
+              {(seriesList || [])
+                .filter((s: any) => Boolean(s?.cover_url || s?.character_url))
+                .map((s: any) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.title} {s.home_section === "Completed Runs" ? "(One-Shot / Vault)" : "(Ongoing Series)"}{s.is_hidden ? " [Hidden]" : ""}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              disabled={!heroBuilderSlug}
+              onClick={() => handleLoadSeriesHeroIntoCanvas(heroBuilderSlug, "pc")}
+              className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-[#fe9a00] text-white hover:text-black border border-zinc-700 text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
+            >
+              Edit PC (3:1) on Canvas
+            </button>
+            <button
+              type="button"
+              disabled={!heroBuilderSlug}
+              onClick={() => handleLoadSeriesHeroIntoCanvas(heroBuilderSlug, "mob")}
+              className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-[#fe9a00] text-white hover:text-black border border-zinc-700 text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
+            >
+              Edit Mobile (2:3) on Canvas
+            </button>
+            <button
+              type="button"
+              disabled={!heroBuilderSlug || Boolean(batchHeroProgress)}
+              onClick={async () => {
+                const found = (seriesList || []).find((x: any) => x.slug === heroBuilderSlug);
+                if (!found) return;
+                setBatchHeroProgress(`Building ${found.title}...`);
+                const res = await generateAndSaveSeriesHeroPair(found, seriesList);
+                setBatchHeroProgress(null);
+                if (res) flashNotice(`Saved PC + Mobile Hero Pair for "${found.title}" to Graphic Library!`);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-white text-black text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
+            >
+              + Quick-Save PC &amp; Mobile Pair
+            </button>
           </div>
         </div>
       </div>
