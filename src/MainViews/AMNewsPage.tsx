@@ -5,6 +5,7 @@ import { supabase } from '../supabase';
 export const AMNewsPage = ({ onBack }: any) => {
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [highlightedPostId, setHighlightedPostId] = useState<string | null>(null);
 
   useEffect(() => {
     const awardNewsPoints = async () => {
@@ -49,7 +50,21 @@ export const AMNewsPage = ({ onBack }: any) => {
         const res = await fetch('https://www.saturday-am.com/wp-json/wp/v2/posts?per_page=12&_embed');
         if (!res.ok) throw new Error('Failed to fetch blog feed');
         const data = await res.json();
-        setPosts(Array.isArray(data) ? data : []);
+        const list = Array.isArray(data) ? data : [];
+        setPosts(list);
+        try {
+          const targetId = sessionStorage.getItem('am_target_news_post_id');
+          if (targetId) {
+            sessionStorage.removeItem('am_target_news_post_id');
+            setHighlightedPostId(String(targetId));
+            setTimeout(() => {
+              document.getElementById(`am-news-post-${targetId}`)?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'center'
+              });
+            }, 180);
+          }
+        } catch {}
       } catch (err) {
         console.error('Error fetching blog posts:', err);
       } finally {
@@ -102,11 +117,21 @@ export const AMNewsPage = ({ onBack }: any) => {
               return (
                 <a
                   key={post.id}
+                  id={`am-news-post-${post.id}`}
                   href={post.link}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="relative aspect-[4/3] rounded-xl overflow-hidden cursor-pointer group border border-zinc-800 hover:border-[#fe9a00] transition-all shadow-lg bg-zinc-900 flex flex-col"
+                  className={`relative aspect-[4/3] rounded-xl overflow-hidden cursor-pointer group border transition-all shadow-lg bg-zinc-900 flex flex-col ${
+                    highlightedPostId === String(post.id)
+                      ? 'border-2 border-[#fe9a00] ring-2 ring-[#fe9a00]/50 shadow-[0_0_30px_rgba(254,154,0,0.45)]'
+                      : 'border-zinc-800 hover:border-[#fe9a00]'
+                  }`}
                 >
+                  {highlightedPostId === String(post.id) && (
+                    <span className="absolute top-3 left-3 z-20 bg-[#fe9a00] text-black text-[9px] font-black uppercase tracking-widest px-2.5 py-1 rounded-full shadow-lg">
+                      ★ Featured Story
+                    </span>
+                  )}
                   <img
                     src={imageUrl}
                     alt="Blog Thumbnail"

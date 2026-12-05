@@ -969,7 +969,19 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
     const rawType = String(slide.link_type || 'series');
     const actualType = rawType.includes('::') ? rawType.split('::')[1] : rawType;
     const rawTarget = String(slide.link_target || '').trim();
-    trackEvent('banner_click', { target: rawTarget, link_type: actualType });
+    trackEvent('banner_click', { target: rawTarget || actualType, link_type: actualType });
+
+    if (actualType === 'news') {
+      if (rawTarget && rawTarget !== 'all' && rawTarget !== 'news') {
+        try { sessionStorage.setItem('am_target_news_post_id', rawTarget); } catch {}
+      }
+      onNavigate({ action: 'news' });
+      return;
+    }
+    if (actualType === 'app_view') {
+      onNavigate({ action: rawTarget || 'news' });
+      return;
+    }
     if (!rawTarget) return;
 
     if (actualType === 'external') {

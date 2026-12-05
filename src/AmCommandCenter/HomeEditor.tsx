@@ -30,8 +30,9 @@ import { invalidateHomeHeroCache } from '../MainViews/HomePage';
 
 const normalizeSlideLinkTarget = (linkType: string, rawTarget: string): string => {
   const trimmed = String(rawTarget || '').trim();
-  if (!trimmed) return '';
   const cleanType = linkType.includes('::') ? linkType.split('::')[1] : linkType;
+  if (cleanType === 'news') return trimmed || 'all';
+  if (!trimmed) return '';
   if (cleanType !== 'external') return trimmed;
   if (trimmed.startsWith('/') || trimmed.startsWith('?') || /^https?:\/\//i.test(trimmed)) {
     return trimmed;
@@ -135,6 +136,7 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
   const [dbSkins, setDbSkins] = useState<any[]>([]);
   const [dbAvatars, setDbAvatars] = useState<any[]>([]);
   const [creatorSignatures, setCreatorSignatures] = useState<any[]>([]);
+  const [newsPosts, setNewsPosts] = useState<any[]>([]);
 
   // Active Hero Banner Studio State
   const [activeStudioSlideId, setActiveStudioSlideId] = useState<any | null>(null);
@@ -265,6 +267,10 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
 
   useEffect(() => {
     fetchLayoutData();
+    fetch('https://www.saturday-am.com/wp-json/wp/v2/posts?per_page=12')
+      .then(r => (r.ok ? r.json() : []))
+      .then(d => { if (Array.isArray(d)) setNewsPosts(d); })
+      .catch(() => {});
   }, [fetchLayoutData]);
 
   const allMasterSkins = useMemo(() => {
@@ -1883,10 +1889,26 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
                   <div className="flex flex-col sm:flex-row gap-2">
                     <select
                       value={slide.linkType}
-                      onChange={e => updateSlide(slide.id, 'linkType', e.target.value)}
-                      className="bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-white text-xs sm:w-1/3 focus:border-[#fe9a00]"
+                      onChange={e => {
+                        const nextType = e.target.value;
+                        setSlides(prev =>
+                          prev.map((sl: any) =>
+                            sl.id === slide.id
+                              ? {
+                                  ...sl,
+                                  linkType: nextType,
+                                  linkTarget: nextType === 'news' ? 'all' : nextType === 'app_view' ? 'news' : ''
+                                }
+                              : sl
+                          )
+                        );
+                        markDirty();
+                      }}
+                      className="bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-white text-xs sm:w-1/3 focus:border-[#fe9a00] cursor-pointer"
                     >
                       <option value="series">Specific Series</option>
+                      <option value="news">AM News Section</option>
+                      <option value="app_view">In-App Section (Shop / Leaderboard / etc.)</option>
                       <option value="external">Store Drop / Web URL</option>
                     </select>
                     {slide.linkType === 'external' ? (
@@ -1897,11 +1919,46 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
                         onChange={e => updateSlide(slide.id, 'linkTarget', e.target.value)}
                         className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-white text-xs focus:border-[#fe9a00]"
                       />
+                    ) : slide.linkType === 'news' ? (
+                      <select
+                        value={slide.linkTarget || 'all'}
+                        onChange={e => updateSlide(slide.id, 'linkTarget', e.target.value)}
+                        className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-white text-xs focus:border-[#fe9a00] cursor-pointer"
+                      >
+                        <option value="all">AM News Feed (Main Section — /news)</option>
+                        {newsPosts.map((np: any) => {
+                          const plainTitle = String(np.title?.rendered || '')
+                            .replace(/<[^>]+>/g, '')
+                            .replace(/&#8217;/g, "'")
+                            .replace(/&#8211;|&ndash;/g, '-')
+                            .replace(/&amp;/g, '&');
+                          return (
+                            <option key={np.id} value={String(np.id)}>
+                              Spotlight Article: {plainTitle}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    ) : slide.linkType === 'app_view' ? (
+                      <select
+                        value={slide.linkTarget || 'news'}
+                        onChange={e => updateSlide(slide.id, 'linkTarget', e.target.value)}
+                        className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-white text-xs focus:border-[#fe9a00] cursor-pointer"
+                      >
+                        <option value="news">AM News (/news)</option>
+                        <option value="shop">AM Digital &amp; Merch Shop (/shop)</option>
+                        <option value="leaderboard">Global Leaderboards (/leaderboard)</option>
+                        <option value="sub">Saturday AM+ Subscription (/sub)</option>
+                        <option value="creators">Creators Roster (/creators)</option>
+                        <option value="characters">Character Roster (/characters)</option>
+                        <option value="bingobook">Bingo Book (/bingobook)</option>
+                        <option value="browse">Browse All Manga (/browse)</option>
+                      </select>
                     ) : (
                       <select
                         value={slide.linkTarget}
                         onChange={e => updateSlide(slide.id, 'linkTarget', e.target.value)}
-                        className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-white text-xs focus:border-[#fe9a00]"
+                        className="flex-1 bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-white text-xs focus:border-[#fe9a00] cursor-pointer"
                       >
                         <option value="">-- Select Series --</option>
                         {allSeries.map((s: any) => (
