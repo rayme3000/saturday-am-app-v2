@@ -817,11 +817,11 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
     try {
       const pair = await generateAndSaveSeriesHeroPair(targetSeries, allSeries);
       if (!pair) throw new Error("Could not render banner pair.");
-      const syncType = pair.isOneshot ? "oneshot_release" : "series_release_48h";
+      const syncType = pair.isOneshot ? "staging::oneshot_release" : "staging::series_release_48h";
       setSlides(prev => {
         const idx = prev.findIndex(
           (sl: any) =>
-            (sl.linkType === "series_release_48h" || sl.linkType === "oneshot_release") &&
+            (String(sl.linkType || "").includes("series_release_48h") || String(sl.linkType || "").includes("oneshot_release")) &&
             String(sl.linkTarget || "").toLowerCase() === String(targetSeries.slug).toLowerCase()
         );
         if (idx !== -1) {
@@ -1966,8 +1966,8 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
                       className="bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-white text-xs sm:w-1/3 focus:border-[#fe9a00] cursor-pointer"
                     >
                       <option value="series">Specific Series Page (Always Live)</option>
-                      <option value="series_release_48h">⚡ Series Auto-Sync (48h New Chapter Drop)</option>
-                      <option value="oneshot_release">⚡ One-Shot Wednesday / Debut Auto-Sync</option>
+                      <option value="staging::series_release_48h">⚡ [STAGING] Series Auto-Sync (48h New Chapter Drop)</option>
+                      <option value="staging::oneshot_release">⚡ [STAGING] One-Shot Wednesday / Debut Auto-Sync</option>
                       <option value="news">AM News Section / Article</option>
                       <option value="app_view">Every App Section (Shop, Leaderboard, Profile...)</option>
                       <option value="external">Store Item Deep Link / External URL</option>

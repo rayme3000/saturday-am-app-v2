@@ -1735,10 +1735,10 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
 
         const slidesList = Array.isArray(existingSlides) ? existingSlides : [];
         for (const item of generatedPairs) {
-          const syncType = item.isOneshot ? 'oneshot_release' : 'series_release_48h';
+          const syncType = item.isOneshot ? 'staging::oneshot_release' : 'staging::series_release_48h';
           const existingMatch = slidesList.find(
             (sl: any) =>
-              (sl.link_type === "series_release_48h" || sl.link_type === "oneshot_release") &&
+              (String(sl.link_type || "").includes("series_release_48h") || String(sl.link_type || "").includes("oneshot_release")) &&
               String(sl.link_target || "").toLowerCase() === String(item.series.slug).toLowerCase()
           );
           if (existingMatch) {

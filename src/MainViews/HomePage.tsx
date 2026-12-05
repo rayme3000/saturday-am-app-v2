@@ -30,6 +30,7 @@ import {
   getOneShotRemainingMs
 } from '../oneshotWednesday';
 import { redeemUniversalCode } from './Subscription';
+import { isStagingEnvironment } from '../stagingFlag';
 import {
   isSeriesReleaseSlideActive,
   isOneShotSlideActive
@@ -749,7 +750,7 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
           // Only show Home slides on the Home Page (keeps `leaderboard::` contest banners exclusively on Leaderboard!)
           const homeOnlySlides = slideData.filter((s: any) => {
             const lt = String(s.link_type || 'series');
-            return !lt.includes('::') || lt.startsWith('home::');
+            return !lt.includes('::') || lt.startsWith('home::') || (isStagingEnvironment() && lt.startsWith('staging::'));
           });
           setHeroSlides(homeOnlySlides);
           memHeroSlides = homeOnlySlides;
