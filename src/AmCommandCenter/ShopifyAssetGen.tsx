@@ -2249,7 +2249,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         if (!img) return;
         const natW = Math.max(1, img.naturalWidth || 400);
         const natH = Math.max(1, img.naturalHeight || 200);
-        const baseW = Math.min(W * 0.22, H * 0.28) * layer.scale;
+        const baseW = Math.min(W * 0.34, H * 0.56) * layer.scale;
         const lw = Math.max(24, baseW);
         const lh = Math.max(16, lw * (natH / natW));
         const lcx = layer.x * W;
@@ -3852,8 +3852,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                 </span>
                 <input
                   type="range"
-                  min="0.25"
-                  max="2.5"
+                  min="0.15"
+                  max="6.0"
                   step="0.05"
                   value={getActiveLayerScale()}
                   onChange={e => updateLayerScaleByKey(activeLayerKey, Number(e.target.value))}
