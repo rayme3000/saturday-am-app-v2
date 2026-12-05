@@ -30,6 +30,10 @@ import {
   getOneShotRemainingMs
 } from '../oneshotWednesday';
 import { redeemUniversalCode } from './Subscription';
+import {
+  isSeriesReleaseSlideActive,
+  isOneShotSlideActive
+} from '../seriesHeroSync';
 
 const CLOUDFLARE_BASE_URL = 'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev';
 
@@ -919,23 +923,57 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
     };
   }, [seriesList, isLoading, currentUser, isPlusSubscriber]);
 
-  // Automatically filter Home Hero Slides by optional `starts_at` & `ends_at` schedule timestamps!
+  // Filter Home Hero Slides by schedule + 48h Series Release Auto-Sync + One-Shot Wednesday Auto-Sync (deduped 1 per series!)
   const activeHeroSlides = useMemo(() => {
     const now = Date.now();
-    return heroSlides.filter((s: any) => {
+    const seenReleaseSeries = new Set<string>();
+    const promotedReleaseSlides: { slide: any; sortMs: number }[] = [];
+    const standardSlides: any[] = [];
+
+    for (const s of heroSlides) {
       if (s.starts_at) {
         const startMs = new Date(s.starts_at).getTime();
-        if (!isNaN(startMs) && now < startMs) return false;
+        if (!isNaN(startMs) && now < startMs) continue;
       }
       if (s.ends_at) {
         const endMs = new Date(s.ends_at).getTime();
-        // Expire the exact second ends_at is reached — never resurrect expired banners!
-        if (!isNaN(endMs) && now >= endMs) return false;
+        if (!isNaN(endMs) && now >= endMs) continue;
       }
-      return true;
-    });
+
+      const rawType = String(s.link_type || 'series');
+      const cleanType = rawType.includes('::') ? rawType.split('::')[1] : rawType;
+      const targetSlug = String(s.link_target || '').trim().toLowerCase();
+
+      if (cleanType === 'series_release_48h') {
+        if (!targetSlug || seenReleaseSeries.has(targetSlug)) continue;
+        const check = isSeriesReleaseSlideActive(
+          targetSlug,
+          seriesList,
+          latestChapters,
+          isPlusSubscriber
+        );
+        if (!check.active) continue;
+        seenReleaseSeries.add(targetSlug);
+        promotedReleaseSlides.push({ slide: s, sortMs: check.latestPublishMs });
+        continue;
+      }
+
+      if (cleanType === 'oneshot_release') {
+        if (!targetSlug || seenReleaseSeries.has(targetSlug)) continue;
+        const oswCheck = isOneShotSlideActive(targetSlug, seriesList);
+        if (!oswCheck.active) continue;
+        seenReleaseSeries.add(targetSlug);
+        promotedReleaseSlides.push({ slide: s, sortMs: oswCheck.sortMs });
+        continue;
+      }
+
+      standardSlides.push(s);
+    }
+
+    promotedReleaseSlides.sort((a, b) => b.sortMs - a.sortMs);
+    return [...promotedReleaseSlides.map(p => p.slide), ...standardSlides];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroSlides, nowTick]);
+  }, [heroSlides, seriesList, latestChapters, isPlusSubscriber, nowTick, secondTick]);
 
   useEffect(() => {
     if (currentSlide >= activeHeroSlides.length && activeHeroSlides.length > 0) {
@@ -979,6 +1017,10 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
       return;
     }
     if (actualType === 'app_view') {
+      if (rawTarget === 'feedback-support') {
+        window.dispatchEvent(new CustomEvent('openFeedbackSupport'));
+        return;
+      }
       onNavigate({ action: rawTarget || 'news' });
       return;
     }
@@ -1010,7 +1052,7 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
       document.body.appendChild(anchor);
       anchor.click();
       document.body.removeChild(anchor);
-    } else if (actualType === 'series') {
+    } else if (actualType === 'series' || actualType === 'series_release_48h' || actualType === 'oneshot_release') {
       const matchedSeries = seriesList.find((s: any) => s.slug === rawTarget);
       if (matchedSeries && !matchedSeries.is_hidden) onNavigate(matchedSeries);
     }

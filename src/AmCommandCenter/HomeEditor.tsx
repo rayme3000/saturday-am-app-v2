@@ -27,11 +27,13 @@ import { supabase } from '../supabase';
 import { GraphicAssetLibraryPicker } from '../Components/GraphicAssetLibraryPicker';
 import { useSeriesData } from '../userSeriesData';
 import { invalidateHomeHeroCache } from '../MainViews/HomePage';
+import { generateAndSaveSeriesHeroPair } from '../seriesHeroSync';
 
 const normalizeSlideLinkTarget = (linkType: string, rawTarget: string): string => {
   const trimmed = String(rawTarget || '').trim();
   const cleanType = linkType.includes('::') ? linkType.split('::')[1] : linkType;
   if (cleanType === 'news') return trimmed || 'all';
+  if (cleanType === 'app_view') return trimmed || 'news';
   if (!trimmed) return '';
   if (cleanType !== 'external') return trimmed;
   if (trimmed.startsWith('/') || trimmed.startsWith('?') || /^https?:\/\//i.test(trimmed)) {
@@ -137,6 +139,8 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
   const [dbAvatars, setDbAvatars] = useState<any[]>([]);
   const [creatorSignatures, setCreatorSignatures] = useState<any[]>([]);
   const [newsPosts, setNewsPosts] = useState<any[]>([]);
+  const [quickSyncSeriesSlug, setQuickSyncSeriesSlug] = useState<string>("");
+  const [isQuickBuildingSeriesHero, setIsQuickBuildingSeriesHero] = useState<boolean>(false);
 
   // Active Hero Banner Studio State
   const [activeStudioSlideId, setActiveStudioSlideId] = useState<any | null>(null);
@@ -803,6 +807,51 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
     }
   };
 
+  const handleQuickBuildSingleSeriesAutoSlide = async (slugToBuild: string) => {
+    const targetSeries = allSeries.find((s: any) => s.slug === slugToBuild);
+    if (!targetSeries) return alert("Please select a series first.");
+    if (!targetSeries.cover_url && !targetSeries.character_url) {
+      return alert("Upload a Series Banner / Cover image in Series Editor first.");
+    }
+    setIsQuickBuildingSeriesHero(true);
+    try {
+      const pair = await generateAndSaveSeriesHeroPair(targetSeries, allSeries);
+      if (!pair) throw new Error("Could not render banner pair.");
+      const syncType = pair.isOneshot ? "oneshot_release" : "series_release_48h";
+      setSlides(prev => {
+        const idx = prev.findIndex(
+          (sl: any) =>
+            (sl.linkType === "series_release_48h" || sl.linkType === "oneshot_release") &&
+            String(sl.linkTarget || "").toLowerCase() === String(targetSeries.slug).toLowerCase()
+        );
+        if (idx !== -1) {
+          return prev.map((sl: any, i: number) =>
+            i === idx
+              ? { ...sl, desktop_url: pair.desktopUrl, mobile_url: pair.mobileUrl, linkType: syncType }
+              : sl
+          );
+        }
+        return [
+          ...prev,
+          {
+            id: Date.now() + Math.random(),
+            desktop_url: pair.desktopUrl,
+            mobile_url: pair.mobileUrl,
+            linkType: syncType,
+            linkTarget: targetSeries.slug,
+            startsAt: "",
+            endsAt: ""
+          }
+        ];
+      });
+      markDirty();
+      alert(`Built PC & Mobile Hero Banner for "${targetSeries.title}" and added as an Auto-Sync Slide! Click "Save Complete Layout" to publish.`);
+    } catch (err: any) {
+      alert("Error building series hero: " + (err.message || "Try again."));
+    } finally {
+      setIsQuickBuildingSeriesHero(false);
+    }
+  };
   const addSlide = () => {
     setSlides(prev => [
       ...prev,
@@ -1336,6 +1385,37 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
           </button>
         </div>
 
+        <div className="mb-5 bg-black/80 border border-[#fe9a00]/50 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="text-[10px] font-bold text-zinc-300">
+            <strong className="text-[#fe9a00] uppercase">⚡ New Series 1-Click Auto-Sync Hero Builder:</strong>{' '}
+            Pick any series to auto-generate its PC + Mobile Hero Banner (Hero Image + Big Logo + Badge) and sync it with 48h Chapter Drops or One-Shot Wednesdays!
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <select
+              value={quickSyncSeriesSlug}
+              onChange={e => setQuickSyncSeriesSlug(e.target.value)}
+              className="bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-xs font-bold text-white cursor-pointer"
+            >
+              <option value="">-- Choose Series --</option>
+              {allSeries
+                .filter((s: any) => Boolean(s.cover_url || s.character_url))
+                .map((s: any) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.title} {s.home_section === "Completed Runs" ? "(OSW)" : "(48h Sync)"}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              disabled={!quickSyncSeriesSlug || isQuickBuildingSeriesHero}
+              onClick={() => handleQuickBuildSingleSeriesAutoSlide(quickSyncSeriesSlug)}
+              className="px-3.5 py-2 rounded-lg bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-wider text-[10px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
+            >
+              {isQuickBuildingSeriesHero ? "Building..." : "+ Build & Add Sync Slide"}
+            </button>
+          </div>
+        </div>
+
         <div className="space-y-5">
           {slides.map((slide: any, index: number) => {
             const isStudioOpen = activeStudioSlideId === slide.id;
@@ -1355,6 +1435,16 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
                     <span className="text-[10px] font-black text-[#fe9a00] uppercase tracking-widest bg-[#fe9a00]/10 border border-[#fe9a00]/30 px-2.5 py-1 rounded">
                       Slide #{index + 1}
                     </span>
+                    {slide.linkType === 'series_release_48h' && (
+                      <span className="text-[9px] font-black uppercase tracking-widest bg-amber-950 text-[#fe9a00] border border-[#fe9a00]/50 px-2.5 py-1 rounded">
+                        ⚡ Auto-Syncs w/ Scheduler (Shows 48h on New Ch.)
+                      </span>
+                    )}
+                    {slide.linkType === 'oneshot_release' && (
+                      <span className="text-[9px] font-black uppercase tracking-widest bg-purple-950 text-purple-200 border border-purple-500/50 px-2.5 py-1 rounded">
+                        ⚡ Auto-Syncs w/ One-Shot Wednesday &amp; Debuts
+                      </span>
+                    )}
 
                     {isScheduledFuture && (
                       <span className="text-[9px] font-black uppercase tracking-widest bg-emerald-950 text-emerald-400 border border-emerald-500/40 px-2.5 py-1 rounded">
@@ -1906,10 +1996,12 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
                       }}
                       className="bg-zinc-900 border border-zinc-700 rounded-lg p-2.5 text-white text-xs sm:w-1/3 focus:border-[#fe9a00] cursor-pointer"
                     >
-                      <option value="series">Specific Series</option>
-                      <option value="news">AM News Section</option>
-                      <option value="app_view">In-App Section (Shop / Leaderboard / etc.)</option>
-                      <option value="external">Store Drop / Web URL</option>
+                      <option value="series">Specific Series Page (Always Live)</option>
+                      <option value="series_release_48h">⚡ Series Auto-Sync (48h New Chapter Drop)</option>
+                      <option value="oneshot_release">⚡ One-Shot Wednesday / Debut Auto-Sync</option>
+                      <option value="news">AM News Section / Article</option>
+                      <option value="app_view">Every App Section (Shop, Leaderboard, Profile...)</option>
+                      <option value="external">Store Item Deep Link / External URL</option>
                     </select>
                     {slide.linkType === 'external' ? (
                       <input
@@ -1947,12 +2039,18 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
                       >
                         <option value="news">AM News (/news)</option>
                         <option value="shop">AM Digital &amp; Merch Shop (/shop)</option>
+                        <option value="browse">Browse Library (/browse)</option>
                         <option value="leaderboard">Global Leaderboards (/leaderboard)</option>
                         <option value="sub">Saturday AM+ Subscription (/sub)</option>
                         <option value="creators">Creators Roster (/creators)</option>
                         <option value="characters">Character Roster (/characters)</option>
                         <option value="bingobook">Bingo Book (/bingobook)</option>
-                        <option value="browse">Browse All Manga (/browse)</option>
+                        <option value="faves">My Bookshelf (/faves)</option>
+                        <option value="profile">User Profile &amp; Loadout (/profile)</option>
+                        <option value="creator-studio">Creator Studio (/creator-studio)</option>
+                        <option value="feedback-support">Feedback &amp; Support Modal</option>
+                        <option value="settings">Account Settings (/settings)</option>
+                        <option value="legal">Legal &amp; Privacy (/legal)</option>
                       </select>
                     ) : (
                       <select

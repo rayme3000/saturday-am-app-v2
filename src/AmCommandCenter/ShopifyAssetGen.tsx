@@ -30,6 +30,11 @@ import {
 import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
 import {
+  generateAndSaveSeriesHeroPair,
+  buildEditableDesignerTemplatesForSeries
+} from '../seriesHeroSync';
+import { invalidateHomeHeroCache } from '../MainViews/HomePage';
+import {
   GRAPHIC_ASSET_CATEGORIES,
   saveGraphicAssetRecord,
   type GraphicAssetCategory
@@ -1082,6 +1087,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   const [savingToLibrary, setSavingToLibrary] = useState(false);
 
   const [isExportingBatch, setIsExportingBatch] = useState(false);
+  const [heroBuilderSlug, setHeroBuilderSlug] = useState<string>("");
+  const [batchHeroProgress, setBatchHeroProgress] = useState<string | null>(null);
   const [flameReadyTick, setFlameReadyTick] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1516,7 +1523,24 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     flashNotice(`Saved template "${cleanName}"!`);
   };
 
-  const handleLoadTemplate = (tpl: any) => {
+  const handleLoadTemplate = async (tpl: any) => {
+    if (tpl.seriesCoverUrl) {
+      await loadImageCached(tpl.seriesCoverUrl);
+      const coverItem: UploadedArtwork = {
+        id: `series_hero_${tpl.seriesSlug || Date.now()}`,
+        name: tpl.name || "Series Hero Art",
+        dataUrl: tpl.seriesCoverUrl,
+        itemFormat: 'book_3d',
+        hidden: false
+      };
+      setUploadedArt([coverItem]);
+      setSelectedIds([coverItem.id]);
+    }
+    if (Array.isArray(tpl.logoLayers)) {
+      for (const lg of tpl.logoLayers) {
+        if (lg?.imageUrl) await loadImageCached(lg.imageUrl);
+      }
+    }
     const foundPreset = PRESETS.find(p => p.id === tpl.presetId) || PRESETS[0];
     const foundTheme = THEME_PALETTES.find(t => t.id === tpl.themeId) || THEME_PALETTES[0];
     setSelectedPreset(foundPreset);
@@ -1545,6 +1569,102 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     flashNotice(`Loaded "${tpl.name}"!`);
   };
 
+  const handleLoadSeriesHeroIntoCanvas = async (slug: string, device: "pc" | "mob") => {
+    const s = (seriesList || []).find((x: any) => x.slug === slug);
+    if (!s || !(s.cover_url || s.character_url)) {
+      return alert("Selected series does not have a hero/cover image uploaded yet.");
+    }
+    const [pcTpl, mobTpl] = buildEditableDesignerTemplatesForSeries(s, seriesList);
+    const chosen = device === "pc" ? pcTpl : mobTpl;
+    await handleLoadTemplate(chosen);
+    setLibraryAssetTitle(`${s.title} — ${device === "pc" ? "PC Hero (3:1)" : "Mobile Hero (2:3)"}`);
+  };
+
+  const handleBatchGenerateAllSeriesHeroes = async (alsoSyncHomeSlides: boolean) => {
+    const eligible = (seriesList || []).filter(
+      (s: any) => !s.is_hidden && Boolean(s.cover_url || s.character_url)
+    );
+    if (eligible.length === 0) return alert("No visible series with hero images found.");
+    const confirmMsg = alsoSyncHomeSlides
+      ? `Generate editable templates + crisp PC & Mobile Hero Banners for all ${eligible.length} visible series AND wire them to auto-sync with the Release Scheduler (48h window) & One-Shot Wednesdays?`
+      : `Generate editable templates + save PC & Mobile Hero Banners to the Graphic Library for all ${eligible.length} visible series?`;
+    if (!window.confirm(confirmMsg)) return;
+
+    setBatchHeroProgress(`Preparing 0 / ${eligible.length} series...`);
+    try {
+      const generatedTemplates: any[] = [];
+      const generatedPairs: { series: any; desktopUrl: string; mobileUrl: string; isOneshot: boolean }[] = [];
+
+      for (let i = 0; i < eligible.length; i++) {
+        const s = eligible[i];
+        setBatchHeroProgress(`Designing ${i + 1} / ${eligible.length}: ${s.title}...`);
+        const pairTpls = buildEditableDesignerTemplatesForSeries(s, eligible);
+        generatedTemplates.push(...pairTpls);
+        const uploaded = await generateAndSaveSeriesHeroPair(s, eligible);
+        if (uploaded) {
+          generatedPairs.push({ series: s, ...uploaded });
+        }
+      }
+
+      // Merge editable templates (deduped by id) so Raymond can open & edit any series anytime!
+      setSavedTemplates(prev => {
+        const byId = new Map<string, any>();
+        [...generatedTemplates, ...prev].forEach(t => byId.set(String(t.id), t));
+        const merged = Array.from(byId.values());
+        try {
+          localStorage.setItem(TEMPLATES_STORAGE_KEY, JSON.stringify(merged.slice(0, 120)));
+        } catch {}
+        return merged;
+      });
+
+      if (alsoSyncHomeSlides && generatedPairs.length > 0) {
+        const { data: existingSlides } = await supabase
+          .from('hero_slides')
+          .select('*')
+          .order('id', { ascending: true });
+
+        const slidesList = Array.isArray(existingSlides) ? existingSlides : [];
+        for (const item of generatedPairs) {
+          const syncType = item.isOneshot ? 'oneshot_release' : 'series_release_48h';
+          const existingMatch = slidesList.find(
+            (sl: any) =>
+              (sl.link_type === "series_release_48h" || sl.link_type === "oneshot_release") &&
+              String(sl.link_target || "").toLowerCase() === String(item.series.slug).toLowerCase()
+          );
+          if (existingMatch) {
+            await supabase
+              .from('hero_slides')
+              .update({
+                desktop_url: item.desktopUrl,
+                mobile_url: item.mobileUrl,
+                link_type: syncType,
+                link_target: item.series.slug
+              })
+              .eq('id', existingMatch.id);
+          } else {
+            await supabase.from('hero_slides').insert([
+              {
+                desktop_url: item.desktopUrl,
+                mobile_url: item.mobileUrl,
+                link_type: syncType,
+                link_target: item.series.slug
+              }
+            ]);
+          }
+        }
+        invalidateHomeHeroCache();
+        window.dispatchEvent(new Event('seriesUpdated'));
+      }
+
+      flashNotice(
+        `Generated ${generatedPairs.length} PC + Mobile Series Hero Sets & saved editable templates!`
+      );
+    } catch (err: any) {
+      alert("Batch hero generation error: " + (err.message || "Try again."));
+    } finally {
+      setBatchHeroProgress(null);
+    }
+  };
   const handleDeleteTemplate = (id: string) => {
     const nextList = savedTemplates.filter(t => t.id !== id);
     setSavedTemplates(nextList);
@@ -2385,6 +2505,80 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           </div>
         )}
 
+        <div className="bg-gradient-to-r from-zinc-950 via-black to-amber-950/30 border-2 border-[#fe9a00]/70 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-[0_0_25px_rgba(254,154,0,0.15)]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 fill-[#fe9a00]" /> Series &amp; One-Shot Hero Banner Studio (Future-Proof Auto-Builder)
+              </span>
+              <p className="text-[11px] text-zinc-300 font-bold mt-0.5">
+                Uses each series&apos; Detail Hero Image + Big Series Logo + &ldquo;NEW CHAPTER&rdquo; or &ldquo;ONE-SHOT WEDNESDAY&rdquo; badge. Load any series onto the canvas to customize, or batch-build all series &amp; auto-sync with the Release Scheduler!
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={Boolean(batchHeroProgress)}
+                onClick={() => handleBatchGenerateAllSeriesHeroes(true)}
+                className="px-4 py-2.5 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5 cursor-pointer shadow-lg disabled:opacity-50"
+              >
+                {batchHeroProgress ? (
+                  <><Loader2 className="w-3.5 h-3.5 animate-spin" /> {batchHeroProgress}</>
+                ) : (
+                  <>⚡ Build All Series Heroes + Sync 48h &amp; OSW</>
+                )}
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-zinc-800/80">
+            <select
+              value={heroBuilderSlug}
+              onChange={e => setHeroBuilderSlug(e.target.value)}
+              className="flex-1 bg-black border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white cursor-pointer focus:border-[#fe9a00]"
+            >
+              <option value="">-- Pick Any Current or Future Series to Edit or Build Single Pair --</option>
+              {(seriesList || [])
+                .filter((s: any) => Boolean(s?.cover_url || s?.character_url))
+                .map((s: any) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.title} {s.home_section === "Completed Runs" ? "(One-Shot / Vault)" : "(Ongoing Series)"}{s.is_hidden ? " [Hidden]" : ""}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              disabled={!heroBuilderSlug}
+              onClick={() => handleLoadSeriesHeroIntoCanvas(heroBuilderSlug, "pc")}
+              className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-[#fe9a00] text-white hover:text-black border border-zinc-700 text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
+            >
+              Edit PC (3:1) on Canvas
+            </button>
+            <button
+              type="button"
+              disabled={!heroBuilderSlug}
+              onClick={() => handleLoadSeriesHeroIntoCanvas(heroBuilderSlug, "mob")}
+              className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-[#fe9a00] text-white hover:text-black border border-zinc-700 text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
+            >
+              Edit Mobile (2:3) on Canvas
+            </button>
+            <button
+              type="button"
+              disabled={!heroBuilderSlug || Boolean(batchHeroProgress)}
+              onClick={async () => {
+                const found = (seriesList || []).find((x: any) => x.slug === heroBuilderSlug);
+                if (!found) return;
+                setBatchHeroProgress(`Building ${found.title}...`);
+                const res = await generateAndSaveSeriesHeroPair(found, seriesList);
+                setBatchHeroProgress(null);
+                if (res) flashNotice(`Saved PC + Mobile Hero Pair for "${found.title}" to Graphic Library!`);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-white text-black text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
+            >
+              + Quick-Save PC &amp; Mobile Pair
+            </button>
+          </div>
+        </div>
         <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2">
