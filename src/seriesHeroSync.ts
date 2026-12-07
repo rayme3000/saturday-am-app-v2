@@ -659,7 +659,7 @@ export const generateAndSaveSeriesHeroPair = async (
 // Builds editable Banner & Ad Designer template objects (PC + Mobile) for a series (Option A Angled Manga Split Stage)
 export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: any[] = []) => {
   const isOneshot = isCompletedRunSeries(series, allSeries);
-  const headlineLabel = isOneshot ? 'ONE-SHOT WEDNESDAY' : 'NEW CHAPTER OUT NOW';
+  const headlineLabel = isOneshot ? '⚡ ONE-SHOT WEDNESDAY' : '🔥 NEW CHAPTER OUT NOW';
   const badgeText = isOneshot ? 'FREE TODAY' : 'OUT NOW';
   const ctaLabel = isOneshot ? 'READ FREE NOW  →' : 'READ CHAPTER  →';
   const subLine = isOneshot
@@ -678,6 +678,7 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
     themeId: 'midnight_gold',
     usePhotoOwnBg: true,
     merchFitMode: 'cover',
+    artBlurBackdrop: true,
     splitStagePanel: true,
     hideArtGroup: false,
     hideMainHeadline: false,
@@ -704,16 +705,16 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
     badgeSubLabel: '',
     transforms: isDesktop
       ? {
-          art: { x: 0.69, y: 0.5, scale: 0.65 },
-          headline: { x: 0.188, y: 0.11, scale: 0.40 },
-          subtext: { x: 0.188, y: 0.72, scale: 0.90 },
+          art: { x: 0.685, y: 0.5, scale: 1.0 },
+          headline: { x: 0.188, y: 0.115, scale: 0.36 },
+          subtext: { x: 0.188, y: 0.725, scale: 0.90 },
           badge: { x: 0.188, y: 0.12, scale: 0.65 },
           flame: { x: 0.18, y: 0.5, scale: 0.9 },
           cta: { x: 0.188, y: 0.85, scale: 0.96 }
         }
       : {
-          art: { x: 0.5, y: 0.315, scale: 0.72 },
-          headline: { x: 0.5, y: 0.623, scale: 0.48 },
+          art: { x: 0.5, y: 0.315, scale: 1.0 },
+          headline: { x: 0.5, y: 0.625, scale: 0.44 },
           subtext: { x: 0.5, y: 0.864, scale: 0.92 },
           badge: { x: 0.5, y: 0.62, scale: 0.75 },
           flame: { x: 0.5, y: 0.8, scale: 0.9 },
@@ -773,7 +774,8 @@ export const fetchSeriesHeroRegistry = async (): Promise<SeriesReleaseHeroRegist
 };
 
 export const upsertSeriesHeroRegistryEntries = async (
-  entries: SeriesReleaseHeroEntry[]
+  entries: SeriesReleaseHeroEntry[],
+  opts?: { forceOverwriteAll?: boolean }
 ): Promise<SeriesReleaseHeroRegistry> => {
   const { data: row } = await supabase
     .from('app_settings')
@@ -793,7 +795,7 @@ export const upsertSeriesHeroRegistryEntries = async (
   for (const entry of entries) {
     if (!entry?.seriesSlug) continue;
     const key = String(entry.seriesSlug).trim().toLowerCase();
-    const prev = existingMap[key];
+    const prev = opts?.forceOverwriteAll ? undefined : existingMap[key];
     existingMap[key] = {
       seriesSlug: entry.seriesSlug,
       title: entry.title || prev?.title || entry.seriesSlug,
@@ -801,16 +803,25 @@ export const upsertSeriesHeroRegistryEntries = async (
       mobileUrl: entry.mobileUrl || prev?.mobileUrl || '',
       mode: entry.mode || prev?.mode || 'series_release_48h',
       enabled: entry.enabled !== undefined ? entry.enabled : (prev?.enabled ?? true),
-      isCustomEdited:
-        entry.isCustomEdited !== undefined
-          ? entry.isCustomEdited
-          : Boolean(
-              prev?.isCustomEdited ||
-                String(prev?.desktopUrl || '').includes('series_custom_') ||
-                String(prev?.mobileUrl || '').includes('series_custom_')
-            ),
-      desktopLayout: entry.desktopLayout !== undefined ? entry.desktopLayout : prev?.desktopLayout,
-      mobileLayout: entry.mobileLayout !== undefined ? entry.mobileLayout : prev?.mobileLayout,
+      isCustomEdited: opts?.forceOverwriteAll
+        ? false
+        : entry.isCustomEdited !== undefined
+        ? entry.isCustomEdited
+        : Boolean(
+            prev?.isCustomEdited ||
+              String(prev?.desktopUrl || '').includes('series_custom_') ||
+              String(prev?.mobileUrl || '').includes('series_custom_')
+          ),
+      desktopLayout: opts?.forceOverwriteAll
+        ? null
+        : entry.desktopLayout !== undefined
+        ? entry.desktopLayout
+        : prev?.desktopLayout,
+      mobileLayout: opts?.forceOverwriteAll
+        ? null
+        : entry.mobileLayout !== undefined
+        ? entry.mobileLayout
+        : prev?.mobileLayout,
       updatedAt: new Date().toISOString()
     };
   }

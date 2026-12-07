@@ -1907,7 +1907,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           mobileLayout: forceRebuildAll ? null : undefined,
           updatedAt: new Date().toISOString()
         }));
-        const updatedReg = await upsertSeriesHeroRegistryEntries(entriesToSave);
+        const updatedReg = await upsertSeriesHeroRegistryEntries(entriesToSave, { forceOverwriteAll: forceRebuildAll });
         setSeriesHeroRegistry(updatedReg);
         invalidateHomeHeroCache();
         window.dispatchEvent(new Event('seriesUpdated'));
@@ -2171,10 +2171,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           if (isCleanPhotoBg && merchFitMode === 'cover') {
             const natW = Math.max(1, img.naturalWidth || W);
             const natH = Math.max(1, img.naturalHeight || H);
-            const baseCoverScale = Math.max(W / natW, H / natH);
+            const targetBoxW = splitStagePanel && isWidePreset ? W * 0.64 : W;
+            const targetBoxH = splitStagePanel && !isWidePreset ? H * 0.635 : H;
+            const baseCoverScale = Math.max(targetBoxW / natW, targetBoxH / natH);
             const dw = natW * baseCoverScale * artT.scale;
             const dh = natH * baseCoverScale * artT.scale;
+            ctx.save();
             ctx.drawImage(img, artCx - dw / 2, artCy - dh / 2, dw, dh);
+            ctx.restore();
             nextBoxes.art = { x: artCx - dw / 2, y: artCy - dh / 2, w: dw, h: dh, cx: artCx, cy: artCy };
           } else {
             const maxW = (isCleanPhotoBg ? W * 0.9 : stageW) * 1.05;
