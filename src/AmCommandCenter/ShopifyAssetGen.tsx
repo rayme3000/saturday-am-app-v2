@@ -327,7 +327,7 @@ interface ExtraCopyBlock {
   hidden?: boolean;
 }
 
-type BaseLayerKey = 'art' | 'headline' | 'subtext' | 'badge' | 'flame';
+type BaseLayerKey = 'art' | 'headline' | 'subtext' | 'badge' | 'flame' | 'cta';
 
 interface LayerTransform {
   x: number;
@@ -382,7 +382,8 @@ const BASE_LAYER_LABELS: Record<BaseLayerKey, string> = {
   headline: 'Main Headline',
   subtext: 'Main Subtext',
   badge: 'Price / Promo Sticker',
-  flame: 'Hype Flame'
+  flame: 'Hype Flame',
+  cta: 'CTA Button'
 };
 
 const isMultiSlotMode = (mode: LayoutMode): boolean =>
@@ -410,7 +411,8 @@ const buildDefaultTransforms = (preset: AssetPreset, mode: LayoutMode): LayerTra
       headline: { x: isMulti ? 0.65 : 0.57, y: 0.42, scale: 1.0 },
       subtext: { x: isMulti ? 0.65 : 0.57, y: 0.73, scale: 1.0 },
       badge: { x: 0.89, y: 0.36, scale: 0.95 },
-      flame: { x: 0.5, y: 0.5, scale: 1.0 }
+      flame: { x: 0.5, y: 0.5, scale: 1.0 },
+      cta: { x: 0.5, y: 0.9, scale: 1.0 }
     };
   }
 
@@ -420,7 +422,8 @@ const buildDefaultTransforms = (preset: AssetPreset, mode: LayoutMode): LayerTra
       headline: { x: isMulti ? 0.66 : 0.58, y: 0.44, scale: 0.92 },
       subtext: { x: isMulti ? 0.66 : 0.58, y: 0.7, scale: 0.92 },
       badge: { x: 0.86, y: 0.38, scale: 0.88 },
-      flame: { x: 0.5, y: 0.48, scale: 0.95 }
+      flame: { x: 0.5, y: 0.48, scale: 0.95 },
+      cta: { x: 0.5, y: 0.9, scale: 1.0 }
     };
   }
 
@@ -430,7 +433,8 @@ const buildDefaultTransforms = (preset: AssetPreset, mode: LayoutMode): LayerTra
       headline: { x: isMulti ? 0.66 : 0.58, y: 0.43, scale: 0.96 },
       subtext: { x: isMulti ? 0.66 : 0.58, y: 0.72, scale: 0.96 },
       badge: { x: 0.88, y: 0.34, scale: 0.95 },
-      flame: { x: 0.48, y: 0.5, scale: 1.0 }
+      flame: { x: 0.48, y: 0.5, scale: 1.0 },
+      cta: { x: 0.5, y: 0.9, scale: 1.0 }
     };
   }
 
@@ -440,7 +444,8 @@ const buildDefaultTransforms = (preset: AssetPreset, mode: LayoutMode): LayerTra
       headline: { x: 0.5, y: 0.16, scale: 1.0 },
       subtext: { x: 0.5, y: 0.82, scale: 1.0 },
       badge: { x: isMulti ? 0.82 : 0.79, y: isMulti ? 0.69 : 0.62, scale: 0.95 },
-      flame: { x: 0.25, y: 0.46, scale: 1.0 }
+      flame: { x: 0.25, y: 0.46, scale: 1.0 },
+      cta: { x: 0.5, y: 0.9, scale: 1.0 }
     };
   }
 
@@ -449,7 +454,8 @@ const buildDefaultTransforms = (preset: AssetPreset, mode: LayoutMode): LayerTra
     headline: { x: 0.5, y: 0.095, scale: 1.0 },
     subtext: { x: 0.5, y: 0.92, scale: 1.0 },
     badge: { x: isMulti ? 0.84 : 0.8, y: isMulti ? 0.73 : 0.63, scale: 1.0 },
-    flame: { x: 0.22, y: 0.44, scale: 1.0 }
+    flame: { x: 0.22, y: 0.44, scale: 1.0 },
+    cta: { x: 0.5, y: 0.9, scale: 1.0 }
   };
 };
 
@@ -1040,6 +1046,11 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   const [hideArtGroup, setHideArtGroup] = useState<boolean>(false);
   const [hideMainHeadline, setHideMainHeadline] = useState<boolean>(false);
   const [hideMainSubtext, setHideMainSubtext] = useState<boolean>(false);
+  const [showCtaButton, setShowCtaButton] = useState<boolean>(false);
+  const [ctaButtonText, setCtaButtonText] = useState<string>('READ CHAPTER  →');
+  const [ctaBgColor, setCtaBgColor] = useState<string>('#fe9a00');
+  const [ctaTextColor, setCtaTextColor] = useState<string>('#000000');
+  const [artBlurBackdrop, setArtBlurBackdrop] = useState<boolean>(true);
   const [showPriceBadge, setShowPriceBadge] = useState<boolean>(true);
   const [showFlameWatermark, setShowFlameWatermark] = useState<boolean>(true);
 
@@ -1211,6 +1222,10 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     textShadowEnabled,
     textShadowColor,
     textShadowBlur,
+    showCtaButton,
+    ctaButtonText,
+    ctaBgColor,
+    ctaTextColor,
     showPriceBadge,
     badgeValue,
     badgeSubLabel
@@ -1236,6 +1251,10 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     if (snap.textShadowEnabled !== undefined) setTextShadowEnabled(snap.textShadowEnabled);
     if (snap.textShadowColor !== undefined) setTextShadowColor(snap.textShadowColor);
     if (snap.textShadowBlur !== undefined) setTextShadowBlur(snap.textShadowBlur);
+    if (snap.showCtaButton !== undefined) setShowCtaButton(snap.showCtaButton);
+    if (snap.ctaButtonText !== undefined) setCtaButtonText(snap.ctaButtonText);
+    if (snap.ctaBgColor !== undefined) setCtaBgColor(snap.ctaBgColor);
+    if (snap.ctaTextColor !== undefined) setCtaTextColor(snap.ctaTextColor);
     if (snap.showPriceBadge !== undefined) setShowPriceBadge(snap.showPriceBadge);
     if (snap.badgeValue !== undefined) setBadgeValue(snap.badgeValue);
     if (snap.badgeSubLabel !== undefined) setBadgeSubLabel(snap.badgeSubLabel);
@@ -1591,6 +1610,15 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       textShadowEnabled,
       textShadowColor,
       textShadowBlur,
+      showCtaButton,
+      ctaButtonText,
+      ctaBgColor,
+      ctaTextColor,
+      artBlurBackdrop,
+      showCtaButton,
+      ctaButtonText,
+      ctaBgColor,
+      ctaTextColor,
       showPriceBadge,
       badgeValue,
       badgeSubLabel,
@@ -1615,15 +1643,27 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   const handleLoadTemplate = async (tpl: any) => {
     if (tpl.seriesCoverUrl) {
       await loadImageCached(tpl.seriesCoverUrl);
-      const coverItem: UploadedArtwork = {
-        id: `series_hero_${tpl.seriesSlug || Date.now()}`,
-        name: tpl.name || "Series Hero Art",
-        dataUrl: tpl.seriesCoverUrl,
-        itemFormat: 'book_3d',
-        hidden: false
-      };
-      setUploadedArt([coverItem]);
-      setSelectedIds([coverItem.id]);
+      const items: UploadedArtwork[] = [
+        {
+          id: `series_hero_${tpl.seriesSlug || "main"}`,
+          name: `${tpl.seriesSlug || "Series"} — Detail Hero Banner`,
+          dataUrl: tpl.seriesCoverUrl,
+          itemFormat: 'book_3d',
+          hidden: false
+        }
+      ];
+      if (tpl.seriesCharUrl && tpl.seriesCharUrl !== tpl.seriesCoverUrl) {
+        await loadImageCached(tpl.seriesCharUrl);
+        items.push({
+          id: `series_char_full_${tpl.seriesSlug || "char"}`,
+          name: `${tpl.seriesSlug || "Series"} — Full Uncropped Character Art`,
+          dataUrl: tpl.seriesCharUrl,
+          itemFormat: 'book_3d',
+          hidden: false
+        });
+      }
+      setUploadedArt(items);
+      setSelectedIds([items[0].id]);
     }
     if (Array.isArray(tpl.logoLayers)) {
       for (const lg of tpl.logoLayers) {
@@ -1655,10 +1695,17 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     setTextShadowEnabled(tpl.textShadowEnabled !== false);
     setTextShadowColor(tpl.textShadowColor || '#000000');
     setTextShadowBlur(Number(tpl.textShadowBlur ?? 16));
+    setShowCtaButton(Boolean(tpl.showCtaButton));
+    setCtaButtonText(tpl.ctaButtonText ?? 'READ CHAPTER  →');
+    setCtaBgColor(tpl.ctaBgColor || '#fe9a00');
+    setCtaTextColor(tpl.ctaTextColor || '#000000');
     setShowPriceBadge(Boolean(tpl.showPriceBadge));
     setBadgeValue(tpl.badgeValue ?? '');
     setBadgeSubLabel(tpl.badgeSubLabel ?? '');
-    if (tpl.transforms) setTransforms(JSON.parse(JSON.stringify(tpl.transforms)));
+    if (tpl.transforms) {
+      const defT = buildDefaultTransforms(foundPreset, tpl.layoutMode || "book_1");
+      setTransforms({ ...defT, ...JSON.parse(JSON.stringify(tpl.transforms)) });
+    }
     setCharacterLayers(Array.isArray(tpl.characterLayers) ? tpl.characterLayers : []);
     setSignatureLayers(Array.isArray(tpl.signatureLayers) ? tpl.signatureLayers : []);
     setLogoLayers(Array.isArray(tpl.logoLayers) ? tpl.logoLayers : []);
@@ -1885,8 +1932,21 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         layoutMode === 'complete_merch' && usePhotoOwnBg && loadedSlotItems.length > 0;
 
       if (isCleanPhotoBg) {
-        ctx.fillStyle = sampleCornerColor(loadedSlotItems[0].img);
-        ctx.fillRect(0, 0, W, H);
+        if (merchFitMode === "cover" && artBlurBackdrop) {
+          ctx.fillStyle = "#09090b";
+          ctx.fillRect(0, 0, W, H);
+          const bgImg = loadedSlotItems[0].img;
+          const bwNat = Math.max(1, bgImg.naturalWidth || W);
+          const bhNat = Math.max(1, bgImg.naturalHeight || H);
+          const bScale = Math.max(W / bwNat, H / bhNat) * 1.12;
+          ctx.save();
+          ctx.filter = "blur(26px) brightness(0.42)";
+          ctx.drawImage(bgImg, (W - bwNat * bScale) / 2, (H - bhNat * bScale) / 2, bwNat * bScale, bhNat * bScale);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = sampleCornerColor(loadedSlotItems[0].img);
+          ctx.fillRect(0, 0, W, H);
+        }
       } else {
         const grad = ctx.createRadialGradient(
           W * 0.5,
@@ -2325,7 +2385,54 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         };
       });
 
-      if (showPriceBadge && badgeValue.trim()) {
+      if (showCtaButton && ctaButtonText.trim()) {
+        const cT = transforms.cta || { x: 0.5, y: 0.9, scale: 1.0 };
+        const ccx = cT.x * W;
+        const ccy = cT.y * H;
+        const cleanCta = ctaButtonText.trim().toUpperCase();
+        const fontPx = Math.max(
+          14,
+          Math.round((isWidePreset ? H * 0.039 : Math.min(W * 0.03, H * 0.022)) * cT.scale)
+        );
+        ctx.save();
+        ctx.font = `900 ${fontPx}px "Plus Jakarta Sans", sans-serif`;
+        const textW = ctx.measureText(cleanCta).width;
+        const btnW = Math.max(fontPx * 6.5, textW + fontPx * 2.6);
+        const btnH = Math.round(fontPx * 2.55);
+        const btnX = ccx - btnW / 2;
+        const btnY = ccy - btnH / 2;
+        const rad = Math.round(btnH * 0.32);
+
+        ctx.save();
+        ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
+        ctx.shadowBlur = Math.round(btnH * 0.42);
+        ctx.shadowOffsetY = Math.round(btnH * 0.12);
+        drawRoundedRectPath(ctx, btnX, btnY, btnW, btnH, rad);
+        ctx.fillStyle = ctaBgColor || "#fe9a00";
+        ctx.fill();
+        ctx.restore();
+
+        drawRoundedRectPath(ctx, btnX, btnY, btnW, btnH, rad);
+        ctx.lineWidth = Math.max(2, Math.round(btnH * 0.055));
+        ctx.strokeStyle = "#000000";
+        ctx.stroke();
+
+        ctx.fillStyle = ctaTextColor || "#000000";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(cleanCta, ccx, ccy + 1);
+        ctx.restore();
+
+        nextBoxes.cta = {
+          x: btnX,
+          y: btnY,
+          w: btnW,
+          h: btnH,
+          cx: ccx,
+          cy: ccy
+        };
+      }
+            if (showPriceBadge && badgeValue.trim()) {
         const bT = transforms.badge;
         const baseRadius = Math.round(
           Math.min(W, H) * (isWidePreset ? 0.148 : 0.112) * bT.scale
@@ -2468,6 +2575,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
 
   const hitTestLayerAt = (ptX: number, ptY: number): string | null => {
     const zOrder: string[] = [
+      'cta',
       'badge',
       ...[...logoLayers].reverse().map(l => l.id),
       ...[...signatureLayers].reverse().map(s => s.id),
@@ -3173,6 +3281,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                     />
                   </label>
                   {usePhotoOwnBg && (
+                    <>
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
@@ -3197,6 +3306,18 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                         Fill Edge-to-Edge
                       </button>
                     </div>
+                    {merchFitMode === "cover" && (
+                      <label className="flex items-center justify-between gap-2 pt-1.5 cursor-pointer text-[9px] font-black uppercase text-zinc-300">
+                        <span>Dark Blur Fill Behind Uncropped Edges (No Cream Bars)</span>
+                        <input
+                          type="checkbox"
+                          checked={artBlurBackdrop}
+                          onChange={e => setArtBlurBackdrop(e.target.checked)}
+                          className="accent-[#fe9a00] w-3.5 h-3.5"
+                        />
+                      </label>
+                    )}
+                    </>
                   )}
                 </div>
               )}
@@ -3805,6 +3926,59 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   )}
                 </div>
               </div>
+              <div className="bg-zinc-950 border border-[#fe9a00]/50 rounded-xl p-3 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-[#fe9a00]">
+                    CTA Action Button (PC &amp; Mobile)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCtaButton(p => !p);
+                      setActiveLayerKey("cta");
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase flex items-center gap-1 border cursor-pointer ${
+                      showCtaButton
+                        ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/40'
+                        : 'bg-black text-zinc-500 border-zinc-800'
+                    }`}
+                  >
+                    {showCtaButton ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                    {showCtaButton ? "Visible" : "Hidden"}
+                  </button>
+                </div>
+                {showCtaButton && (
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={ctaButtonText}
+                      onChange={e => setCtaButtonText(e.target.value)}
+                      placeholder="READ CHAPTER  →"
+                      className="w-full bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs font-black text-[#fe9a00] text-center focus:border-[#fe9a00] outline-none"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="flex items-center justify-between bg-black border border-zinc-800 rounded-lg px-2.5 py-1.5">
+                        <span className="text-[9px] font-black uppercase text-zinc-300">Button Fill</span>
+                        <input
+                          type="color"
+                          value={ctaBgColor}
+                          onChange={e => setCtaBgColor(e.target.value)}
+                          className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer p-0"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between bg-black border border-zinc-800 rounded-lg px-2.5 py-1.5">
+                        <span className="text-[9px] font-black uppercase text-zinc-300">Button Text</span>
+                        <input
+                          type="color"
+                          value={ctaTextColor}
+                          onChange={e => setCtaTextColor(e.target.value)}
+                          className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer p-0"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-black uppercase tracking-wider text-zinc-200">
@@ -3855,7 +4029,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {(['art', 'headline', 'subtext', 'badge', 'flame'] as BaseLayerKey[]).map(key => (
+                {(['art', 'headline', 'subtext', 'cta', 'badge', 'flame'] as BaseLayerKey[]).map(key => (
                   <button
                     key={key}
                     type="button"

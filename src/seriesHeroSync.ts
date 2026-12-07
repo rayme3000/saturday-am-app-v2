@@ -234,7 +234,30 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.fillStyle = '#fe9a00';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(subLabel, padX, H - 44);
+    ctx.fillText(subLabel, padX, H - 46);
+
+    // Bold CTA Button at bottom-right on Desktop (1800x600)
+    const ctaText = isOneshot ? 'READ FREE NOW  →' : 'READ CHAPTER  →';
+    ctx.font = '900 23px "Plus Jakarta Sans", sans-serif';
+    const ctaW = Math.max(270, ctx.measureText(ctaText).width + 68);
+    const ctaH = 66;
+    const ctaX = W - padX - ctaW;
+    const ctaY = H - 40 - ctaH;
+    ctx.save();
+    ctx.shadowColor = 'rgba(254, 154, 0, 0.55)';
+    ctx.shadowBlur = 26;
+    ctx.fillStyle = '#fe9a00';
+    drawPill(ctx, ctaX, ctaY, ctaW, ctaH, 18);
+    ctx.fill();
+    ctx.restore();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#000000';
+    ctx.stroke();
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ctaText, ctaX + ctaW / 2, ctaY + ctaH / 2 + 1);
+    ctx.textAlign = 'left';
   } else {
     // Mobile 2:3 (900x1350): Top pill badge + Huge centered Series Logo + bottom CTA strip
     ctx.font = '900 26px "Plus Jakarta Sans", sans-serif';
@@ -260,12 +283,12 @@ export const renderSeriesHeroBannerBlob = async (
       const lwNat = Math.max(1, logoImg.naturalWidth || 600);
       const lhNat = Math.max(1, logoImg.naturalHeight || 300);
       const maxLogoW = W * 0.84;
-      const maxLogoH = H * 0.32;
+      const maxLogoH = H * 0.30;
       const lScale = Math.min(maxLogoW / lwNat, maxLogoH / lhNat);
       const lw = lwNat * lScale;
       const lh = lhNat * lScale;
       const lx = (W - lw) / 2;
-      const ly = H - 150 - lh;
+      const ly = H - 238 - lh;
 
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.95)';
@@ -279,15 +302,37 @@ export const renderSeriesHeroBannerBlob = async (
       ctx.shadowColor = 'rgba(0,0,0,0.95)';
       ctx.shadowBlur = 22;
       ctx.font = 'italic 900 64px "Unbounded", Impact, sans-serif';
-      ctx.fillText(String(series?.title || '').toUpperCase(), W / 2, H - 220);
+      ctx.fillText(String(series?.title || '').toUpperCase(), W / 2, H - 290);
       ctx.restore();
     }
 
-    ctx.font = '900 22px "Plus Jakarta Sans", sans-serif';
+    ctx.font = '900 21px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#fe9a00';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(subLabel, W / 2, H - 72);
+    ctx.fillText(subLabel, W / 2, H - 156);
+
+    // Full-width centered Mobile CTA Button (900x1350)
+    const mCtaText = isOneshot ? 'READ FREE NOW  →' : 'READ NEW CHAPTER  →';
+    const mCtaW = W - 136;
+    const mCtaH = 76;
+    const mCtaX = 68;
+    const mCtaY = H - 52 - mCtaH;
+    ctx.save();
+    ctx.shadowColor = 'rgba(254, 154, 0, 0.55)';
+    ctx.shadowBlur = 28;
+    ctx.fillStyle = '#fe9a00';
+    drawPill(ctx, mCtaX, mCtaY, mCtaW, mCtaH, 22);
+    ctx.fill();
+    ctx.restore();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#000000';
+    ctx.stroke();
+    ctx.font = '900 26px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#000000';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(mCtaText, W / 2, mCtaY + mCtaH / 2 + 1);
     ctx.textAlign = 'left';
   }
 
@@ -373,6 +418,7 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
   const isOneshot = isCompletedRunSeries(series, allSeries);
   const headlineLabel = isOneshot ? 'ONE-SHOT WEDNESDAY' : 'NEW CHAPTER';
   const badgeText = isOneshot ? 'FREE TODAY' : 'OUT NOW';
+  const ctaLabel = isOneshot ? 'READ FREE NOW  →' : 'READ CHAPTER  →';
   const subLine = isOneshot
     ? '24-HOUR FREE UNLOCK • TAP TO READ'
     : `BY ${String(series?.creator_name || 'SATURDAY AM').toUpperCase()}`;
@@ -382,6 +428,7 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
     name: `${series.title} (${isDesktop ? 'PC Hero 3:1' : 'Mobile Hero 2:3'})`,
     seriesSlug: series.slug,
     seriesCoverUrl: series.cover_url || series.character_url || '',
+    seriesCharUrl: series.character_url || '',
     createdAt: new Date().toISOString(),
     presetId: isDesktop ? 'app_hero_desktop_3_1' : 'app_hero_mobile_2_3',
     layoutMode: 'complete_merch',
@@ -404,23 +451,29 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
     textShadowEnabled: true,
     textShadowColor: '#000000',
     textShadowBlur: 20,
+    showCtaButton: true,
+    ctaButtonText: ctaLabel,
+    ctaBgColor: '#fe9a00',
+    ctaTextColor: '#000000',
     showPriceBadge: false,
     badgeValue: badgeText,
     badgeSubLabel: '',
     transforms: isDesktop
       ? {
-          art: { x: 0.5, y: 0.36, scale: 1.05 },
-          headline: { x: 0.27, y: 0.80, scale: 0.78 },
-          subtext: { x: 0.27, y: 0.91, scale: 0.95 },
-          badge: { x: 0.88, y: 0.22, scale: 0.82 },
-          flame: { x: 0.5, y: 0.5, scale: 1.0 }
+          art: { x: 0.5, y: 0.5, scale: 1.0 },
+          headline: { x: 0.27, y: 0.78, scale: 0.76 },
+          subtext: { x: 0.27, y: 0.89, scale: 0.92 },
+          badge: { x: 0.88, y: 0.20, scale: 0.82 },
+          flame: { x: 0.5, y: 0.5, scale: 1.0 },
+          cta: { x: 0.84, y: 0.83, scale: 1.0 }
         }
       : {
-          art: { x: 0.5, y: 0.42, scale: 1.05 },
-          headline: { x: 0.5, y: 0.85, scale: 0.86 },
-          subtext: { x: 0.5, y: 0.93, scale: 0.95 },
-          badge: { x: 0.5, y: 0.09, scale: 0.82 },
-          flame: { x: 0.5, y: 0.5, scale: 1.0 }
+          art: { x: 0.5, y: 0.38, scale: 1.0 },
+          headline: { x: 0.5, y: 0.79, scale: 0.84 },
+          subtext: { x: 0.5, y: 0.86, scale: 0.92 },
+          badge: { x: 0.5, y: 0.08, scale: 0.82 },
+          flame: { x: 0.5, y: 0.5, scale: 1.0 },
+          cta: { x: 0.5, y: 0.935, scale: 1.05 }
         },
     characterLayers: [],
     signatureLayers: [],
@@ -431,8 +484,8 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
             label: `${series.title} Logo`,
             imageUrl: series.logo_url,
             x: isDesktop ? 0.27 : 0.5,
-            y: isDesktop ? 0.44 : 0.66,
-            scale: isDesktop ? 1.85 : 1.95,
+            y: isDesktop ? 0.42 : 0.62,
+            scale: isDesktop ? 1.55 : 1.65,
             shadowEnabled: true,
             glowEnabled: true,
             glowColor: '#ffffff',
@@ -446,7 +499,6 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
 
   return [makeTpl(true), makeTpl(false)];
 };
-
 
 export interface SeriesReleaseHeroEntry {
   seriesSlug: string;
