@@ -117,22 +117,144 @@ const drawPill = (
 // 1) Series Detail Hero Image (cover_url) edge-to-edge
 // 2) Big prominent Series Logo (logo_url)
 // 3) "NEW CHAPTER" or "ONE-SHOT WEDNESDAY" badge
+const drawMangaStageHalftone = (
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number
+) => {
+  ctx.save();
+  ctx.fillStyle = 'rgba(254, 154, 0, 0.055)';
+  const step = 20;
+  for (let x = x0 + 10; x < x0 + w; x += step) {
+    for (let y = y0 + 10; y < y0 + h; y += step) {
+      const fade = 1 - Math.min(1, (x - x0) / Math.max(1, w * 0.95));
+      const r = Math.max(0.8, 2.4 * fade);
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+};
+
+const drawArtworkInViewport = (
+  ctx: CanvasRenderingContext2D,
+  primaryImg: HTMLImageElement | null,
+  secondaryImg: HTMLImageElement | null,
+  vx: number,
+  vy: number,
+  vw: number,
+  vh: number,
+  isMobileViewport: boolean
+) => {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(vx, vy, vw, vh);
+  ctx.clip();
+
+  ctx.fillStyle = '#121215';
+  ctx.fillRect(vx, vy, vw, vh);
+
+  const bgSource = primaryImg || secondaryImg;
+  if (bgSource) {
+    const bw = Math.max(1, bgSource.naturalWidth || vw);
+    const bh = Math.max(1, bgSource.naturalHeight || vh);
+
+    // 1. Atmospheric dark blurred fill behind everything (guarantees zero empty bars for any aspect ratio)
+    const blurScale = Math.max(vw / bw, vh / bh) * 1.14;
+    ctx.save();
+    ctx.filter = 'blur(24px) brightness(0.45) saturate(1.15)';
+    ctx.drawImage(
+      bgSource,
+      vx + (vw - bw * blurScale) / 2,
+      vy + (vh - bh * blurScale) / 2,
+      bw * blurScale,
+      bh * blurScale
+    );
+    ctx.restore();
+
+    const imgAspect = bw / bh;
+    const viewAspect = vw / vh;
+
+    if (!isMobileViewport) {
+      // PC Right Viewport (~1.86:1): series-banners fit edge-to-edge cleanly!
+      const coverScale = Math.max(vw / bw, vh / bh);
+      const dw = bw * coverScale;
+      const dh = bh * coverScale;
+      const dx = vx + (vw - dw) * 0.5;
+      const dy = vy + (vh - dh) * 0.24; // bias slightly toward upper third so heads/faces never clip
+      ctx.drawImage(bgSource, dx, dy, dw, dh);
+    } else {
+      // Mobile Top Viewport (900 x 850, ~1.06:1):
+      // If cover_url is ultra-wide (> 2.05:1) AND we have a tall character_url cutout, layer cover backdrop + crisp character art!
+      // Otherwise cover-crop with gentle upper-center focus so the art fills the top viewport boldly.
+      if (imgAspect > 2.15 && secondaryImg && secondaryImg !== bgSource) {
+        // Draw wide banner softly zoomed in background, then feature full character cutout cleanly in foreground
+        const bgSc = Math.max(vw / bw, vh / bh);
+        ctx.save();
+        ctx.globalAlpha = 0.52;
+        ctx.drawImage(
+          bgSource,
+          vx + (vw - bw * bgSc) * 0.5,
+          vy + (vh - bh * bgSc) * 0.3,
+          bw * bgSc,
+          bh * bgSc
+        );
+        ctx.restore();
+
+        const cw = Math.max(1, secondaryImg.naturalWidth || 600);
+        const ch = Math.max(1, secondaryImg.naturalHeight || 900);
+        const charSc = Math.min((vw * 0.94) / cw, (vh * 0.96) / ch);
+        const cdw = cw * charSc;
+        const cdh = ch * charSc;
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.75)';
+        ctx.shadowBlur = 28;
+        ctx.drawImage(
+          secondaryImg,
+          vx + (vw - cdw) / 2,
+          vy + vh - cdh + 10,
+          cdw,
+          cdh
+        );
+        ctx.restore();
+      } else {
+        // Standard cover fit into the square-ish top viewport
+        const sc =
+          imgAspect / viewAspect > 2.2
+            ? Math.max((vw * 1.0) / bw, (vh * 0.82) / bh)
+            : Math.max(vw / bw, vh / bh);
+        const dw = bw * sc;
+        const dh = bh * sc;
+        const dx = vx + (vw - dw) * 0.5;
+        const dy = vy + (vh - dh) * 0.22;
+        ctx.drawImage(bgSource, dx, dy, dw, dh);
+      }
+    }
+  }
+
+  // Subtle inner edge vignette so artwork feels crisp & cinematic
+  const vig = ctx.createLinearGradient(vx, vy, vx, vy + vh);
+  vig.addColorStop(0, 'rgba(0,0,0,0.18)');
+  vig.addColorStop(0.2, 'rgba(0,0,0,0)');
+  vig.addColorStop(0.82, 'rgba(0,0,0,0)');
+  vig.addColorStop(1, 'rgba(0,0,0,0.38)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(vx, vy, vw, vh);
+
+  ctx.restore();
+};
+
 export const renderSeriesHeroBannerBlob = async (
   series: any,
-  mode: 'desktop' | 'mobile',
-  allSeries: any[] = []
+  variant: 'desktop' | 'mobile',
+  opts?: { isOneshot?: boolean }
 ): Promise<Blob | null> => {
-  const bgUrl = series?.cover_url || series?.character_url || '';
-  if (!bgUrl) return null;
-
-  const isOneshot = isCompletedRunSeries(series, allSeries);
-  const badgeLabel = isOneshot ? '⚡ ONE-SHOT WEDNESDAY' : '🔥 NEW CHAPTER';
-  const subLabel = isOneshot
-    ? 'FREE TO READ TODAY • TAP TO READ NOW'
-    : `BY ${String(series?.creator_name || 'SATURDAY AM').toUpperCase()} • READ NOW`;
-
-  const W = mode === 'desktop' ? 1800 : 900;
-  const H = mode === 'desktop' ? 600 : 1350;
+  const isDesktop = variant === 'desktop';
+  const W = isDesktop ? 1800 : 900;
+  const H = isDesktop ? 600 : 1350;
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -140,223 +262,325 @@ export const renderSeriesHeroBannerBlob = async (
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
+  const [coverImg, charImg, logoImg] = await Promise.all([
+    loadCorsImage(series?.cover_url || ''),
+    loadCorsImage(series?.character_url || ''),
+    loadCorsImage(series?.logo_url || '')
+  ]);
+
+  const isOneshot = Boolean(opts?.isOneshot);
+  const badgeLabel = isOneshot ? '⚡ ONE-SHOT WEDNESDAY' : '🔥 NEW CHAPTER OUT NOW';
+  const subLabel = isOneshot
+    ? 'FREE 24-HOUR VAULT UNLOCK'
+    : `BY ${String(series?.creator_name || 'SATURDAY AM').toUpperCase()}`;
+  const ctaText = isOneshot ? 'READ FREE NOW  →' : 'READ CHAPTER  →';
+
   ctx.fillStyle = '#09090b';
   ctx.fillRect(0, 0, W, H);
 
-  const [bgImg, logoImg] = await Promise.all([
-    loadCorsImg(bgUrl),
-    series?.logo_url ? loadCorsImg(series.logo_url) : Promise.resolve(null)
-  ]);
+  if (isDesktop) {
+    // ========================================================================
+    // OPTION A — PC HERO (1800 x 600):
+    // Left Angled Obsidian Stage (x: 0 -> 716 top / 652 bottom) + Right Art Viewport
+    // ========================================================================
+    const cutTopX = 716;
+    const cutBotX = 652;
+    const stageCenterX = 338;
 
-  if (bgImg) {
-    const iw = Math.max(1, bgImg.naturalWidth || W);
-    const ih = Math.max(1, bgImg.naturalHeight || H);
-    const scale = Math.max(W / iw, H / ih) * 1.04;
-    const dw = iw * scale;
-    const dh = ih * scale;
-    const dx = (W - dw) * 0.5;
-    const dy = (H - dh) * (mode === 'desktop' ? 0.28 : 0.24);
-    ctx.drawImage(bgImg, dx, dy, dw, dh);
-  }
+    // 1. Right Artwork Viewport (x: 640 -> 1800, full 600px height — unobstructed!)
+    drawArtworkInViewport(ctx, coverImg, charImg, cutBotX - 12, 0, W - (cutBotX - 12), H, false);
 
-  // Cinematic vignette so the big Series Logo & badge pop cleanly over any art
-  if (mode === 'desktop') {
-    const leftGrad = ctx.createLinearGradient(0, 0, W * 0.68, 0);
-    leftGrad.addColorStop(0, 'rgba(0,0,0,0.88)');
-    leftGrad.addColorStop(0.55, 'rgba(0,0,0,0.52)');
-    leftGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = leftGrad;
-    ctx.fillRect(0, 0, W * 0.68, H);
-
-    const botGrad = ctx.createLinearGradient(0, H * 0.58, 0, H);
-    botGrad.addColorStop(0, 'rgba(0,0,0,0)');
-    botGrad.addColorStop(1, 'rgba(0,0,0,0.86)');
-    ctx.fillStyle = botGrad;
-    ctx.fillRect(0, H * 0.58, W, H * 0.42);
-  } else {
-    const topGrad = ctx.createLinearGradient(0, 0, 0, H * 0.26);
-    topGrad.addColorStop(0, 'rgba(0,0,0,0.72)');
-    topGrad.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = topGrad;
-    ctx.fillRect(0, 0, W, H * 0.26);
-
-    const botGrad = ctx.createLinearGradient(0, H * 0.42, 0, H);
-    botGrad.addColorStop(0, 'rgba(0,0,0,0)');
-    botGrad.addColorStop(0.52, 'rgba(0,0,0,0.78)');
-    botGrad.addColorStop(1, 'rgba(0,0,0,0.95)');
-    ctx.fillStyle = botGrad;
-    ctx.fillRect(0, H * 0.42, W, H * 0.58);
-  }
-
-  if (mode === 'desktop') {
-    const padX = 68;
-
-    // Top-left glowing badge pill
-    ctx.font = '900 22px "Plus Jakarta Sans", sans-serif';
-    const bW = ctx.measureText(badgeLabel).width + 44;
-    const bH = 48;
+    // Soft drop shadow cast by the angled dark panel onto the artwork
     ctx.save();
-    ctx.shadowColor = 'rgba(254, 154, 0, 0.55)';
-    ctx.shadowBlur = 22;
-    ctx.fillStyle = '#fe9a00';
-    drawPill(ctx, padX, 46, bW, bH, bH / 2);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(cutTopX + 18, 0);
+    ctx.lineTo(cutBotX + 18, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+    ctx.filter = 'blur(14px)';
     ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = '#000000';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(badgeLabel, padX + 22, 46 + bH / 2 + 1);
+    // 2. Left Angled Dark Stage (#09090b -> #111115)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(cutTopX, 0);
+    ctx.lineTo(cutBotX, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    const panelGrad = ctx.createLinearGradient(0, 0, cutTopX, H);
+    panelGrad.addColorStop(0, '#09090b');
+    panelGrad.addColorStop(0.7, '#0e0e12');
+    panelGrad.addColorStop(1, '#16161d');
+    ctx.fillStyle = panelGrad;
+    ctx.fill();
+    ctx.clip();
+    drawMangaStageHalftone(ctx, 0, 0, cutTopX, H);
+    ctx.restore();
 
-    // Big prominent Series Logo on left/center-left stage
+    // 3. Crisp Glowing #fe9a00 Angled Manga Slash Divider
+    ctx.save();
+    ctx.shadowColor = 'rgba(254, 154, 0, 0.75)';
+    ctx.shadowBlur = 18;
+    ctx.strokeStyle = '#fe9a00';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(cutTopX, -4);
+    ctx.lineTo(cutBotX, H + 4);
+    ctx.stroke();
+    ctx.restore();
+
+    // Secondary thin white highlight pinstripe inside the slash
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cutTopX - 8, 0);
+    ctx.lineTo(cutBotX - 8, H);
+    ctx.stroke();
+    ctx.restore();
+
+    // 4. Top Status Pill inside Left Stage
+    ctx.font = '900 18px "Plus Jakarta Sans", sans-serif';
+    const pillW = Math.min(560, ctx.measureText(badgeLabel).width + 44);
+    const pillH = 42;
+    const pillX = stageCenterX - pillW / 2;
+    const pillY = 44;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(254, 154, 0, 0.14)';
+    drawPill(ctx, pillX, pillY, pillW, pillH, 21);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#fe9a00';
+    ctx.stroke();
+    ctx.fillStyle = '#fe9a00';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeLabel, stageCenterX, pillY + pillH / 2 + 1);
+    ctx.restore();
+
+    // 5. Series Logo (Auto-fitted cleanly into safe zone y: 112 -> 405, width <= 556px)
+    const logoZoneTop = 112;
+    const logoZoneH = 286;
+    const maxLogoW = 552;
+    const maxLogoH = 264;
+
     if (logoImg) {
       const lwNat = Math.max(1, logoImg.naturalWidth || 600);
       const lhNat = Math.max(1, logoImg.naturalHeight || 300);
-      const maxLogoW = W * 0.44;
-      const maxLogoH = H * 0.56;
       const lScale = Math.min(maxLogoW / lwNat, maxLogoH / lhNat);
       const lw = lwNat * lScale;
       const lh = lhNat * lScale;
-      const lx = padX;
-      const ly = 118 + (maxLogoH - lh) * 0.5;
+      const lx = stageCenterX - lw / 2;
+      const ly = logoZoneTop + (logoZoneH - lh) / 2;
 
       ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.92)';
-      ctx.shadowBlur = 28;
-      ctx.shadowOffsetY = 8;
+      ctx.shadowColor = 'rgba(255, 255, 255, 0.22)';
+      ctx.shadowBlur = 22;
       ctx.drawImage(logoImg, lx, ly, lw, lh);
       ctx.restore();
     } else {
       ctx.save();
       ctx.fillStyle = '#ffffff';
-      ctx.shadowColor = 'rgba(0,0,0,0.95)';
-      ctx.shadowBlur = 20;
-      ctx.font = 'italic 900 76px "Unbounded", Impact, sans-serif';
-      ctx.fillText(String(series?.title || '').toUpperCase(), padX, H * 0.54);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      let titleFont = 56;
+      const upTitle = String(series?.title || '').toUpperCase();
+      ctx.font = `italic 900 ${titleFont}px "Unbounded", Impact, sans-serif`;
+      while (ctx.measureText(upTitle).width > maxLogoW && titleFont > 26) {
+        titleFont -= 2;
+        ctx.font = `italic 900 ${titleFont}px "Unbounded", Impact, sans-serif`;
+      }
+      ctx.fillText(upTitle, stageCenterX, logoZoneTop + logoZoneH / 2);
       ctx.restore();
     }
 
-    // Sub-credit bar at bottom-left
-    ctx.font = '900 21px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = '#fe9a00';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(subLabel, padX, H - 46);
-
-    // Bold CTA Button at bottom-right on Desktop (1800x600)
-    const ctaText = isOneshot ? 'READ FREE NOW  →' : 'READ CHAPTER  →';
-    ctx.font = '900 23px "Plus Jakarta Sans", sans-serif';
-    const ctaW = Math.max(270, ctx.measureText(ctaText).width + 68);
-    const ctaH = 66;
-    const ctaX = W - padX - ctaW;
-    const ctaY = H - 40 - ctaH;
+    // 6. Creator Credit Line
     ctx.save();
-    ctx.shadowColor = 'rgba(254, 154, 0, 0.55)';
-    ctx.shadowBlur = 26;
+    ctx.font = '800 19px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#d4d4d8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(subLabel, stageCenterX, 434);
+    ctx.restore();
+
+    // 7. Bold Orange CTA Pill Button Centered at Bottom of Left Stage
+    ctx.font = '900 22px "Plus Jakarta Sans", sans-serif';
+    const ctaW = Math.min(540, Math.max(330, ctx.measureText(ctaText).width + 82));
+    const ctaH = 66;
+    const ctaX = stageCenterX - ctaW / 2;
+    const ctaY = 476;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(254, 154, 0, 0.45)';
+    ctx.shadowBlur = 24;
     ctx.fillStyle = '#fe9a00';
     drawPill(ctx, ctaX, ctaY, ctaW, ctaH, 18);
     ctx.fill();
     ctx.restore();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#000000';
-    ctx.stroke();
-    ctx.fillStyle = '#000000';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(ctaText, ctaX + ctaW / 2, ctaY + ctaH / 2 + 1);
-    ctx.textAlign = 'left';
-  } else {
-    // Mobile 2:3 (900x1350): Top pill badge + Huge centered Series Logo + bottom CTA strip
-    ctx.font = '900 26px "Plus Jakarta Sans", sans-serif';
-    const bW = ctx.measureText(badgeLabel).width + 52;
-    const bH = 56;
-    const bX = (W - bW) / 2;
-    const bY = 54;
 
     ctx.save();
-    ctx.shadowColor = 'rgba(254, 154, 0, 0.55)';
-    ctx.shadowBlur = 24;
-    ctx.fillStyle = '#fe9a00';
-    drawPill(ctx, bX, bY, bW, bH, bH / 2);
+    ctx.fillStyle = '#000000';
+    ctx.font = '900 22px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ctaText, stageCenterX, ctaY + ctaH / 2 + 1);
+    ctx.restore();
+  } else {
+    // ========================================================================
+    // OPTION A — MOBILE HERO (900 x 1350):
+    // Top Artwork Viewport (y: 0 -> 860) + Bottom Angled Obsidian Stage (y: 858 left -> 824 right)
+    // ========================================================================
+    const cutLeftY = 858;
+    const cutRightY = 824;
+
+    // 1. Top Artwork Viewport (Unobstructed!)
+    drawArtworkInViewport(ctx, coverImg, charImg, 0, 0, W, cutLeftY + 12, true);
+
+    // Drop shadow above the angled bottom stage
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, cutLeftY - 16);
+    ctx.lineTo(W, cutRightY - 16);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+    ctx.filter = 'blur(16px)';
     ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = '#000000';
+    // 2. Bottom Angled Dark Stage
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, cutLeftY);
+    ctx.lineTo(W, cutRightY);
+    ctx.lineTo(W, H);
+    ctx.lineTo(0, H);
+    ctx.closePath();
+    const mobGrad = ctx.createLinearGradient(0, cutRightY, 0, H);
+    mobGrad.addColorStop(0, '#0c0c10');
+    mobGrad.addColorStop(0.35, '#09090b');
+    mobGrad.addColorStop(1, '#050507');
+    ctx.fillStyle = mobGrad;
+    ctx.fill();
+    ctx.clip();
+    drawMangaStageHalftone(ctx, 0, cutRightY, W, H - cutRightY);
+    ctx.restore();
+
+    // 3. Glowing #fe9a00 Angled Manga Slash Divider
+    ctx.save();
+    ctx.shadowColor = 'rgba(254, 154, 0, 0.8)';
+    ctx.shadowBlur = 18;
+    ctx.strokeStyle = '#fe9a00';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(-4, cutLeftY);
+    ctx.lineTo(W + 4, cutRightY);
+    ctx.stroke();
+    ctx.restore();
+
+    // 4. Straddling / Top Status Pill overlapping the angled divider
+    ctx.font = '900 20px "Plus Jakarta Sans", sans-serif';
+    const mPillW = Math.min(W - 96, ctx.measureText(badgeLabel).width + 56);
+    const mPillH = 48;
+    const mPillX = (W - mPillW) / 2;
+    const midSlashY = (cutLeftY + cutRightY) / 2;
+    const mPillY = midSlashY - mPillH / 2;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 16;
+    ctx.fillStyle = '#09090b';
+    drawPill(ctx, mPillX, mPillY, mPillW, mPillH, 24);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#fe9a00';
+    ctx.stroke();
+    ctx.fillStyle = '#fe9a00';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(badgeLabel, W / 2, bY + bH / 2 + 1);
+    ctx.fillText(badgeLabel, W / 2, mPillY + mPillH / 2 + 1);
+    ctx.restore();
+
+    // 5. Series Logo Centered in Bottom Dark Box (y: 882 -> 1138)
+    const mLogoTop = 884;
+    const mLogoZoneH = 248;
+    const maxMLogoW = W * 0.80;
+    const maxMLogoH = 228;
 
     if (logoImg) {
       const lwNat = Math.max(1, logoImg.naturalWidth || 600);
       const lhNat = Math.max(1, logoImg.naturalHeight || 300);
-      const maxLogoW = W * 0.84;
-      const maxLogoH = H * 0.30;
-      const lScale = Math.min(maxLogoW / lwNat, maxLogoH / lhNat);
+      const lScale = Math.min(maxMLogoW / lwNat, maxMLogoH / lhNat);
       const lw = lwNat * lScale;
       const lh = lhNat * lScale;
       const lx = (W - lw) / 2;
-      const ly = H - 238 - lh;
+      const ly = mLogoTop + (mLogoZoneH - lh) / 2;
 
       ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.95)';
-      ctx.shadowBlur = 32;
-      ctx.shadowOffsetY = 10;
+      ctx.shadowColor = 'rgba(255, 255, 255, 0.22)';
+      ctx.shadowBlur = 22;
       ctx.drawImage(logoImg, lx, ly, lw, lh);
       ctx.restore();
     } else {
       ctx.save();
       ctx.fillStyle = '#ffffff';
-      ctx.shadowColor = 'rgba(0,0,0,0.95)';
-      ctx.shadowBlur = 22;
-      ctx.font = 'italic 900 64px "Unbounded", Impact, sans-serif';
-      ctx.fillText(String(series?.title || '').toUpperCase(), W / 2, H - 290);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      let tSize = 62;
+      const upT = String(series?.title || '').toUpperCase();
+      ctx.font = `italic 900 ${tSize}px "Unbounded", Impact, sans-serif`;
+      while (ctx.measureText(upT).width > maxMLogoW && tSize > 28) {
+        tSize -= 2;
+        ctx.font = `italic 900 ${tSize}px "Unbounded", Impact, sans-serif`;
+      }
+      ctx.fillText(upT, W / 2, mLogoTop + mLogoZoneH / 2);
       ctx.restore();
     }
 
-    ctx.font = '900 21px "Plus Jakarta Sans", sans-serif';
-    ctx.fillStyle = '#fe9a00';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(subLabel, W / 2, H - 156);
-
-    // Full-width centered Mobile CTA Button (900x1350)
-    const mCtaText = isOneshot ? 'READ FREE NOW  →' : 'READ NEW CHAPTER  →';
-    const mCtaW = W - 136;
-    const mCtaH = 76;
-    const mCtaX = 68;
-    const mCtaY = H - 52 - mCtaH;
+    // 6. Creator Credit Line
     ctx.save();
-    ctx.shadowColor = 'rgba(254, 154, 0, 0.55)';
-    ctx.shadowBlur = 28;
+    ctx.font = '800 21px "Plus Jakarta Sans", sans-serif';
+    ctx.fillStyle = '#d4d4d8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(subLabel, W / 2, 1166);
+    ctx.restore();
+
+    // 7. Bold Full-Width Mobile CTA Pill Button
+    const mCtaText = isOneshot ? 'READ FREE NOW  →' : 'READ NEW CHAPTER  →';
+    const mCtaW = W - 128;
+    const mCtaH = 80;
+    const mCtaX = 64;
+    const mCtaY = 1212;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(254, 154, 0, 0.48)';
+    ctx.shadowBlur = 26;
     ctx.fillStyle = '#fe9a00';
     drawPill(ctx, mCtaX, mCtaY, mCtaW, mCtaH, 22);
     ctx.fill();
     ctx.restore();
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = '#000000';
-    ctx.stroke();
+
+    ctx.save();
     ctx.font = '900 26px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#000000';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(mCtaText, W / 2, mCtaY + mCtaH / 2 + 1);
-    ctx.textAlign = 'left';
+    ctx.restore();
   }
 
   return new Promise(resolve => {
-    canvas.toBlob(
-      blob => {
-        canvas.width = 0;
-        canvas.height = 0;
-        resolve(blob);
-      },
-      'image/webp',
-      0.9
-    );
+    canvas.toBlob(b => resolve(b), 'image/webp', 0.92);
   });
 };
 
-// Uploads PC & Mobile Series Hero Banners to Supabase Storage + saves to Graphic Library
 export const generateAndSaveSeriesHeroPair = async (
   series: any,
   allSeries: any[] = []
@@ -420,14 +644,14 @@ export const generateAndSaveSeriesHeroPair = async (
   return { desktopUrl, mobileUrl, isOneshot };
 };
 
-// Builds editable Banner & Ad Designer template objects (PC + Mobile) for a series
+// Builds editable Banner & Ad Designer template objects (PC + Mobile) for a series (Option A Angled Manga Split Stage)
 export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: any[] = []) => {
   const isOneshot = isCompletedRunSeries(series, allSeries);
-  const headlineLabel = isOneshot ? 'ONE-SHOT WEDNESDAY' : 'NEW CHAPTER';
+  const headlineLabel = isOneshot ? 'ONE-SHOT WEDNESDAY' : 'NEW CHAPTER OUT NOW';
   const badgeText = isOneshot ? 'FREE TODAY' : 'OUT NOW';
   const ctaLabel = isOneshot ? 'READ FREE NOW  →' : 'READ CHAPTER  →';
   const subLine = isOneshot
-    ? '24-HOUR FREE UNLOCK • TAP TO READ'
+    ? 'FREE 24-HOUR VAULT UNLOCK'
     : `BY ${String(series?.creator_name || 'SATURDAY AM').toUpperCase()}`;
 
   const makeTpl = (isDesktop: boolean) => ({
@@ -442,6 +666,7 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
     themeId: 'midnight_gold',
     usePhotoOwnBg: true,
     merchFitMode: 'cover',
+    splitStagePanel: true,
     hideArtGroup: false,
     hideMainHeadline: false,
     hideMainSubtext: false,
@@ -450,16 +675,16 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
     headlineWrapMode: 'single_line',
     promoText: headlineLabel,
     subText: subLine,
-    customHeadlineColor: '#ffffff',
-    customSubtextColor: '#fe9a00',
-    textStrokeEnabled: true,
+    customHeadlineColor: '#fe9a00',
+    customSubtextColor: '#d4d4d8',
+    textStrokeEnabled: false,
     textStrokeColor: '#000000',
-    textStrokeWidth: 7,
+    textStrokeWidth: 5,
     textShadowEnabled: true,
     textShadowColor: '#000000',
-    textShadowBlur: 20,
+    textShadowBlur: 12,
     showCtaButton: true,
-    ctaButtonText: ctaLabel,
+    ctaButtonText: isDesktop ? ctaLabel : (isOneshot ? 'READ FREE NOW  →' : 'READ NEW CHAPTER  →'),
     ctaBgColor: '#fe9a00',
     ctaTextColor: '#000000',
     showPriceBadge: false,
@@ -467,20 +692,20 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
     badgeSubLabel: '',
     transforms: isDesktop
       ? {
-          art: { x: 0.5, y: 0.5, scale: 1.0 },
-          headline: { x: 0.27, y: 0.78, scale: 0.76 },
-          subtext: { x: 0.27, y: 0.89, scale: 0.92 },
-          badge: { x: 0.88, y: 0.20, scale: 0.82 },
-          flame: { x: 0.5, y: 0.5, scale: 1.0 },
-          cta: { x: 0.84, y: 0.83, scale: 1.0 }
+          art: { x: 0.69, y: 0.5, scale: 0.65 },
+          headline: { x: 0.188, y: 0.11, scale: 0.40 },
+          subtext: { x: 0.188, y: 0.72, scale: 0.90 },
+          badge: { x: 0.188, y: 0.12, scale: 0.65 },
+          flame: { x: 0.18, y: 0.5, scale: 0.9 },
+          cta: { x: 0.188, y: 0.85, scale: 0.96 }
         }
       : {
-          art: { x: 0.5, y: 0.38, scale: 1.0 },
-          headline: { x: 0.5, y: 0.79, scale: 0.84 },
-          subtext: { x: 0.5, y: 0.86, scale: 0.92 },
-          badge: { x: 0.5, y: 0.08, scale: 0.82 },
-          flame: { x: 0.5, y: 0.5, scale: 1.0 },
-          cta: { x: 0.5, y: 0.935, scale: 1.05 }
+          art: { x: 0.5, y: 0.315, scale: 0.72 },
+          headline: { x: 0.5, y: 0.623, scale: 0.48 },
+          subtext: { x: 0.5, y: 0.864, scale: 0.92 },
+          badge: { x: 0.5, y: 0.62, scale: 0.75 },
+          flame: { x: 0.5, y: 0.8, scale: 0.9 },
+          cta: { x: 0.5, y: 0.928, scale: 1.08 }
         },
     characterLayers: [],
     signatureLayers: [],
@@ -490,13 +715,13 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
             id: `logo_${series.slug}`,
             label: `${series.title} Logo`,
             imageUrl: series.logo_url,
-            x: isDesktop ? 0.27 : 0.5,
-            y: isDesktop ? 0.42 : 0.62,
-            scale: isDesktop ? 1.55 : 1.65,
+            x: isDesktop ? 0.188 : 0.5,
+            y: isDesktop ? 0.425 : 0.748,
+            scale: isDesktop ? 1.48 : 1.72,
             shadowEnabled: true,
             glowEnabled: true,
             glowColor: '#ffffff',
-            glowBlur: 18,
+            glowBlur: 14,
             hidden: false
           }
         ]

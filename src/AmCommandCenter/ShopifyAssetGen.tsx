@@ -1052,6 +1052,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   const [ctaBgColor, setCtaBgColor] = useState<string>('#fe9a00');
   const [ctaTextColor, setCtaTextColor] = useState<string>('#000000');
   const [artBlurBackdrop, setArtBlurBackdrop] = useState<boolean>(true);
+  const [splitStagePanel, setSplitStagePanel] = useState<boolean>(false);
   const [showPriceBadge, setShowPriceBadge] = useState<boolean>(true);
   const [showFlameWatermark, setShowFlameWatermark] = useState<boolean>(true);
 
@@ -1241,6 +1242,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     usePhotoOwnBg,
     merchFitMode,
     artBlurBackdrop,
+    splitStagePanel,
     hideArtGroup,
     uploadedArt: JSON.parse(JSON.stringify(uploadedArt.filter(a => !a.dataUrl.startsWith("data:") || a.dataUrl.length < 180000))),
     selectedIds: [...selectedIds],
@@ -1277,6 +1279,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     if (snap.usePhotoOwnBg !== undefined) setUsePhotoOwnBg(Boolean(snap.usePhotoOwnBg));
     if (snap.merchFitMode) setMerchFitMode(snap.merchFitMode);
     if (snap.artBlurBackdrop !== undefined) setArtBlurBackdrop(Boolean(snap.artBlurBackdrop));
+    if (snap.splitStagePanel !== undefined) setSplitStagePanel(Boolean(snap.splitStagePanel));
     if (snap.hideArtGroup !== undefined) setHideArtGroup(Boolean(snap.hideArtGroup));
     if (Array.isArray(snap.uploadedArt) && snap.uploadedArt.length > 0) {
       for (const a of snap.uploadedArt) {
@@ -1653,6 +1656,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       themeId: selectedTheme.id,
       usePhotoOwnBg,
       merchFitMode,
+      splitStagePanel,
       hideArtGroup,
       hideMainHeadline,
       hideMainSubtext,
@@ -1674,6 +1678,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       ctaBgColor,
       ctaTextColor,
       artBlurBackdrop,
+      splitStagePanel,
       showCtaButton,
       ctaButtonText,
       ctaBgColor,
@@ -1738,6 +1743,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     setSelectedTheme(foundTheme);
     setUsePhotoOwnBg(Boolean(tpl.usePhotoOwnBg));
     setMerchFitMode(tpl.merchFitMode || 'contain');
+    setSplitStagePanel(Boolean(tpl.splitStagePanel));
     setHideArtGroup(Boolean(tpl.hideArtGroup));
     setHideMainHeadline(Boolean(tpl.hideMainHeadline));
     setHideMainSubtext(Boolean(tpl.hideMainSubtext));
@@ -1834,13 +1840,13 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     setLibraryAssetTitle(`${s.title} — ${device === "pc" ? "PC Hero (3:1)" : "Mobile Hero (2:3)"}`);
   };
 
-  const handleBatchGenerateAllSeriesHeroes = async (alsoSyncHomeSlides: boolean) => {
+  const handleBatchGenerateAllSeriesHeroes = async (alsoSyncHomeSlides: boolean, forceRebuildAll = false) => {
     const latestReg = await fetchSeriesHeroRegistry();
     setSeriesHeroRegistry(latestReg);
     const allVisible = (seriesList || []).filter(
       (s: any) => !s.is_hidden && Boolean(s.cover_url || s.character_url)
     );
-    const eligible = allVisible.filter((s: any) => {
+    const eligible = forceRebuildAll ? allVisible : allVisible.filter((s: any) => {
       const ex = latestReg[String(s.slug || "").toLowerCase()];
       if (!ex) return true;
       const isCustom = Boolean(
@@ -1896,6 +1902,9 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           mobileUrl: item.mobileUrl,
           mode: (item.isOneshot ? 'oneshot_release' : 'series_release_48h') as 'oneshot_release' | 'series_release_48h',
           enabled: true,
+          isCustomEdited: forceRebuildAll ? false : undefined,
+          desktopLayout: forceRebuildAll ? null : undefined,
+          mobileLayout: forceRebuildAll ? null : undefined,
           updatedAt: new Date().toISOString()
         }));
         const updatedReg = await upsertSeriesHeroRegistryEntries(entriesToSave);
@@ -2253,7 +2262,90 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         }
       }
 
-      loadedChars.forEach(({ layer, img }) => {
+      if (splitStagePanel) {
+        if (isWidePreset) {
+          const cutTopX = Math.round(W * 0.398);
+          const cutBotX = Math.round(W * 0.362);
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(cutTopX + 16, 0);
+          ctx.lineTo(cutBotX + 16, H);
+          ctx.lineTo(0, H);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(0,0,0,0.52)";
+          ctx.filter = "blur(12px)";
+          ctx.fill();
+          ctx.restore();
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(cutTopX, 0);
+          ctx.lineTo(cutBotX, H);
+          ctx.lineTo(0, H);
+          ctx.closePath();
+          const pGrad = ctx.createLinearGradient(0, 0, cutTopX, H);
+          pGrad.addColorStop(0, "#09090b");
+          pGrad.addColorStop(0.7, "#0e0e12");
+          pGrad.addColorStop(1, "#16161d");
+          ctx.fillStyle = pGrad;
+          ctx.fill();
+          ctx.restore();
+
+          ctx.save();
+          ctx.shadowColor = "rgba(254, 154, 0, 0.75)";
+          ctx.shadowBlur = 18;
+          ctx.strokeStyle = "#fe9a00";
+          ctx.lineWidth = Math.max(4, Math.round(W * 0.0033));
+          ctx.beginPath();
+          ctx.moveTo(cutTopX, -4);
+          ctx.lineTo(cutBotX, H + 4);
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          const cutLeftY = Math.round(H * 0.635);
+          const cutRightY = Math.round(H * 0.610);
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(0, cutLeftY - 14);
+          ctx.lineTo(W, cutRightY - 14);
+          ctx.lineTo(W, H);
+          ctx.lineTo(0, H);
+          ctx.closePath();
+          ctx.fillStyle = "rgba(0,0,0,0.62)";
+          ctx.filter = "blur(14px)";
+          ctx.fill();
+          ctx.restore();
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(0, cutLeftY);
+          ctx.lineTo(W, cutRightY);
+          ctx.lineTo(W, H);
+          ctx.lineTo(0, H);
+          ctx.closePath();
+          const mGrad = ctx.createLinearGradient(0, cutRightY, 0, H);
+          mGrad.addColorStop(0, "#0c0c10");
+          mGrad.addColorStop(0.4, "#09090b");
+          mGrad.addColorStop(1, "#050507");
+          ctx.fillStyle = mGrad;
+          ctx.fill();
+          ctx.restore();
+
+          ctx.save();
+          ctx.shadowColor = "rgba(254, 154, 0, 0.8)";
+          ctx.shadowBlur = 18;
+          ctx.strokeStyle = "#fe9a00";
+          ctx.lineWidth = Math.max(4, Math.round(W * 0.0066));
+          ctx.beginPath();
+          ctx.moveTo(-4, cutLeftY);
+          ctx.lineTo(W + 4, cutRightY);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+            loadedChars.forEach(({ layer, img }) => {
         if (!img) return;
         const baseH = H * 0.78 * layer.scale;
         const ratio = Math.max(0.2, (img.naturalWidth || 600) / Math.max(1, img.naturalHeight || 900));
@@ -2706,6 +2798,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     usePhotoOwnBg,
     merchFitMode,
     artBlurBackdrop,
+    splitStagePanel,
     hideArtGroup,
     uploadedArt,
     selectedIds,
@@ -3490,6 +3583,15 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                         />
                       </label>
                     )}
+                    <label className="flex items-center justify-between gap-2 pt-1.5 border-t border-zinc-800 cursor-pointer text-[9px] font-black uppercase text-[#fe9a00]">
+                      <span>⚡ Angled Manga Split Stage (Left on PC / Bottom on Mobile)</span>
+                      <input
+                        type="checkbox"
+                        checked={splitStagePanel}
+                        onChange={e => setSplitStagePanel(e.target.checked)}
+                        className="accent-[#fe9a00] w-3.5 h-3.5"
+                      />
+                    </label>
                     </>
                   )}
                 </div>
@@ -4398,7 +4500,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
               <button
                 type="button"
                 disabled={Boolean(batchHeroProgress)}
-                onClick={() => handleBatchGenerateAllSeriesHeroes(true)}
+                onClick={() => handleBatchGenerateAllSeriesHeroes(true, false)}
                 className="px-4 py-2.5 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5 cursor-pointer shadow-lg disabled:opacity-50"
               >
                 {batchHeroProgress ? (
