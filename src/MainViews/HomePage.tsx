@@ -87,6 +87,7 @@ const isReleasedYet = (publishAt?: string | null) => {
 };
 
 let memHeroSlides: any = null;
+let memSeriesHeroRegistry: Record<string, any> | null = null;
 let memHomeSections: any = null;
 let memLatestChapters: any = null;
 let memRecentReads: any = null;
