@@ -1863,7 +1863,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       );
     }
     const confirmMsg = alsoSyncHomeSlides
-      ? `Build PC & Mobile Hero Banners for ${eligible.length} unbuilt/missing series (${protectedCount} existing/custom series safely protected from overwrite)?`
+      ? `${forceRebuildAll ? `Force-rebuild ALL ${eligible.length} visible series into the standardized Option A Angled Manga Split layout (overwriting older drafts)?` : `Build PC & Mobile Hero Banners for ${eligible.length} unbuilt/missing series (${protectedCount} existing/custom series safely protected from overwrite)?`}`
       : `Generate editable templates + save PC & Mobile Hero Banners to the Graphic Library for all ${eligible.length} visible series?`;
     if (!window.confirm(confirmMsg)) return;
 
@@ -4497,6 +4497,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 disabled={Boolean(batchHeroProgress)}
@@ -4509,6 +4510,16 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   <>🛡️ Build Missing Series Heroes ({Object.keys(seriesHeroRegistry).length} Protected in Cloud)</>
                 )}
               </button>
+              <button
+                type="button"
+                disabled={Boolean(batchHeroProgress)}
+                onClick={() => handleBatchGenerateAllSeriesHeroes(true, true)}
+                className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#fe9a00] text-black border-2 border-[#fe9a00] text-[10px] font-black uppercase tracking-wider cursor-pointer shadow-lg transition-colors disabled:opacity-50"
+                title="Force-rebuilds all 25 visible series into the standardized Option A Angled Manga Split layout (Left Stage on PC / Bottom Stage on Mobile)"
+              >
+                🔄 Rebuild All 25 (Option A Split)
+              </button>
+            </div>
             </div>
           </div>
 
