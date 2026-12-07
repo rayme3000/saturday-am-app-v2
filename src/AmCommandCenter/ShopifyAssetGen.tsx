@@ -31,7 +31,10 @@ import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
 import {
   generateAndSaveSeriesHeroPair,
-  buildEditableDesignerTemplatesForSeries
+  buildEditableDesignerTemplatesForSeries,
+  fetchSeriesHeroRegistry,
+  upsertSeriesHeroRegistryEntries,
+  type SeriesReleaseHeroRegistry
 } from '../seriesHeroSync';
 import { invalidateHomeHeroCache } from '../MainViews/HomePage';
 import {
@@ -1103,6 +1106,9 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   const [isExportingBatch, setIsExportingBatch] = useState(false);
   const [heroBuilderSlug, setHeroBuilderSlug] = useState<string>("");
   const [batchHeroProgress, setBatchHeroProgress] = useState<string | null>(null);
+  const [templateViewFilter, setTemplateViewFilter] = useState<'custom' | 'series'>('custom');
+  const [seriesHeroRegistry, setSeriesHeroRegistry] = useState<SeriesReleaseHeroRegistry>({});
+  const [savingCanvasToSeriesSync, setSavingCanvasToSeriesSync] = useState(false);
   const [flameReadyTick, setFlameReadyTick] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1119,6 +1125,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   };
 
   useEffect(() => {
+    fetchSeriesHeroRegistry().then(reg => setSeriesHeroRegistry(reg));
     loadOfficialHypeFlameWatermark().then(canvas => {
       if (canvas) setFlameReadyTick(t => t + 1);
     });
@@ -1728,43 +1735,22 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       });
 
       if (alsoSyncHomeSlides && generatedPairs.length > 0) {
-        const { data: existingSlides } = await supabase
-          .from('hero_slides')
-          .select('*')
-          .order('id', { ascending: true });
-
-        const slidesList = Array.isArray(existingSlides) ? existingSlides : [];
-        for (const item of generatedPairs) {
-          const syncType = item.isOneshot ? 'staging::oneshot_release' : 'staging::series_release_48h';
-          const existingMatch = slidesList.find(
-            (sl: any) =>
-              (String(sl.link_type || "").includes("series_release_48h") || String(sl.link_type || "").includes("oneshot_release")) &&
-              String(sl.link_target || "").toLowerCase() === String(item.series.slug).toLowerCase()
-          );
-          if (existingMatch) {
-            await supabase
-              .from('hero_slides')
-              .update({
-                desktop_url: item.desktopUrl,
-                mobile_url: item.mobileUrl,
-                link_type: syncType,
-                link_target: item.series.slug
-              })
-              .eq('id', existingMatch.id);
-          } else {
-            await supabase.from('hero_slides').insert([
-              {
-                desktop_url: item.desktopUrl,
-                mobile_url: item.mobileUrl,
-                link_type: syncType,
-                link_target: item.series.slug
-              }
-            ]);
-          }
-        }
+        const entriesToSave = generatedPairs.map(item => ({
+          seriesSlug: item.series.slug,
+          title: item.series.title || item.series.slug,
+          desktopUrl: item.desktopUrl,
+          mobileUrl: item.mobileUrl,
+          mode: (item.isOneshot ? 'oneshot_release' : 'series_release_48h') as 'oneshot_release' | 'series_release_48h',
+          enabled: true,
+          updatedAt: new Date().toISOString()
+        }));
+        const updatedReg = await upsertSeriesHeroRegistryEntries(entriesToSave);
+        setSeriesHeroRegistry(updatedReg);
         invalidateHomeHeroCache();
         window.dispatchEvent(new Event('seriesUpdated'));
       }
+
+      // Also save custom canvas -> Series Auto-Sync handler helper
 
       flashNotice(
         `Generated ${generatedPairs.length} PC + Mobile Series Hero Sets & saved editable templates!`
@@ -1773,6 +1759,59 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       alert("Batch hero generation error: " + (err.message || "Try again."));
     } finally {
       setBatchHeroProgress(null);
+    }
+  };
+  const handleSaveCurrentCanvasAsSeriesSync = async () => {
+    const targetSlug = heroBuilderSlug || loadedSeriesSlugRef.current;
+    if (!targetSlug) {
+      return alert("Select a series in the Series Hero Studio dropdown at the bottom first.");
+    }
+    const targetSeries = (seriesList || []).find((s: any) => s.slug === targetSlug);
+    if (!targetSeries) return;
+    const isPcCanvas = selectedPreset.width >= selectedPreset.height;
+    setSavingCanvasToSeriesSync(true);
+    try {
+      await renderCanvas({ cleanExport: true });
+      const canvas = canvasRef.current;
+      if (!canvas) throw new Error("Canvas not ready");
+      const blob: Blob | null = await new Promise(resolve =>
+        canvas.toBlob(b => resolve(b), 'image/webp', 0.92)
+      );
+      if (!blob) throw new Error("Could not encode WebP");
+      const slugClean = String(targetSeries.slug).replace(/[^a-z0-9-_]/gi, "").toLowerCase();
+      const slotTag = isPcCanvas ? "pc" : "mobile";
+      const filePath = `hero-banners/series_custom_${slugClean}_${slotTag}_${Date.now()}.webp`;
+      const { error: upErr } = await supabase.storage.from("assets").upload(filePath, blob, {
+        upsert: true,
+        contentType: 'image/webp',
+        cacheControl: '31536000'
+      });
+      if (upErr) throw upErr;
+      const publicUrl = supabase.storage.from("assets").getPublicUrl(filePath).data?.publicUrl || "";
+      const existing = seriesHeroRegistry[String(targetSeries.slug).toLowerCase()];
+      const isOneshot = targetSeries.home_section === "Completed Runs";
+      const updatedReg = await upsertSeriesHeroRegistryEntries([
+        {
+          seriesSlug: targetSeries.slug,
+          title: targetSeries.title,
+          desktopUrl: isPcCanvas ? publicUrl : (existing?.desktopUrl || publicUrl),
+          mobileUrl: !isPcCanvas ? publicUrl : (existing?.mobileUrl || publicUrl),
+          mode: isOneshot ? 'oneshot_release' : 'series_release_48h',
+          enabled: true,
+          updatedAt: new Date().toISOString()
+        }
+      ]);
+      setSeriesHeroRegistry(updatedReg);
+      invalidateHomeHeroCache();
+      window.dispatchEvent(new Event('seriesUpdated'));
+      flashNotice(
+        `Saved custom ${isPcCanvas ? "PC (3:1)" : "Mobile (2:3)"} Hero Banner to "${targetSeries.title}" Auto-Sync!`
+      );
+    } catch (err: any) {
+      alert("Failed to save custom series hero: " + (err.message || "Try again."));
+    } finally {
+      await renderCanvas();
+      setSavingCanvasToSeriesSync(false);
     }
   };
   const handleDeleteTemplate = (id: string) => {
@@ -2648,11 +2687,33 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
 
         <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <FolderOpen className="w-4 h-4 text-[#fe9a00]" />
-              <span className="text-[10px] font-black uppercase tracking-widest text-white">
-                Reusable Layout Templates ({savedTemplates.length})
+              <span className="text-[10px] font-black uppercase tracking-widest text-white mr-1">
+                Saved Templates:
               </span>
+              <button
+                type="button"
+                onClick={() => setTemplateViewFilter('custom')}
+                className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase cursor-pointer border ${
+                  templateViewFilter === 'custom'
+                    ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                    : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:text-white'
+                }`}
+              >
+                Custom Layouts ({savedTemplates.filter(t => !String(t.id || '').startsWith('tpl_series_')).length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setTemplateViewFilter('series')}
+                className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase cursor-pointer border ${
+                  templateViewFilter === 'series'
+                    ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                    : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:text-white'
+                }`}
+              >
+                Series Hero Templates ({savedTemplates.filter(t => String(t.id || '').startsWith('tpl_series_')).length})
+              </button>
             </div>
 
             <div className="flex items-center gap-2">
@@ -2674,8 +2735,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           </div>
 
           {savedTemplates.length > 0 && (
-            <div className="flex flex-wrap gap-2 pt-1">
-              {savedTemplates.map(tpl => (
+            <div className="flex flex-wrap gap-2 pt-1 max-h-36 overflow-y-auto custom-scrollbar pr-1">
+              {savedTemplates
+                .filter(tpl =>
+                  templateViewFilter === 'series'
+                    ? String(tpl.id || '').startsWith('tpl_series_')
+                    : !String(tpl.id || '').startsWith('tpl_series_')
+                )
+                .map(tpl => (
                 <div
                   key={tpl.id}
                   className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 hover:border-[#fe9a00] rounded-xl px-3 py-1.5"
@@ -3990,7 +4057,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                 {batchHeroProgress ? (
                   <><Loader2 className="w-3.5 h-3.5 animate-spin" /> {batchHeroProgress}</>
                 ) : (
-                  <>⚡ Build All Series Heroes + Sync 48h &amp; OSW</>
+                  <>⚡ Sync All Series Heroes ({Object.keys(seriesHeroRegistry).length} Active in Cloud)</>
                 )}
               </button>
             </div>
@@ -4040,7 +4107,18 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
               }}
               className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-white text-black text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
             >
-              + Quick-Save PC &amp; Mobile Pair
+              + Auto-Build Pair
+            </button>
+            <button
+              type="button"
+              disabled={!heroBuilderSlug || savingCanvasToSeriesSync}
+              onClick={handleSaveCurrentCanvasAsSeriesSync}
+              className="px-3.5 py-2 rounded-xl bg-[#fe9a00] hover:bg-white text-black text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
+              title="Saves your exact edited Live Canvas above as this series' active PC or Mobile Auto-Sync Hero Banner!"
+            >
+              {savingCanvasToSeriesSync
+                ? "Saving Canvas..."
+                : `💾 Save Edited ${selectedPreset.width >= selectedPreset.height ? "PC" : "Mobile"} Canvas to Sync`}
             </button>
           </div>
         </div>

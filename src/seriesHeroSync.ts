@@ -446,3 +446,76 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
 
   return [makeTpl(true), makeTpl(false)];
 };
+
+
+export interface SeriesReleaseHeroEntry {
+  seriesSlug: string;
+  title: string;
+  desktopUrl: string;
+  mobileUrl: string;
+  mode: 'series_release_48h' | 'oneshot_release';
+  enabled: boolean;
+  updatedAt: string;
+}
+
+export type SeriesReleaseHeroRegistry = Record<string, SeriesReleaseHeroEntry>;
+
+export const fetchSeriesHeroRegistry = async (): Promise<SeriesReleaseHeroRegistry> => {
+  try {
+    const { data } = await supabase
+      .from('app_settings')
+      .select('leaderboard_prizes_config')
+      .eq('id', 1)
+      .maybeSingle();
+    const map = data?.leaderboard_prizes_config?.seriesReleaseHeroesV1;
+    if (map && typeof map === 'object') return map as SeriesReleaseHeroRegistry;
+  } catch {}
+  return {};
+};
+
+export const upsertSeriesHeroRegistryEntries = async (
+  entries: SeriesReleaseHeroEntry[]
+): Promise<SeriesReleaseHeroRegistry> => {
+  const { data: row } = await supabase
+    .from('app_settings')
+    .select('leaderboard_prizes_config')
+    .eq('id', 1)
+    .maybeSingle();
+
+  const rawCfg =
+    row?.leaderboard_prizes_config && typeof row.leaderboard_prizes_config === 'object'
+      ? row.leaderboard_prizes_config
+      : {};
+  const existingMap: SeriesReleaseHeroRegistry =
+    rawCfg.seriesReleaseHeroesV1 && typeof rawCfg.seriesReleaseHeroesV1 === 'object'
+      ? { ...rawCfg.seriesReleaseHeroesV1 }
+      : {};
+
+  for (const entry of entries) {
+    if (!entry?.seriesSlug) continue;
+    const key = String(entry.seriesSlug).trim().toLowerCase();
+    const prev = existingMap[key];
+    existingMap[key] = {
+      seriesSlug: entry.seriesSlug,
+      title: entry.title || prev?.title || entry.seriesSlug,
+      desktopUrl: entry.desktopUrl || prev?.desktopUrl || '',
+      mobileUrl: entry.mobileUrl || prev?.mobileUrl || '',
+      mode: entry.mode || prev?.mode || 'series_release_48h',
+      enabled: entry.enabled !== undefined ? entry.enabled : (prev?.enabled ?? true),
+      updatedAt: new Date().toISOString()
+    };
+  }
+
+  const { error } = await supabase
+    .from('app_settings')
+    .update({
+      leaderboard_prizes_config: {
+        ...rawCfg,
+        seriesReleaseHeroesV1: existingMap
+      }
+    })
+    .eq('id', 1);
+
+  if (error) throw error;
+  return existingMap;
+};

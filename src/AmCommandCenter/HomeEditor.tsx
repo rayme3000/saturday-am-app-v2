@@ -27,7 +27,12 @@ import { supabase } from '../supabase';
 import { GraphicAssetLibraryPicker } from '../Components/GraphicAssetLibraryPicker';
 import { useSeriesData } from '../userSeriesData';
 import { invalidateHomeHeroCache } from '../MainViews/HomePage';
-import { generateAndSaveSeriesHeroPair } from '../seriesHeroSync';
+import {
+  generateAndSaveSeriesHeroPair,
+  fetchSeriesHeroRegistry,
+  upsertSeriesHeroRegistryEntries,
+  type SeriesReleaseHeroRegistry
+} from '../seriesHeroSync';
 
 const normalizeSlideLinkTarget = (linkType: string, rawTarget: string): string => {
   const trimmed = String(rawTarget || '').trim();
@@ -141,6 +146,7 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
   const [newsPosts, setNewsPosts] = useState<any[]>([]);
   const [quickSyncSeriesSlug, setQuickSyncSeriesSlug] = useState<string>("");
   const [isQuickBuildingSeriesHero, setIsQuickBuildingSeriesHero] = useState<boolean>(false);
+  const [seriesHeroRegistry, setSeriesHeroRegistry] = useState<SeriesReleaseHeroRegistry>({});
 
   // Active Hero Banner Studio State
   const [activeStudioSlideId, setActiveStudioSlideId] = useState<any | null>(null);
@@ -271,6 +277,7 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
 
   useEffect(() => {
     fetchLayoutData();
+    fetchSeriesHeroRegistry().then(reg => setSeriesHeroRegistry(reg));
     fetch('https://www.saturday-am.com/wp-json/wp/v2/posts?per_page=12')
       .then(r => (r.ok ? r.json() : []))
       .then(d => { if (Array.isArray(d)) setNewsPosts(d); })
@@ -817,35 +824,21 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
     try {
       const pair = await generateAndSaveSeriesHeroPair(targetSeries, allSeries);
       if (!pair) throw new Error("Could not render banner pair.");
-      const syncType = pair.isOneshot ? "staging::oneshot_release" : "staging::series_release_48h";
-      setSlides(prev => {
-        const idx = prev.findIndex(
-          (sl: any) =>
-            (String(sl.linkType || "").includes("series_release_48h") || String(sl.linkType || "").includes("oneshot_release")) &&
-            String(sl.linkTarget || "").toLowerCase() === String(targetSeries.slug).toLowerCase()
-        );
-        if (idx !== -1) {
-          return prev.map((sl: any, i: number) =>
-            i === idx
-              ? { ...sl, desktop_url: pair.desktopUrl, mobile_url: pair.mobileUrl, linkType: syncType }
-              : sl
-          );
+      const updatedReg = await upsertSeriesHeroRegistryEntries([
+        {
+          seriesSlug: targetSeries.slug,
+          title: targetSeries.title,
+          desktopUrl: pair.desktopUrl,
+          mobileUrl: pair.mobileUrl,
+          mode: pair.isOneshot ? 'oneshot_release' : 'series_release_48h',
+          enabled: true,
+          updatedAt: new Date().toISOString()
         }
-        return [
-          ...prev,
-          {
-            id: Date.now() + Math.random(),
-            desktop_url: pair.desktopUrl,
-            mobile_url: pair.mobileUrl,
-            linkType: syncType,
-            linkTarget: targetSeries.slug,
-            startsAt: "",
-            endsAt: ""
-          }
-        ];
-      });
-      markDirty();
-      alert(`Built PC & Mobile Hero Banner for "${targetSeries.title}" and added as an Auto-Sync Slide! Click "Save Complete Layout" to publish.`);
+      ]);
+      setSeriesHeroRegistry(updatedReg);
+      invalidateHomeHeroCache();
+      window.dispatchEvent(new Event('seriesUpdated'));
+      alert(`Synced "${targetSeries.title}" PC & Mobile Release Hero to Cloud Registry! It will automatically show for 48h whenever a new chapter drops (or on One-Shot Wednesdays) without cluttering your manual slides.`);
     } catch (err: any) {
       alert("Error building series hero: " + (err.message || "Try again."));
     } finally {
@@ -2093,7 +2086,7 @@ export const HomeEditor = ({ Dropzone, setIsDirty, onDirty, onClean }: any) => {
               onClick={() => handleQuickBuildSingleSeriesAutoSlide(quickSyncSeriesSlug)}
               className="px-3.5 py-2 rounded-lg bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-wider text-[10px] cursor-pointer disabled:opacity-40 whitespace-nowrap"
             >
-              {isQuickBuildingSeriesHero ? "Building..." : "+ Build & Add Sync Slide"}
+              {isQuickBuildingSeriesHero ? "Syncing..." : `+ Sync Series Hero (${Object.keys(seriesHeroRegistry).length} Synced)`}
             </button>
           </div>
         </div>

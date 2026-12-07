@@ -99,6 +99,7 @@ let lastHomeFetchTime = 0;
 export const invalidateHomeHeroCache = () => {
   try { localStorage.removeItem("am_notifications_cache"); } catch {}
   memHeroSlides = null;
+  memSeriesHeroRegistry = null;
   memHomeSections = null;
   memLatestChapters = null;
   lastHomeFetchTime = 0;
@@ -143,6 +144,7 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
 
   const [currentSlide, setCurrentSlide] = useState(0);
   const [heroSlides, setHeroSlides] = useState<any[]>(memHeroSlides || []);
+  const [seriesHeroRegistry, setSeriesHeroRegistry] = useState<Record<string, any>>(memSeriesHeroRegistry || {});
   const [homeSections, setHomeSections] = useState<any[]>(memHomeSections || []);
   const [latestChapters, setLatestChapters] = useState<any[]>(memLatestChapters || []);
   const [recentCreators, setRecentCreators] = useState<any[]>(memRecentCreators || []);
@@ -719,6 +721,7 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
     const fetchHomeData = async (force = false) => {
       if (!force && memHeroSlides && memHomeSections && memLatestChapters && Date.now() - lastHomeFetchTime < 3 * 60 * 1000) {
         setHeroSlides(memHeroSlides); setHomeSections(memHomeSections); setLatestChapters(memLatestChapters);
+        if (memSeriesHeroRegistry) setSeriesHeroRegistry(memSeriesHeroRegistry);
         if (memRecentCreators) setRecentCreators(memRecentCreators);
         if (memRecentCharacters) setRecentCharacters(memRecentCharacters);
         setIsLoadingSlides(false);
@@ -731,7 +734,8 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
           { data: sectionData },
           { data: chapData },
           { data: creatorsData },
-          { data: charsData }
+          { data: charsData },
+          { data: appSettingsRow }
         ] = await Promise.all([
           supabase.from('hero_slides').select('*').order('id', { ascending: true }),
           supabase.from('home_sections').select('title, display_order').order('display_order', { ascending: true }),
@@ -743,6 +747,7 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
             .limit(2000),
           supabase.from('series_creators').select('id, name, series_slug, avatar_url, is_visible, created_at').order('id', { ascending: false }).limit(30),
           supabase.from('series_characters').select('id, name, series_slug, headshot_url, is_hidden, created_at').order('id', { ascending: false }).limit(30),
+          supabase.from('app_settings').select('leaderboard_prizes_config').eq('id', 1).maybeSingle(),
           fetchGlobalNotifications()
         ]);
 
@@ -759,6 +764,9 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
         if (chapData) { setLatestChapters(chapData); memLatestChapters = chapData; }
         if (creatorsData) { setRecentCreators(creatorsData); memRecentCreators = creatorsData; }
         if (charsData) { setRecentCharacters(charsData); memRecentCharacters = charsData; }
+        const regMap = appSettingsRow?.leaderboard_prizes_config?.seriesReleaseHeroesV1 || {};
+        setSeriesHeroRegistry(regMap);
+        memSeriesHeroRegistry = regMap;
         lastHomeFetchTime = Date.now();
       } catch (err: any) { console.error('Error fetching home data:', err.message); }
       finally { setIsLoadingSlides(false); }
@@ -971,10 +979,61 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
       standardSlides.push(s);
     }
 
-    promotedReleaseSlides.sort((a, b) => b.sortMs - a.sortMs);
+    if (isStagingEnvironment() && seriesHeroRegistry && typeof seriesHeroRegistry === "object") {
+      for (const entry of Object.values(seriesHeroRegistry) as any[]) {
+        if (!entry || entry.enabled === false) continue;
+        if (!entry.desktopUrl && !entry.mobileUrl) continue;
+        const slugKey = String(entry.seriesSlug || "").trim().toLowerCase();
+        if (!slugKey || seenReleaseSeries.has(slugKey)) continue;
+
+        const matchedSeries = seriesList.find(
+          (sr: any) => String(sr?.slug || "").trim().toLowerCase() === slugKey
+        );
+        if (!matchedSeries || matchedSeries.is_hidden) continue;
+
+        const isOneshotEntry =
+          entry.mode === "oneshot_release" || matchedSeries.home_section === "Completed Runs";
+
+        if (isOneshotEntry) {
+          const oswCheck = isOneShotSlideActive(slugKey, seriesList);
+          if (!oswCheck.active) continue;
+          seenReleaseSeries.add(slugKey);
+          promotedReleaseSlides.push({
+            slide: {
+              id: `auto_osw_${slugKey}`,
+              desktop_url: entry.desktopUrl || entry.mobileUrl,
+              mobile_url: entry.mobileUrl || entry.desktopUrl,
+              link_type: "oneshot_release",
+              link_target: matchedSeries.slug
+            },
+            sortMs: oswCheck.sortMs
+          });
+        } else {
+          const relCheck = isSeriesReleaseSlideActive(
+            slugKey,
+            seriesList,
+            latestChapters,
+            isPlusSubscriber
+          );
+          if (!relCheck.active) continue;
+          seenReleaseSeries.add(slugKey);
+          promotedReleaseSlides.push({
+            slide: {
+              id: `auto_rel_${slugKey}`,
+              desktop_url: entry.desktopUrl || entry.mobileUrl,
+              mobile_url: entry.mobileUrl || entry.desktopUrl,
+              link_type: "series_release_48h",
+              link_target: matchedSeries.slug
+            },
+            sortMs: relCheck.latestPublishMs
+          });
+        }
+      }
+    }
+        promotedReleaseSlides.sort((a, b) => b.sortMs - a.sortMs);
     return [...promotedReleaseSlides.map(p => p.slide), ...standardSlides];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [heroSlides, seriesList, latestChapters, isPlusSubscriber, nowTick, secondTick]);
+  }, [heroSlides, seriesHeroRegistry, seriesList, latestChapters, isPlusSubscriber, nowTick, secondTick]);
 
   useEffect(() => {
     if (currentSlide >= activeHeroSlides.length && activeHeroSlides.length > 0) {
