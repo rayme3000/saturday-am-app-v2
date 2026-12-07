@@ -355,6 +355,7 @@ interface CharacterLibraryItem {
 }
 
 const TEMPLATES_STORAGE_KEY = 'am_banner_ad_designer_templates_v2';
+const SERIES_WORKSPACES_STORAGE_KEY = 'am_series_hero_workspaces_v1';
 const LOCAL_CHAR_PNG_STORAGE_KEY = 'am_custom_character_pngs_v1';
 const HYPE_FLAME_R2_URL =
   'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png';
@@ -1116,6 +1117,15 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
 
   const [isExportingBatch, setIsExportingBatch] = useState(false);
   const [heroBuilderSlug, setHeroBuilderSlug] = useState<string>("");
+  const [activeEditingSeriesSlug, setActiveEditingSeriesSlug] = useState<string>("");
+  const allSeriesWorkspacesRef = useRef<Record<string, { pc?: any; mob?: any }>>((() => {
+    try {
+      const raw = localStorage.getItem(SERIES_WORKSPACES_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  })());
   const [batchHeroProgress, setBatchHeroProgress] = useState<string | null>(null);
   const [templateViewFilter, setTemplateViewFilter] = useState<'custom' | 'series'>('custom');
   const [seriesHeroRegistry, setSeriesHeroRegistry] = useState<SeriesReleaseHeroRegistry>({});
@@ -1136,7 +1146,28 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   };
 
   useEffect(() => {
-    fetchSeriesHeroRegistry().then(reg => setSeriesHeroRegistry(reg));
+    fetchSeriesHeroRegistry().then(reg => {
+      setSeriesHeroRegistry(reg);
+      let changed = false;
+      for (const [slugKey, entry] of Object.entries(reg)) {
+        if (!allSeriesWorkspacesRef.current[slugKey]) {
+          allSeriesWorkspacesRef.current[slugKey] = {};
+        }
+        if (entry?.desktopLayout && !allSeriesWorkspacesRef.current[slugKey].pc) {
+          allSeriesWorkspacesRef.current[slugKey].pc = entry.desktopLayout;
+          changed = true;
+        }
+        if (entry?.mobileLayout && !allSeriesWorkspacesRef.current[slugKey].mob) {
+          allSeriesWorkspacesRef.current[slugKey].mob = entry.mobileLayout;
+          changed = true;
+        }
+      }
+      if (changed) {
+        try {
+          localStorage.setItem(SERIES_WORKSPACES_STORAGE_KEY, JSON.stringify(allSeriesWorkspacesRef.current));
+        } catch {}
+      }
+    });
     loadOfficialHypeFlameWatermark().then(canvas => {
       if (canvas) setFlameReadyTick(t => t + 1);
     });
@@ -1204,6 +1235,15 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   }, [seriesList, customCharLibrary]);
 
   const snapshotCurrentWorkspace = () => ({
+    presetId: selectedPreset.id,
+    layoutMode,
+    themeId: selectedTheme.id,
+    usePhotoOwnBg,
+    merchFitMode,
+    artBlurBackdrop,
+    hideArtGroup,
+    uploadedArt: JSON.parse(JSON.stringify(uploadedArt.filter(a => !a.dataUrl.startsWith("data:") || a.dataUrl.length < 180000))),
+    selectedIds: [...selectedIds],
     transforms: JSON.parse(JSON.stringify(transforms)),
     logoLayers: JSON.parse(JSON.stringify(logoLayers)),
     characterLayers: JSON.parse(JSON.stringify(characterLayers)),
@@ -1231,8 +1271,27 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     badgeSubLabel
   });
 
-  const applyWorkspaceSnapshot = (snap: any) => {
+  const applyWorkspaceSnapshot = async (snap: any) => {
     if (!snap) return;
+    if (snap.layoutMode) setLayoutMode(snap.layoutMode);
+    if (snap.usePhotoOwnBg !== undefined) setUsePhotoOwnBg(Boolean(snap.usePhotoOwnBg));
+    if (snap.merchFitMode) setMerchFitMode(snap.merchFitMode);
+    if (snap.artBlurBackdrop !== undefined) setArtBlurBackdrop(Boolean(snap.artBlurBackdrop));
+    if (snap.hideArtGroup !== undefined) setHideArtGroup(Boolean(snap.hideArtGroup));
+    if (Array.isArray(snap.uploadedArt) && snap.uploadedArt.length > 0) {
+      for (const a of snap.uploadedArt) {
+        if (a?.dataUrl) await loadImageCached(a.dataUrl);
+      }
+      setUploadedArt(snap.uploadedArt);
+      if (Array.isArray(snap.selectedIds) && snap.selectedIds.length > 0) {
+        setSelectedIds(snap.selectedIds);
+      }
+    }
+    if (Array.isArray(snap.logoLayers)) {
+      for (const lg of snap.logoLayers) {
+        if (lg?.imageUrl) await loadImageCached(lg.imageUrl);
+      }
+    }
     if (snap.transforms) setTransforms(JSON.parse(JSON.stringify(snap.transforms)));
     if (snap.logoLayers) setLogoLayers(JSON.parse(JSON.stringify(snap.logoLayers)));
     if (snap.characterLayers) setCharacterLayers(JSON.parse(JSON.stringify(snap.characterLayers)));
@@ -1713,34 +1772,65 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     flashNotice(`Loaded "${tpl.name}"!`);
   };
 
-  const handleLoadSeriesHeroIntoCanvas = async (slug: string, device: "pc" | "mob") => {
+  const handleLoadSeriesHeroIntoCanvas = async (slug: string, device: "pc" | "mob", forceFactoryReset = false) => {
     const s = (seriesList || []).find((x: any) => x.slug === slug);
     if (!s || !(s.cover_url || s.character_url)) {
       return alert("Selected series does not have a hero/cover image uploaded yet.");
     }
+    const slugKey = String(slug).toLowerCase();
     const targetPresetId = device === "pc" ? "app_hero_desktop_3_1" : "app_hero_mobile_2_3";
-    // If we are already editing this exact series, save current view & restore other view without resetting!
-    if (loadedSeriesSlugRef.current === slug) {
-      perPresetWorkspaceRef.current[selectedPreset.id] = snapshotCurrentWorkspace();
-      const existingSnap = perPresetWorkspaceRef.current[targetPresetId];
-      if (existingSnap) {
-        const foundPreset = PRESETS.find(p => p.id === targetPresetId) || PRESETS[0];
-        setSelectedPreset(foundPreset);
-        setLibraryCategory(foundPreset.defaultLibraryCategory);
-        applyWorkspaceSnapshot(existingSnap);
-        setLibraryAssetTitle(`${s.title} — ${device === "pc" ? "PC Hero (3:1)" : "Mobile Hero (2:3)"}`);
-        flashNotice(`Switched to your ${device.toUpperCase()} layout for "${s.title}" (edits preserved)!`);
-        return;
-      }
-    } else {
-      perPresetWorkspaceRef.current = {};
-      loadedSeriesSlugRef.current = slug;
+    const foundPreset = PRESETS.find(p => p.id === targetPresetId) || PRESETS[0];
+
+    // Save current series slot before switching
+    if (activeEditingSeriesSlug) {
+      const prevKey = activeEditingSeriesSlug.toLowerCase();
+      const prevSlot = selectedPreset.id === "app_hero_mobile_2_3" ? "mob" : "pc";
+      if (!allSeriesWorkspacesRef.current[prevKey]) allSeriesWorkspacesRef.current[prevKey] = {};
+      allSeriesWorkspacesRef.current[prevKey][prevSlot] = snapshotCurrentWorkspace();
     }
+
+    const cloudEntry = seriesHeroRegistry[slugKey];
+    const savedSlot =
+      !forceFactoryReset &&
+      (allSeriesWorkspacesRef.current[slugKey]?.[device] ||
+        (device === "pc" ? cloudEntry?.desktopLayout : cloudEntry?.mobileLayout));
+
+    loadedSeriesSlugRef.current = slug;
+    setHeroBuilderSlug(slug);
+    setActiveEditingSeriesSlug(slug);
+    setSelectedPreset(foundPreset);
+    setPresetTab(foundPreset.group);
+    setLibraryCategory(foundPreset.defaultLibraryCategory);
+
+    if (savedSlot) {
+      // Ensure series cover/character art exists if savedSlot came from an older snapshot without uploadedArt
+      if (!Array.isArray(savedSlot.uploadedArt) || savedSlot.uploadedArt.length === 0) {
+        const [pcDef, mobDef] = buildEditableDesignerTemplatesForSeries(s, seriesList);
+        await handleLoadTemplate(device === "pc" ? pcDef : mobDef);
+      }
+      await applyWorkspaceSnapshot(savedSlot);
+      perPresetWorkspaceRef.current = {
+        ...(allSeriesWorkspacesRef.current[slugKey]?.pc ? { app_hero_desktop_3_1: allSeriesWorkspacesRef.current[slugKey].pc } : {}),
+        ...(allSeriesWorkspacesRef.current[slugKey]?.mob ? { app_hero_mobile_2_3: allSeriesWorkspacesRef.current[slugKey].mob } : {})
+      };
+      setLibraryAssetTitle(`${s.title} — ${device === "pc" ? "PC Hero (3:1)" : "Mobile Hero (2:3)"}`);
+      flashNotice(`Loaded your saved ${device.toUpperCase()} design for "${s.title}"!`);
+      return;
+    }
+
     const [pcTpl, mobTpl] = buildEditableDesignerTemplatesForSeries(s, seriesList);
-    perPresetWorkspaceRef.current.app_hero_desktop_3_1 = pcTpl;
-    perPresetWorkspaceRef.current.app_hero_mobile_2_3 = mobTpl;
-    const chosen = device === "pc" ? pcTpl : mobTpl;
-    await handleLoadTemplate(chosen);
+    if (!allSeriesWorkspacesRef.current[slugKey]) allSeriesWorkspacesRef.current[slugKey] = {};
+    if (forceFactoryReset) {
+      allSeriesWorkspacesRef.current[slugKey][device] = device === "pc" ? pcTpl : mobTpl;
+    } else {
+      if (!allSeriesWorkspacesRef.current[slugKey].pc) allSeriesWorkspacesRef.current[slugKey].pc = pcTpl;
+      if (!allSeriesWorkspacesRef.current[slugKey].mob) allSeriesWorkspacesRef.current[slugKey].mob = mobTpl;
+    }
+    perPresetWorkspaceRef.current = {
+      app_hero_desktop_3_1: allSeriesWorkspacesRef.current[slugKey].pc,
+      app_hero_mobile_2_3: allSeriesWorkspacesRef.current[slugKey].mob
+    };
+    await handleLoadTemplate(device === "pc" ? pcTpl : mobTpl);
     setLibraryAssetTitle(`${s.title} — ${device === "pc" ? "PC Hero (3:1)" : "Mobile Hero (2:3)"}`);
   };
 
@@ -1863,6 +1953,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           mode: isOneshot ? 'oneshot_release' : 'series_release_48h',
           enabled: true,
           isCustomEdited: true,
+          desktopLayout: isPcCanvas ? snapshotCurrentWorkspace() : (allSeriesWorkspacesRef.current[String(targetSeries.slug).toLowerCase()]?.pc || existing?.desktopLayout),
+          mobileLayout: !isPcCanvas ? snapshotCurrentWorkspace() : (allSeriesWorkspacesRef.current[String(targetSeries.slug).toLowerCase()]?.mob || existing?.mobileLayout),
           updatedAt: new Date().toISOString()
         }
       ]);
@@ -2588,6 +2680,62 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   );
 
   useEffect(() => {
+    if (!activeEditingSeriesSlug) return;
+    const isPcHero = selectedPreset.id === "app_hero_desktop_3_1";
+    const isMobHero = selectedPreset.id === "app_hero_mobile_2_3";
+    if (!isPcHero && !isMobHero) return;
+    const slugKey = activeEditingSeriesSlug.toLowerCase();
+    const slot = isPcHero ? "pc" : "mob";
+    const snap = snapshotCurrentWorkspace();
+    perPresetWorkspaceRef.current[selectedPreset.id] = snap;
+    if (!allSeriesWorkspacesRef.current[slugKey]) {
+      allSeriesWorkspacesRef.current[slugKey] = {};
+    }
+    allSeriesWorkspacesRef.current[slugKey][slot] = snap;
+    try {
+      localStorage.setItem(
+        SERIES_WORKSPACES_STORAGE_KEY,
+        JSON.stringify(allSeriesWorkspacesRef.current)
+      );
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeEditingSeriesSlug,
+    selectedPreset.id,
+    layoutMode,
+    usePhotoOwnBg,
+    merchFitMode,
+    artBlurBackdrop,
+    hideArtGroup,
+    uploadedArt,
+    selectedIds,
+    transforms,
+    logoLayers,
+    characterLayers,
+    signatureLayers,
+    extraCopyBlocks,
+    promoText,
+    subText,
+    headlineWrapMode,
+    hideMainHeadline,
+    hideMainSubtext,
+    customHeadlineColor,
+    customSubtextColor,
+    textStrokeEnabled,
+    textStrokeColor,
+    textStrokeWidth,
+    textShadowEnabled,
+    textShadowColor,
+    textShadowBlur,
+    showCtaButton,
+    ctaButtonText,
+    ctaBgColor,
+    ctaTextColor,
+    showPriceBadge,
+    badgeValue,
+    badgeSubLabel
+  ]);
+  useEffect(() => {
     renderCanvas();
   }, [renderCanvas]);
 
@@ -2875,7 +3023,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                 >
                   <button
                     type="button"
-                    onClick={() => handleLoadTemplate(tpl)}
+                    onClick={() => {
+  if (tpl.seriesSlug && (tpl.presetId === "app_hero_desktop_3_1" || tpl.presetId === "app_hero_mobile_2_3")) {
+    handleLoadSeriesHeroIntoCanvas(tpl.seriesSlug, tpl.presetId === "app_hero_desktop_3_1" ? "pc" : "mob");
+  } else {
+    setActiveEditingSeriesSlug("");
+    handleLoadTemplate(tpl);
+  }
+}}
                     className="text-[10px] font-black uppercase tracking-wider text-white hover:text-[#fe9a00] cursor-pointer"
                   >
                     {tpl.name}
@@ -4286,6 +4441,21 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
             >
               Edit Mobile (2:3) on Canvas
             </button>
+            {heroBuilderSlug && (
+              <button
+                type="button"
+                onClick={() => {
+                  const dev = selectedPreset.id === "app_hero_mobile_2_3" ? "mob" : "pc";
+                  if (window.confirm(`Reset ${dev.toUpperCase()} layout for this series back to default?`)) {
+                    handleLoadSeriesHeroIntoCanvas(heroBuilderSlug, dev, true);
+                  }
+                }}
+                className="px-2.5 py-2 rounded-xl bg-zinc-950 hover:bg-red-950 text-zinc-400 hover:text-red-300 border border-zinc-800 text-[9px] font-black uppercase tracking-wider cursor-pointer"
+                title="Reset current view back to default template"
+              >
+                ↺ Reset View
+              </button>
+            )}
             <button
               type="button"
               disabled={!heroBuilderSlug || Boolean(batchHeroProgress)}

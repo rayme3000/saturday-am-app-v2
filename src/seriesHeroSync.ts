@@ -515,6 +515,8 @@ export interface SeriesReleaseHeroEntry {
   mode: 'series_release_48h' | 'oneshot_release';
   enabled: boolean;
   isCustomEdited?: boolean;
+  desktopLayout?: any;
+  mobileLayout?: any;
   updatedAt: string;
 }
 
@@ -570,6 +572,8 @@ export const upsertSeriesHeroRegistryEntries = async (
                 String(prev?.desktopUrl || '').includes('series_custom_') ||
                 String(prev?.mobileUrl || '').includes('series_custom_')
             ),
+      desktopLayout: entry.desktopLayout !== undefined ? entry.desktopLayout : prev?.desktopLayout,
+      mobileLayout: entry.mobileLayout !== undefined ? entry.mobileLayout : prev?.mobileLayout,
       updatedAt: new Date().toISOString()
     };
   }
