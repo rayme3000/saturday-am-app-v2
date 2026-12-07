@@ -117,6 +117,18 @@ const drawPill = (
 // 1) Series Detail Hero Image (cover_url) edge-to-edge
 // 2) Big prominent Series Logo (logo_url)
 // 3) "NEW CHAPTER" or "ONE-SHOT WEDNESDAY" badge
+const loadCorsImage = (url: string): Promise<HTMLImageElement | null> =>
+  new Promise(resolve => {
+    if (!url) return resolve(null);
+    const img = new Image();
+    if (!url.startsWith('data:') && !url.startsWith('blob:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+
 const drawMangaStageHalftone = (
   ctx: CanvasRenderingContext2D,
   x0: number,
