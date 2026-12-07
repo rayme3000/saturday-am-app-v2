@@ -62,6 +62,7 @@ export const isOneShotSlideActive = (
   allSeries: any[],
   isPlusSubscriber: boolean = false
 ): { active: boolean; sortMs: number } => {
+  if (isPlusSubscriber) return { active: false, sortMs: 0 };
   const cleanSlug = String(seriesSlug || '').trim().toLowerCase();
   if (!cleanSlug) return { active: false, sortMs: 0 };
 
@@ -70,18 +71,12 @@ export const isOneShotSlideActive = (
   );
   if (!seriesObj || seriesObj.is_hidden) return { active: false, sortMs: 0 };
 
-  const isBrandNewDebut = isInOneShotDebutWindow(seriesObj, allSeries);
-  if (isPlusSubscriber && !isBrandNewDebut) {
-    return { active: false, sortMs: 0 };
-  }
-
-  const unlocked =
-    isActiveOneShotWednesday(seriesObj, allSeries) &&
-    getOneShotRemainingMs(seriesObj, allSeries) > 0;
+  const remainingMs = getOneShotRemainingMs(seriesObj, allSeries);
+  const unlocked = isActiveOneShotWednesday(seriesObj, allSeries) && remainingMs > 0;
 
   return {
     active: unlocked,
-    sortMs: unlocked ? Date.now() : 0
+    sortMs: unlocked ? remainingMs : 0
   };
 };
 
