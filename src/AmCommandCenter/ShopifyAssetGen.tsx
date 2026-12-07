@@ -1745,12 +1745,29 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   };
 
   const handleBatchGenerateAllSeriesHeroes = async (alsoSyncHomeSlides: boolean) => {
-    const eligible = (seriesList || []).filter(
+    const latestReg = await fetchSeriesHeroRegistry();
+    setSeriesHeroRegistry(latestReg);
+    const allVisible = (seriesList || []).filter(
       (s: any) => !s.is_hidden && Boolean(s.cover_url || s.character_url)
     );
-    if (eligible.length === 0) return alert("No visible series with hero images found.");
+    const eligible = allVisible.filter((s: any) => {
+      const ex = latestReg[String(s.slug || "").toLowerCase()];
+      if (!ex) return true;
+      const isCustom = Boolean(
+        ex.isCustomEdited ||
+          String(ex.desktopUrl || "").includes("series_custom_") ||
+          String(ex.mobileUrl || "").includes("series_custom_")
+      );
+      return !isCustom && (!ex.desktopUrl || !ex.mobileUrl);
+    });
+    const protectedCount = allVisible.length - eligible.length;
+    if (eligible.length === 0) {
+      return alert(
+        `All ${allVisible.length} visible series already have synced/custom Hero Banners in the Cloud Registry! Use "💾 Save Edited PC/Mobile Canvas to Sync" to update individual series.`
+      );
+    }
     const confirmMsg = alsoSyncHomeSlides
-      ? `Generate editable templates + crisp PC & Mobile Hero Banners for all ${eligible.length} visible series AND wire them to auto-sync with the Release Scheduler (48h window) & One-Shot Wednesdays?`
+      ? `Build PC & Mobile Hero Banners for ${eligible.length} unbuilt/missing series (${protectedCount} existing/custom series safely protected from overwrite)?`
       : `Generate editable templates + save PC & Mobile Hero Banners to the Graphic Library for all ${eligible.length} visible series?`;
     if (!window.confirm(confirmMsg)) return;
 
@@ -1845,6 +1862,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           mobileUrl: !isPcCanvas ? publicUrl : (existing?.mobileUrl || publicUrl),
           mode: isOneshot ? 'oneshot_release' : 'series_release_48h',
           enabled: true,
+          isCustomEdited: true,
           updatedAt: new Date().toISOString()
         }
       ]);
@@ -4231,7 +4249,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                 {batchHeroProgress ? (
                   <><Loader2 className="w-3.5 h-3.5 animate-spin" /> {batchHeroProgress}</>
                 ) : (
-                  <>⚡ Sync All Series Heroes ({Object.keys(seriesHeroRegistry).length} Active in Cloud)</>
+                  <>🛡️ Build Missing Series Heroes ({Object.keys(seriesHeroRegistry).length} Protected in Cloud)</>
                 )}
               </button>
             </div>

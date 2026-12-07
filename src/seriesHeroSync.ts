@@ -3,6 +3,7 @@ import { saveGraphicAssetRecord } from './Components/GraphicAssetLibraryPicker';
 import {
   isCompletedRunSeries,
   isActiveOneShotWednesday,
+  isInOneShotDebutWindow,
   getOneShotRemainingMs,
   isChapterReleasedForUser
 } from './oneshotWednesday';
@@ -58,7 +59,8 @@ export const isSeriesReleaseSlideActive = (
 
 export const isOneShotSlideActive = (
   seriesSlug: string,
-  allSeries: any[]
+  allSeries: any[],
+  isPlusSubscriber: boolean = false
 ): { active: boolean; sortMs: number } => {
   const cleanSlug = String(seriesSlug || '').trim().toLowerCase();
   if (!cleanSlug) return { active: false, sortMs: 0 };
@@ -67,6 +69,11 @@ export const isOneShotSlideActive = (
     (s: any) => String(s?.slug || '').trim().toLowerCase() === cleanSlug
   );
   if (!seriesObj || seriesObj.is_hidden) return { active: false, sortMs: 0 };
+
+  const isBrandNewDebut = isInOneShotDebutWindow(seriesObj, allSeries);
+  if (isPlusSubscriber && !isBrandNewDebut) {
+    return { active: false, sortMs: 0 };
+  }
 
   const unlocked =
     isActiveOneShotWednesday(seriesObj, allSeries) &&
@@ -507,6 +514,7 @@ export interface SeriesReleaseHeroEntry {
   mobileUrl: string;
   mode: 'series_release_48h' | 'oneshot_release';
   enabled: boolean;
+  isCustomEdited?: boolean;
   updatedAt: string;
 }
 
@@ -554,6 +562,14 @@ export const upsertSeriesHeroRegistryEntries = async (
       mobileUrl: entry.mobileUrl || prev?.mobileUrl || '',
       mode: entry.mode || prev?.mode || 'series_release_48h',
       enabled: entry.enabled !== undefined ? entry.enabled : (prev?.enabled ?? true),
+      isCustomEdited:
+        entry.isCustomEdited !== undefined
+          ? entry.isCustomEdited
+          : Boolean(
+              prev?.isCustomEdited ||
+                String(prev?.desktopUrl || '').includes('series_custom_') ||
+                String(prev?.mobileUrl || '').includes('series_custom_')
+            ),
       updatedAt: new Date().toISOString()
     };
   }

@@ -970,7 +970,7 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
 
       if (cleanType === 'oneshot_release') {
         if (!targetSlug || seenReleaseSeries.has(targetSlug)) continue;
-        const oswCheck = isOneShotSlideActive(targetSlug, seriesList);
+        const oswCheck = isOneShotSlideActive(targetSlug, seriesList, isPlusSubscriber);
         if (!oswCheck.active) continue;
         seenReleaseSeries.add(targetSlug);
         promotedReleaseSlides.push({ slide: s, sortMs: oswCheck.sortMs });
@@ -996,7 +996,7 @@ export const HomePage = ({ onNavigate, onLoginClick, onMenuToggle, currentUser, 
           entry.mode === "oneshot_release" || matchedSeries.home_section === "Completed Runs";
 
         if (isOneshotEntry) {
-          const oswCheck = isOneShotSlideActive(slugKey, seriesList);
+          const oswCheck = isOneShotSlideActive(slugKey, seriesList, isPlusSubscriber);
           if (!oswCheck.active) continue;
           seenReleaseSeries.add(slugKey);
           promotedReleaseSlides.push({
