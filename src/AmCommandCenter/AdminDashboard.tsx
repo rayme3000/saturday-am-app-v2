@@ -3985,33 +3985,35 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                   ))}
                 </div>
 
-                {/* ROW 2: NON-LOADOUT COLLECTABLES MANAGER (STAGING GATED) */}
-                {isStaging && (
-                  <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-800/80">
-                    <span className="w-36 shrink-0 text-[9px] font-black uppercase tracking-widest text-[#fe9a00] px-1">
-                      Collectables Vault:
-                    </span>
-                    {[
-                      { id: 'tradingcards', label: '🃏 Trading Cards & Packs' },
-                      { id: 'covers', label: '📚 Covers & Spines' },
-                      { id: 'emotes', label: '😎 Emotes' },
-                      { id: 'hypeboxes', label: '🎁 Hype Boxes' }
-                    ].map(item => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setLoadoutSubTab(item.id as any)}
-                        className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${
-                          loadoutSubTab === item.id
-                            ? 'bg-[#fe9a00] text-black shadow-[0_0_15px_rgba(254,154,0,0.3)]'
-                            : 'bg-black text-amber-200/80 hover:text-white border border-amber-500/30'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {/* ROW 2: NON-LOADOUT COLLECTABLES MANAGER */}
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-800/80">
+                  <span className="w-36 shrink-0 text-[9px] font-black uppercase tracking-widest text-[#fe9a00] px-1">
+                    Collectables Vault:
+                  </span>
+                  {[
+                    { id: 'tradingcards', label: '🃏 Trading Cards & Packs' },
+                    { id: 'hypeboxes', label: '🎁 Hype Boxes' },
+                    ...(isStaging
+                      ? [
+                          { id: 'covers', label: '📚 Covers & Spines' },
+                          { id: 'emotes', label: '😎 Emotes' }
+                        ]
+                      : [])
+                  ].map(item => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setLoadoutSubTab(item.id as any)}
+                      className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${
+                        loadoutSubTab === item.id
+                          ? 'bg-[#fe9a00] text-black shadow-[0_0_15px_rgba(254,154,0,0.3)]'
+                          : 'bg-black text-amber-200/80 hover:text-white border border-amber-500/30'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
 
                 {/* ROW 3: BINGO BOOK */}
                 <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-800/80">
@@ -4055,7 +4057,7 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
               )}
               {loadoutSubTab === 'cardskins' && <CardSkinMaker />}
 
-              {isStaging && loadoutSubTab === 'tradingcards' && (
+              {loadoutSubTab === 'tradingcards' && (
                 <TradingCardMaker Dropzone={Dropzone} setIsDirty={setIsDirty} />
               )}
 
@@ -4063,7 +4065,7 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                 <TankobonCoverMaker Dropzone={Dropzone} setIsDirty={setIsDirty} />
               )}
 
-              {isStaging && loadoutSubTab === 'hypeboxes' && (
+              {loadoutSubTab === 'hypeboxes' && (
                 <HypeBoxStudioTab Dropzone={Dropzone} setIsDirty={setIsDirty} />
               )}
 
