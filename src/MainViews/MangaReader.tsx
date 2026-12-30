@@ -1547,6 +1547,18 @@ export const MangaReader = ({
         setCurrentPage={setCurrentPage}
         handleReportReact={qr.reportReact}
         reportedReacts={qr.reportedReacts}
+        onUserClick={({ userId: targetUid, username: targetUname }: any) => {
+          const pageToSave = currentPageRef.current;
+          onClose();
+          saveProgressToDB(pageToSave);
+          if (onNavigate) {
+            onNavigate({
+              action: 'public-profile',
+              userId: targetUid || null,
+              username: targetUname && targetUname !== 'Reader' ? targetUname : null
+            });
+          }
+        }}
       />
 
       {mode === 'horizontal' && (
@@ -1872,6 +1884,18 @@ export const MangaReader = ({
             currentPage={currentPage}
             activeCommentIndex={qr.activeCommentIndex}
             onOpenDrawer={() => qr.setShowAllReacts(true)}
+            onUserClick={({ userId: targetUid, username: targetUname }: any) => {
+              const pageToSave = currentPageRef.current;
+              onClose();
+              saveProgressToDB(pageToSave);
+              if (onNavigate) {
+                onNavigate({
+                  action: 'public-profile',
+                  userId: targetUid || null,
+                  username: targetUname && targetUname !== 'Reader' ? targetUname : null
+                });
+              }
+            }}
           />
         </div>
 

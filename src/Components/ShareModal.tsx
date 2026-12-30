@@ -1,64 +1,159 @@
 import { useState, useRef } from 'react';
-import { X, Share2, Copy, CheckCircle2, Image as ImageIcon, Smartphone } from 'lucide-react';
+import { X, Share2, Copy, CheckCircle2, Image as ImageIcon, UserCheck } from 'lucide-react';
 import { supabase, trackTelemetry } from '../supabase';
 
 const MAX_DAILY_REWARDED_SHARES = 3;
 
-export const ShareModal = ({ isOpen, onClose, series, chapter, currentUser, targetImage }: any) => {
+const GENERIC_USERNAMES = new Set([
+  '',
+  'reader',
+  'saturday fan',
+  'unnamed reader',
+  'user',
+  'anonymous',
+  'manga fan'
+]);
+
+export interface ShareProfileTarget {
+  userId?: string | null;
+  username?: string | null;
+  avatarUrl?: string | null;
+  cardSkinUrl?: string | null;
+  referralCode?: string | null;
+}
+
+// Ensures Bluesky compose text + URL stays within Bluesky's 300-grapheme intent limit so it ALWAYS auto-populates
+const buildBlueskySafeComposeText = (caption: string, url: string): string => {
+  const cleanUrl = String(url || '').trim();
+  const separator = '\n\n';
+  const maxTotal = 296;
+  const full = `${caption}${separator}${cleanUrl}`;
+  if (full.length <= maxTotal) return full;
+
+  const availableForCaption = maxTotal - cleanUrl.length - separator.length - 1;
+  if (availableForCaption > 24) {
+    return `${caption.slice(0, availableForCaption).trimEnd()}…${separator}${cleanUrl}`;
+  }
+  return cleanUrl;
+};
+
+export const ShareModal = ({
+  isOpen,
+  onClose,
+  series,
+  chapter,
+  currentUser,
+  targetImage,
+  profileTarget
+}: any) => {
   const [copied, setCopied] = useState(false);
   const [rewardMessage, setRewardMessage] = useState<string | null>(null);
   const isAwardingRef = useRef(false);
 
   if (!isOpen) return null;
 
-  const isAppShare = !series;
-  const targetSlug = series?.slug || 'app';
-  const shareType: 'panel' | 'link' = targetImage ? 'panel' : 'link';
+  const isProfileShare = Boolean(profileTarget && (profileTarget.username || profileTarget.userId));
+  const isAppShare = !series && !isProfileShare;
+  const cleanHandle = String(profileTarget?.username || '').trim();
+  const hasUniqueHandle =
+    Boolean(cleanHandle) && !GENERIC_USERNAMES.has(cleanHandle.toLowerCase());
 
-  // Build clean, crawlable deep-link query parameters
+  const targetSlug = isProfileShare
+    ? `profile_${hasUniqueHandle ? cleanHandle.toLowerCase() : profileTarget?.userId || 'fan'}`
+    : series?.slug || 'app';
+
+  const shareType: 'panel' | 'profile' | 'link' = targetImage
+    ? 'panel'
+    : isProfileShare
+    ? 'profile'
+    : 'link';
+
+  const originBase =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+      ? window.location.origin
+      : 'https://www.mangahype.com';
+
   const queryParams = new URLSearchParams();
-  if (!isAppShare && series?.slug) {
-    queryParams.set('series', series.slug);
-  }
-  if (chapter?.id) {
-    queryParams.set('chapter', String(chapter.id));
-  }
-  if (currentUser?.id) {
-    queryParams.set('invited_by', String(currentUser.id));
+  let basePath = '/';
+
+  if (isProfileShare) {
+    if (hasUniqueHandle) {
+      basePath = `/u/${encodeURIComponent(cleanHandle)}`;
+    } else if (profileTarget?.userId) {
+      queryParams.set('uid', String(profileTarget.userId));
+    }
+    const refCode =
+      profileTarget?.referralCode ||
+      currentUser?.referral_code ||
+      currentUser?.vip_code ||
+      '';
+    if (refCode && String(refCode).trim().toUpperCase().startsWith('VIP-')) {
+      queryParams.set('ref', String(refCode).trim().toUpperCase());
+    } else if (currentUser?.id) {
+      queryParams.set('invited_by', String(currentUser.id));
+    }
+  } else {
+    if (!isAppShare && series?.slug) {
+      queryParams.set('series', series.slug);
+    }
+    if (chapter?.id) {
+      queryParams.set('chapter', String(chapter.id));
+    }
+    if (currentUser?.id) {
+      queryParams.set('invited_by', String(currentUser.id));
+    }
   }
 
   const queryString = queryParams.toString();
   const baseTargetUrl = queryString
-    ? `https://www.mangahype.com/?${queryString}`
-    : 'https://www.mangahype.com/';
+    ? `${originBase}${basePath}?${queryString}`
+    : `${originBase}${basePath}`;
 
-  const shareTitle = isAppShare
+  const shareTitle = isProfileShare
+    ? `${cleanHandle || 'Super Fan'}'s Hype Haven | Saturday AM`
+    : isAppShare
     ? 'Saturday AM - Manga Hype'
-    : `${series.title}${chapter ? ` • Chapter ${chapter.chapter_number}` : ''} | Saturday AM`;
+    : `${series.title}${chapter ? ` • Ch. ${chapter.chapter_number}` : ''} | Saturday AM`;
 
   const shareCreator = series?.creator_name || 'Saturday AM';
-  const previewImage =
-    targetImage ||
-    series?.cover_url ||
-    series?.character_url ||
-    'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20load%20screen.jpg';
+  const previewImage = isProfileShare
+    ? profileTarget?.cardSkinUrl ||
+      profileTarget?.avatarUrl ||
+      'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20load%20screen.jpg'
+    : targetImage ||
+      series?.cover_url ||
+      series?.character_url ||
+      'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20load%20screen.jpg';
 
-  const finalShareUrl = targetImage
-    ? `https://www.mangahype.com/share?panel=${encodeURIComponent(targetImage)}&title=${encodeURIComponent(shareTitle)}&creator=${encodeURIComponent(shareCreator)}&target=${encodeURIComponent(baseTargetUrl)}`
-    : baseTargetUrl;
+  const finalShareUrl =
+    targetImage && !isProfileShare
+      ? `https://www.mangahype.com/share?panel=${encodeURIComponent(targetImage)}&title=${encodeURIComponent(shareTitle)}&creator=${encodeURIComponent(shareCreator)}&target=${encodeURIComponent(baseTargetUrl)}`
+      : baseTargetUrl;
+
+  const isSharingOwnProfile =
+    isProfileShare &&
+    Boolean(
+      currentUser?.id &&
+        profileTarget?.userId &&
+        String(currentUser.id) === String(profileTarget.userId)
+    );
 
   const chapterText = chapter ? `Chapter ${chapter.chapter_number} of ` : '';
-  const shareText = isAppShare
+  const shareText = isProfileShare
+    ? isSharingOwnProfile
+      ? `Check out my Hype Haven collection on Saturday AM! #SaturdayAM`
+      : `Check out ${cleanHandle || 'this fan'}'s Hype Haven collection on Saturday AM! #SaturdayAM`
+    : isAppShare
     ? `I'm reading diverse manga on the Saturday AM app! #SaturdayAMContest Join me here:`
     : `I'm reading ${chapterText}${series.title} on Saturday AM Manga Hype! #SaturdayAMContest Read it here:`;
 
-  const encodedText = encodeURIComponent(`${shareText}\n\n${finalShareUrl}`);
-  const bskyLink = `https://bsky.app/intent/compose?text=${encodedText}`;
-  const threadsLink = `https://www.threads.net/intent/post?text=${encodedText}`;
-  const fbLink = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(finalShareUrl)}`;
+  // Real newline (\n\n) + length-safe Bluesky payload so Bluesky web & app auto-populate reliably like Threads!
+  const threadsComposed = `${shareText}\n\n${finalShareUrl}`;
+  const bskyComposed = buildBlueskySafeComposeText(shareText, baseTargetUrl);
 
-  const canUseNativeShare =
-    typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const bskyLink = `https://bsky.app/intent/compose?text=${encodeURIComponent(bskyComposed)}`;
+  const threadsLink = `https://www.threads.net/intent/post?text=${encodeURIComponent(threadsComposed)}`;
 
   const awardSharePoints = async (channel: string = 'copy') => {
     const now = new Date();
@@ -67,12 +162,11 @@ export const ShareModal = ({ isOpen, onClose, series, chapter, currentUser, targ
     ).padStart(2, '0')}`;
     const targetIdentifier = `${targetSlug}_${chapter?.id || chapter?.chapter_number || 'main'}_${shareType}`;
 
-    // Anti-spam telemetry guard: only log 1 algorithmic share event per browser per unique target per day
     const anonShareGuardKey = `am_algo_share_logged_${todayKey}_${targetIdentifier}`;
     if (!localStorage.getItem(anonShareGuardKey)) {
       localStorage.setItem(anonShareGuardKey, '1');
       trackTelemetry('share', {
-        series_slug: targetSlug,
+        series_slug: isProfileShare ? 'profile' : targetSlug,
         chapter_id: chapter?.id ? String(chapter.id) : null,
         share_type: shareType,
         channel,
@@ -97,7 +191,9 @@ export const ShareModal = ({ isOpen, onClose, series, chapter, currentUser, targ
     }
 
     if (rewardedTargets.length >= MAX_DAILY_REWARDED_SHARES) {
-      setRewardMessage(`Daily Share Bonus Maxed (${MAX_DAILY_REWARDED_SHARES}/${MAX_DAILY_REWARDED_SHARES})!`);
+      setRewardMessage(
+        `Daily Share Bonus Maxed (${MAX_DAILY_REWARDED_SHARES}/${MAX_DAILY_REWARDED_SHARES})!`
+      );
       setTimeout(() => setRewardMessage(null), 2500);
       return;
     }
@@ -133,21 +229,10 @@ export const ShareModal = ({ isOpen, onClose, series, chapter, currentUser, targ
     }
   };
 
-  const handleNativeShare = async () => {
-    try {
-      await navigator.share({
-        title: shareTitle,
-        text: shareText,
-        url: finalShareUrl
-      });
-      awardSharePoints('native_share');
-    } catch {
-      // User cancelled native share sheet — do not award points
-    }
-  };
-
   const handleCopy = () => {
-    navigator.clipboard.writeText(`${shareText}\n\n${finalShareUrl}`);
+    navigator.clipboard.writeText(
+      isProfileShare ? finalShareUrl : `${shareText}\n\n${finalShareUrl}`
+    );
     setCopied(true);
     awardSharePoints('copy_link');
     setTimeout(() => setCopied(false), 2000);
@@ -170,7 +255,9 @@ export const ShareModal = ({ isOpen, onClose, series, chapter, currentUser, targ
         </button>
 
         <div className="w-16 h-16 bg-[#fe9a00]/10 border border-[#fe9a00]/30 rounded-full flex items-center justify-center mb-4 shadow-[0_0_20px_rgba(254,154,0,0.2)]">
-          {targetImage ? (
+          {isProfileShare ? (
+            <UserCheck className="w-8 h-8 text-[#fe9a00]" />
+          ) : targetImage ? (
             <ImageIcon className="w-8 h-8 text-[#fe9a00]" />
           ) : (
             <Share2 className="w-8 h-8 text-[#fe9a00]" />
@@ -178,10 +265,16 @@ export const ShareModal = ({ isOpen, onClose, series, chapter, currentUser, targ
         </div>
 
         <h2 className="text-2xl font-black italic uppercase tracking-tighter text-white mb-2">
-          {targetImage ? 'Share Manga Panel' : 'Spread the Hype'}
+          {isProfileShare
+            ? 'Share Hype Haven'
+            : targetImage
+            ? 'Share Manga Panel'
+            : 'Spread the Hype'}
         </h2>
         <p className="text-zinc-400 text-[10px] font-bold uppercase tracking-widest leading-relaxed mb-4">
-          {targetImage
+          {isProfileShare
+            ? 'Flex your Hype Haven collectibles & Card Skins (+5 Pts, up to 3x/day)!'
+            : targetImage
             ? 'Share this panel to boost this series & earn +5 Fandom Points (up to 3x/day)!'
             : `Share this ${isAppShare ? 'app' : 'series'} with fellow manga fans (+5 Pts, up to 3x/day)!`}
         </p>
@@ -193,29 +286,40 @@ export const ShareModal = ({ isOpen, onClose, series, chapter, currentUser, targ
         )}
 
         <div className="flex flex-col gap-3 w-full">
-          <div className="relative w-full h-40 mb-2 rounded-xl overflow-hidden border border-zinc-800 bg-black">
+          <div className="relative w-full h-40 mb-1 rounded-xl overflow-hidden border border-zinc-800 bg-black">
             <img
               src={previewImage}
-              className="w-full h-full object-contain opacity-85"
+              className={`w-full h-full ${
+                isProfileShare ? 'object-cover' : 'object-contain'
+              } opacity-85`}
               alt="Link Preview"
             />
-            <div className="absolute inset-0 flex flex-col justify-end p-2 bg-gradient-to-t from-black to-transparent pointer-events-none">
-              <span className="text-[8px] font-black uppercase tracking-widest text-[#fe9a00]">
-                {targetImage ? 'Panel Spotlight Preview' : 'Link Preview'}
-              </span>
+            <div className="absolute inset-0 flex items-end justify-between p-2.5 bg-gradient-to-t from-black via-black/40 to-transparent pointer-events-none">
+              <div className="flex items-center gap-2 min-w-0 text-left">
+                {isProfileShare && profileTarget?.avatarUrl && (
+                  <img
+                    src={profileTarget.avatarUrl}
+                    alt=""
+                    className="w-8 h-8 rounded-full object-cover border-2 border-[#fe9a00] shrink-0"
+                  />
+                )}
+                <div className="min-w-0">
+                  <span className="block text-[8px] font-black uppercase tracking-widest text-[#fe9a00]">
+                    {isProfileShare
+                      ? 'Public Hype Haven Showcase'
+                      : targetImage
+                      ? 'Panel Spotlight Preview'
+                      : 'Link Preview'}
+                  </span>
+                  {isProfileShare && (
+                    <span className="block text-xs font-black italic uppercase text-white truncate">
+                      {cleanHandle || 'Super Fan'}
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
-
-          {canUseNativeShare && (
-            <button
-              type="button"
-              onClick={handleNativeShare}
-              className="w-full flex items-center justify-center gap-2.5 bg-[#fe9a00] text-black font-black uppercase tracking-widest py-3 rounded-xl hover:bg-white transition-colors shadow-[0_0_15px_rgba(254,154,0,0.3)] cursor-pointer"
-            >
-              <Smartphone className="w-4 h-4" />
-              Share via Apps / Messages
-            </button>
-          )}
 
           <a
             href={bskyLink}
@@ -246,25 +350,12 @@ export const ShareModal = ({ isOpen, onClose, series, chapter, currentUser, targ
             Threads
           </a>
 
-          <a
-            href={fbLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => awardSharePoints('facebook')}
-            className="w-full flex items-center justify-center gap-3 bg-[#1877F2] text-white font-black uppercase tracking-widest py-3 rounded-xl hover:opacity-80 transition-opacity cursor-pointer"
-          >
-            <svg viewBox="0 0 24 24" className="w-5 h-5 fill-current">
-              <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.469h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.469h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
-            </svg>
-            Facebook
-          </a>
-
           <button
             onClick={handleCopy}
             className="w-full mt-1 bg-black border border-[#fe9a00] text-[#fe9a00] font-black uppercase tracking-widest py-3 rounded-xl hover:bg-[#fe9a00] hover:text-black transition-all flex items-center justify-center gap-2 cursor-pointer"
           >
             {copied ? <CheckCircle2 className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copied ? 'Link Copied!' : 'Copy Link'}
+            {copied ? 'Link Copied!' : isProfileShare ? 'Copy Profile Link' : 'Copy Link'}
           </button>
         </div>
       </div>

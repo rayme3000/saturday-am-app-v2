@@ -36,12 +36,13 @@ export const toNineAmEstIso = (dateStr: string, timeStr: string = '09:00'): stri
   const cleanTime = (timeStr || '09:00').slice(0, 5);
   try {
     const probeUtc = new Date(`${dateStr}T12:00:00Z`);
-    const tzName = new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York',
-      timeZoneName: 'shortOffset'
-    })
-      .formatToParts(probeUtc)
-      .find(p => p.type === 'timeZoneName')?.value || 'GMT-5';
+    const tzName =
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        timeZoneName: 'shortOffset'
+      })
+        .formatToParts(probeUtc)
+        .find(p => p.type === 'timeZoneName')?.value || 'GMT-5';
     const isEdt = tzName.includes('-4');
     const offset = isEdt ? '-04:00' : '-05:00';
     const nyDate = new Date(`${dateStr}T${cleanTime}:00${offset}`);
@@ -97,8 +98,20 @@ const getEstDayOfWeek = (iso: string): number => {
 
 const formatTimeInput = (iso?: string | null): string => {
   if (!iso) return '09:00';
-  const d = new Date(iso);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).formatToParts(new Date(iso));
+    const h = parts.find(p => p.type === 'hour')?.value || '09';
+    const m = parts.find(p => p.type === 'minute')?.value || '00';
+    return `${h === '24' ? '00' : h}:${m}`;
+  } catch {
+    const d = new Date(iso);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
 };
 
 const toLocalDateTimeValue = (ms: number): string => {
@@ -131,7 +144,7 @@ export interface TrackAssignment {
   paused: boolean;
 }
 
-// Fallback defaults used ONLY when a brand-new series has zero scheduled chapters yet.
+// Fallback defaults used ONLY when a brand-new series has zero saved track configuration yet.
 export const CANONICAL_SERIES_TRACK_DEFAULTS: Record<
   string,
   { dayType: TrackDayType; cadence: CadencePattern; chaptersPerDrop?: number }
@@ -170,7 +183,6 @@ export const doesWeekMatchCadence = (
     case 'odd_weeks':
     case 'even_weeks':
     case 'launch_then_odd':
-      // Always start on the chosen Next Start Slot, then space every 2 weeks
       return rel % 2 === 0;
     case 'launch_then_even':
       return rel === 0 || (rel >= 1 && (rel - 1) % 2 === 0);
@@ -265,6 +277,17 @@ export const getMatchingDropDatesForTrack = (
   return allDates.filter(d => doesWeekMatchCadence(d.weekNum, cadence, startWeekOffset));
 };
 
+const isOffRotationSpecialDate = (iso?: string | null, expectedTrackDay?: TrackDayType): boolean => {
+  if (!iso) return false;
+  const dow = getEstDayOfWeek(iso);
+  // Any Tue(2), Thu(4), Fri(5), or Sun(0) is always a special off-day drop (e.g. Friday Jan 1 New Year's!)
+  if (dow !== 1 && dow !== 3 && dow !== 6) return true;
+  if (!expectedTrackDay) return false;
+  const expectedDow =
+    expectedTrackDay === 'MONDAY' ? 1 : expectedTrackDay === 'WEDNESDAY' ? 3 : 6;
+  return dow !== expectedDow;
+};
+
 export const STORAGE_TRACKS_KEY = 'am_automation_tracks_v5';
 
 export const ReleaseScheduler = ({ setIsDirty }: any) => {
@@ -276,6 +299,12 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
   const [saving, setSaving] = useState(false);
   const [autoQueueNotifs, setAutoQueueNotifs] = useState(true);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  // Quick Special Off-Day / Cold Drop Bar State (Top of Tab 1!)
+  const [quickSpecialSeries, setQuickSpecialSeries] = useState<string>('');
+  const [quickSpecialChapterId, setQuickSpecialChapterId] = useState<string>('');
+  const [quickSpecialDate, setQuickSpecialDate] = useState<string>('2027-01-01');
+  const [quickSpecialTime, setQuickSpecialTime] = useState<string>('09:00');
 
   // Tab 1: Weekly Tracks state
   const [trackAssignments, setTrackAssignments] = useState<TrackAssignment[]>(() => {
@@ -307,16 +336,27 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
   const persistTracksToCloud = useCallback(async (nextTracks: TrackAssignment[]) => {
     try {
       localStorage.setItem(STORAGE_TRACKS_KEY, JSON.stringify(nextTracks));
-      const { data: row } = await supabase.from('app_settings').select('leaderboard_prizes_config').eq('id', 1).maybeSingle();
-      const existingCfg = (row?.leaderboard_prizes_config && typeof row.leaderboard_prizes_config === "object") ? row.leaderboard_prizes_config : {};
-      await supabase.from('app_settings').update({
-        leaderboard_prizes_config: { ...existingCfg, releaseTracksV1: nextTracks }
-      }).eq('id', 1);
+      const { data: row } = await supabase
+        .from('app_settings')
+        .select('leaderboard_prizes_config')
+        .eq('id', 1)
+        .maybeSingle();
+      const existingCfg =
+        row?.leaderboard_prizes_config && typeof row.leaderboard_prizes_config === 'object'
+          ? row.leaderboard_prizes_config
+          : {};
+      await supabase
+        .from('app_settings')
+        .update({
+          leaderboard_prizes_config: { ...existingCfg, releaseTracksV1: nextTracks }
+        })
+        .eq('id', 1);
     } catch {}
   }, []);
+
   const showNotice = (msg: string) => {
     setStatusBanner(msg);
-    setTimeout(() => setStatusBanner(null), 5000);
+    setTimeout(() => setStatusBanner(null), 6000);
   };
 
   useEffect(() => {
@@ -328,14 +368,22 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
   }, [trackAssignments]);
 
   useEffect(() => {
-    supabase.from('app_settings').select('leaderboard_prizes_config').eq('id', 1).maybeSingle().then(({ data }) => {
-      const cloudTracks = data?.leaderboard_prizes_config?.releaseTracksV1;
-      if (Array.isArray(cloudTracks) && cloudTracks.length > 0) {
-        setTrackAssignments(cloudTracks);
-        try { localStorage.setItem(STORAGE_TRACKS_KEY, JSON.stringify(cloudTracks)); } catch {}
-      }
-    });
+    supabase
+      .from('app_settings')
+      .select('leaderboard_prizes_config')
+      .eq('id', 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        const cloudTracks = data?.leaderboard_prizes_config?.releaseTracksV1;
+        if (Array.isArray(cloudTracks) && cloudTracks.length > 0) {
+          setTrackAssignments(cloudTracks);
+          try {
+            localStorage.setItem(STORAGE_TRACKS_KEY, JSON.stringify(cloudTracks));
+          } catch {}
+        }
+      });
   }, []);
+
   useEffect(() => {
     supabase
       .from('home_sections')
@@ -360,13 +408,20 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
     return new Date(ch.publish_at).getTime() <= Date.now();
   }, []);
 
-  // Updates ONLY the single target series' unreleased chapters when explicitly requested
+  // Syncs queued chapters onto a weekly track while RESPECTING pinned off-day holiday drops (unless user chooses to overwrite them!)
   const syncSingleTrackToDatabase = useCallback(
-    async (track: TrackAssignment, chaptersForSeries: any[]) => {
+    async (track: TrackAssignment, chaptersForSeries: any[], preserveOffDayPins = true) => {
       if (track.paused) return 0;
 
       const seriesChaps = [...chaptersForSeries]
         .filter(isChapterUnreleased)
+        .filter(ch => {
+          if (!preserveOffDayPins) return true;
+          // Skip hidden drafts (!is_published) & off-day pinned special drops (e.g. Jan 1 Friday)
+          if (!ch.is_published) return false;
+          if (ch.publish_at && isOffRotationSpecialDate(ch.publish_at)) return false;
+          return true;
+        })
         .sort((a: any, b: any) => Number(a.chapter_number) - Number(b.chapter_number));
 
       if (seriesChaps.length === 0) return 0;
@@ -484,7 +539,7 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
           }
         });
 
-        // Read-only sync from Supabase into local UI state (never overwrites DB dates!)
+        // CRITICAL FIX: Never overwrite an existing saved track's dayType when a series has a 1-off special holiday drop!
         setTrackAssignments(prev => {
           const bySlug = new Map<string, TrackAssignment>();
           prev.forEach(t => bySlug.set(t.seriesSlug, t));
@@ -493,45 +548,55 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
             const matchedSeries = seriesList.find((s: any) => s.slug === slug);
             if (matchedSeries?.home_section === 'Completed Runs') return;
 
-            const sorted = [...unrelChaps].sort(
-              (a, b) => Number(a.chapter_number) - Number(b.chapter_number)
-            );
-            const firstWithDate = sorted.find(c => Boolean(c.publish_at));
-            let dbDayType: TrackDayType | null = null;
+            const existing = bySlug.get(slug);
+            if (existing) {
+              // Keep user's saved track day & cadence intact! Only refresh startWeekOffset from chapters matching that track day
+              const matchingTrackDayChaps = [...unrelChaps]
+                .filter(c => c.is_published && c.publish_at && !isOffRotationSpecialDate(c.publish_at, existing.dayType))
+                .sort((a, b) => Number(a.chapter_number) - Number(b.chapter_number));
 
-            if (firstWithDate?.publish_at) {
-              const dow = getEstDayOfWeek(firstWithDate.publish_at);
+              if (matchingTrackDayChaps[0]?.publish_at) {
+                bySlug.set(slug, {
+                  ...existing,
+                  startWeekOffset: inferStartWeekOffsetFromDb(
+                    existing.dayType,
+                    matchingTrackDayChaps[0].publish_at
+                  )
+                });
+              }
+              return;
+            }
+
+            // Brand-new series not yet in trackAssignments: infer from standard Mon/Wed/Sat chapters only
+            const sortedStandard = [...unrelChaps]
+              .filter(c => c.is_published && c.publish_at && !isOffRotationSpecialDate(c.publish_at))
+              .sort((a, b) => Number(a.chapter_number) - Number(b.chapter_number));
+
+            const firstStandard = sortedStandard[0];
+            let dbDayType: TrackDayType | null = null;
+            if (firstStandard?.publish_at) {
+              const dow = getEstDayOfWeek(firstStandard.publish_at);
               if (dow === 1) dbDayType = 'MONDAY';
               else if (dow === 3) dbDayType = 'WEDNESDAY';
               else if (dow === 6) dbDayType = 'SATURDAY';
             }
 
-            const existing = bySlug.get(slug);
             const canonical = CANONICAL_SERIES_TRACK_DEFAULTS[slug.toLowerCase()];
-            const resolvedDay = dbDayType || existing?.dayType || canonical?.dayType || 'SATURDAY';
-            const resolvedCadence = detectCadenceFromDbChapters(sorted, slug);
-            const resolvedOffset = firstWithDate?.publish_at
-              ? inferStartWeekOffsetFromDb(resolvedDay, firstWithDate.publish_at)
-              : existing?.startWeekOffset || 1;
+            const resolvedDay = dbDayType || canonical?.dayType || 'SATURDAY';
+            const resolvedCadence = detectCadenceFromDbChapters(sortedStandard, slug);
+            const resolvedOffset = firstStandard?.publish_at
+              ? inferStartWeekOffsetFromDb(resolvedDay, firstStandard.publish_at)
+              : 1;
 
-            if (existing) {
-              bySlug.set(slug, {
-                ...existing,
-                dayType: resolvedDay,
-                cadence: sorted.length >= 2 ? resolvedCadence : existing.cadence,
-                startWeekOffset: resolvedOffset
-              });
-            } else {
-              bySlug.set(slug, {
-                id: `${resolvedDay}_${slug}`,
-                seriesSlug: slug,
-                dayType: resolvedDay,
-                cadence: resolvedCadence,
-                chaptersPerDrop: canonical?.chaptersPerDrop || 1,
-                startWeekOffset: resolvedOffset,
-                paused: false
-              });
-            }
+            bySlug.set(slug, {
+              id: `${resolvedDay}_${slug}`,
+              seriesSlug: slug,
+              dayType: resolvedDay,
+              cadence: resolvedCadence,
+              chaptersPerDrop: canonical?.chaptersPerDrop || 1,
+              startWeekOffset: resolvedOffset,
+              paused: false
+            });
           });
 
           return Array.from(bySlug.values());
@@ -562,6 +627,94 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
     return map;
   }, [allChapters]);
 
+  // Auto-pick the next unreleased chapter whenever a series is selected in the Quick Special Drop bar
+  const quickSpecialCandidateChapters = useMemo(() => {
+    if (!quickSpecialSeries) return [];
+    return [...(chaptersBySeries[quickSpecialSeries] || [])].sort(
+      (a, b) => Number(b.chapter_number) - Number(a.chapter_number)
+    );
+  }, [quickSpecialSeries, chaptersBySeries]);
+
+  useEffect(() => {
+    if (!quickSpecialSeries) {
+      setQuickSpecialChapterId('');
+      return;
+    }
+    const chaps = [...(chaptersBySeries[quickSpecialSeries] || [])].sort(
+      (a, b) => Number(a.chapter_number) - Number(b.chapter_number)
+    );
+    const nextUnreleased = chaps.find(isChapterUnreleased) || chaps[chaps.length - 1];
+    setQuickSpecialChapterId(nextUnreleased ? String(nextUnreleased.id) : '');
+  }, [quickSpecialSeries, chaptersBySeries, isChapterUnreleased]);
+
+  const handleExecuteQuickSpecialOrColdDrop = async (mode: 'scheduled_date' | 'cold_drop_now') => {
+    if (!quickSpecialSeries || !quickSpecialChapterId) {
+      return alert('Select a series and chapter first (upload the chapter in Chapter Uploader if needed).');
+    }
+    const targetChap = (chaptersBySeries[quickSpecialSeries] || []).find(
+      c => String(c.id) === String(quickSpecialChapterId)
+    );
+    if (!targetChap) return;
+    const matchedSeries = seriesList.find((s: any) => s.slug === quickSpecialSeries);
+
+    const publishIso =
+      mode === 'cold_drop_now'
+        ? new Date().toISOString()
+        : toNineAmEstIso(quickSpecialDate, quickSpecialTime || '09:00');
+
+    if (
+      mode === 'cold_drop_now' &&
+      !window.confirm(
+        `Cold Drop "${matchedSeries?.title || quickSpecialSeries}" Chapter ${targetChap.chapter_number} LIVE right now?`
+      )
+    ) {
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const { error } = await supabase
+        .from('chapters')
+        .update({
+          is_published: true,
+          publish_at: publishIso
+        })
+        .eq('id', targetChap.id);
+      if (error) throw error;
+
+      if (autoQueueNotifs && matchedSeries && !matchedSeries.is_hidden) {
+        await supabase.from('app_notifications').upsert(
+          [
+            {
+              title: mode === 'cold_drop_now' ? 'Surprise Chapter Drop!' : 'Special Chapter Drop!',
+              message: `${matchedSeries.title} Chapter ${targetChap.chapter_number} is now live!`,
+              thumbnail_url: targetChap.thumbnail_url || matchedSeries.cover_url || null,
+              link_target: matchedSeries.slug,
+              publish_at: publishIso,
+              created_at: publishIso,
+              source_key: `chapter_${targetChap.id}`
+            }
+          ],
+          { onConflict: 'source_key' }
+        );
+      }
+
+      window.dispatchEvent(new Event('seriesUpdated'));
+      window.dispatchEvent(new Event('vaultUpdated'));
+      await fetchAllChapters();
+
+      showNotice(
+        mode === 'cold_drop_now'
+          ? `⚡ Cold-Dropped ${matchedSeries?.title} Ch. ${targetChap.chapter_number} LIVE! (Weekly rotation unchanged)`
+          : `🎯 Pinned ${matchedSeries?.title} Ch. ${targetChap.chapter_number} for ${quickSpecialDate} at ${quickSpecialTime} EST! (Weekly rotation unchanged)`
+      );
+    } catch (err: any) {
+      alert('Failed to schedule special drop: ' + err.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   // ============================================================================
   // TAB 1 HANDLERS: WEEKLY TRACKS (SAFE PER-SERIES UPDATES ONLY)
   // ============================================================================
@@ -591,16 +744,16 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
     if (unreleasedCount > 0) {
       if (
         window.confirm(
-          `Schedule the ${unreleasedCount} queued chapter(s) of this series onto ${dayType}s starting Week 1?`
+          `Schedule queued chapters of this series onto ${dayType}s starting Week 1? (Any pinned off-day holiday drops will be preserved.)`
         )
       ) {
         setSaving(true);
         try {
-          await syncSingleTrackToDatabase(newItem, seriesChaps);
+          const count = await syncSingleTrackToDatabase(newItem, seriesChaps, true);
           window.dispatchEvent(new Event('seriesUpdated'));
           window.dispatchEvent(new Event('vaultUpdated'));
           await fetchAllChapters();
-          showNotice(`Scheduled ${unreleasedCount} queued chapter(s) onto ${dayType}s.`);
+          showNotice(`Scheduled ${count} queued chapter(s) onto ${dayType}s.`);
         } finally {
           setSaving(false);
         }
@@ -612,8 +765,12 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
     const existing = trackAssignments.find(t => t.id === id);
     if (!existing) return;
     const autoResetOffset =
-      (patch.cadence === 'weekly' && existing.cadence !== 'weekly' && patch.startWeekOffset === undefined) ||
-      (patch.dayType !== undefined && patch.dayType !== existing.dayType && patch.startWeekOffset === undefined);
+      (patch.cadence === 'weekly' &&
+        existing.cadence !== 'weekly' &&
+        patch.startWeekOffset === undefined) ||
+      (patch.dayType !== undefined &&
+        patch.dayType !== existing.dayType &&
+        patch.startWeekOffset === undefined);
     const updatedItem: TrackAssignment = {
       ...existing,
       ...patch,
@@ -623,7 +780,6 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
     setTrackAssignments(nextList);
     persistTracksToCloud(nextList);
 
-    // Only touch DB if user changed Day, Cadence, Ch/Drop, or Start Week on an unpaused series with queued chapters
     const scheduleRuleChanged =
       patch.dayType !== undefined ||
       patch.cadence !== undefined ||
@@ -636,7 +792,9 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
     if (scheduleRuleChanged && !updatedItem.paused && seriesChaps.some(isChapterUnreleased)) {
       if (
         !window.confirm(
-          `Update queued chapter dates for "${matchedSeries?.title || updatedItem.seriesSlug}" to match this new rule? (Other series will NOT be affected.)`
+          `Update rotation chapter dates for "${
+            matchedSeries?.title || updatedItem.seriesSlug
+          }" to match this new rule? (Pinned off-day holiday drops & other series will NOT be overwritten.)`
         )
       ) {
         setTrackAssignments(prev => prev.map(item => (item.id === id ? existing : item)));
@@ -645,12 +803,14 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
 
       setSaving(true);
       try {
-        const count = await syncSingleTrackToDatabase(updatedItem, seriesChaps);
+        const count = await syncSingleTrackToDatabase(updatedItem, seriesChaps, true);
         window.dispatchEvent(new Event('seriesUpdated'));
         window.dispatchEvent(new Event('vaultUpdated'));
         await fetchAllChapters();
         showNotice(
-          `Updated ${count} queued chapter date(s) for ${matchedSeries?.title || updatedItem.seriesSlug}.`
+          `Updated ${count} rotation chapter date(s) for ${
+            matchedSeries?.title || updatedItem.seriesSlug
+          }.`
         );
       } catch (err: any) {
         alert('Error updating series schedule: ' + err.message);
@@ -713,7 +873,6 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
       const patch: Record<string, any> = {
         home_section: nextSection || null
       };
-      // If moving directly into Completed Runs without an active debut, set publish_at > 3 days ago so it enters normal Vault/OSW rotation cleanly
       if (nextSection === 'Completed Runs' && !isInOneShotDebutWindow(seriesObj, seriesList)) {
         const futureMs = getScheduledOneShotDebutFutureMs(seriesObj, seriesList);
         if (!futureMs) {
@@ -724,7 +883,6 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
       const { error } = await supabase.from('series').update(patch).eq('slug', seriesObj.slug);
       if (error) throw error;
 
-      // Also remove from weekly ongoing tracks if moved to Completed Runs
       if (nextSection === 'Completed Runs') {
         setTrackAssignments(prev => prev.filter(t => t.seriesSlug !== seriesObj.slug));
       }
@@ -753,7 +911,6 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
         }
       }
 
-      // 1. Set series to Published, Completed Runs, and set publish_at to the debut start timestamp
       const { error: sErr } = await supabase
         .from('series')
         .update({
@@ -764,7 +921,6 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
         .eq('slug', seriesObj.slug);
       if (sErr) throw sErr;
 
-      // 2. Sync chapters of this One-Shot to publish at the exact same debut timestamp
       await supabase
         .from('chapters')
         .update({
@@ -773,10 +929,8 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
         })
         .eq('series_slug', seriesObj.slug);
 
-      // 3. Remove from ongoing weekly tracks if it was sitting there
       setTrackAssignments(prev => prev.filter(t => t.seriesSlug !== seriesObj.slug));
 
-      // 4. Queue automated launch notification at debut start time
       if (autoQueueNotifs) {
         await supabase.from('app_notifications').upsert(
           [
@@ -1231,13 +1385,20 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
                     </div>
                   </div>
 
-                  {/* Next Upcoming Drop Dates Summary */}
+                  {/* Next Upcoming Drop Dates Summary (Clearly badges Pinned Off-Day Holiday Drops!) */}
                   {unreleasedChaps.length > 0 && (
                     <div className="bg-black/70 border border-zinc-800 rounded-lg p-2 flex flex-wrap gap-1.5">
                       {unreleasedChaps.slice(0, 4).map((ch: any) => {
-                        const dateTxt = ch.publish_at
+                        const isSpecialPin =
+                          ch.is_published &&
+                          ch.publish_at &&
+                          isOffRotationSpecialDate(ch.publish_at, item.dayType);
+                        const dateTxt = !ch.is_published
+                          ? 'Hidden Draft'
+                          : ch.publish_at
                           ? new Date(ch.publish_at).toLocaleDateString('en-US', {
                               timeZone: 'America/New_York',
+                              weekday: isSpecialPin ? 'short' : undefined,
                               month: 'short',
                               day: 'numeric'
                             })
@@ -1245,9 +1406,21 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
                         return (
                           <span
                             key={ch.id}
-                            className="text-[9px] font-mono font-bold px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200"
+                            title={
+                              isSpecialPin
+                                ? 'Pinned Special Date Drop — protected from weekly track sync'
+                                : undefined
+                            }
+                            className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded border ${
+                              isSpecialPin
+                                ? 'bg-amber-950/80 border-yellow-400 text-yellow-200'
+                                : 'bg-zinc-900 border-zinc-700 text-zinc-200'
+                            }`}
                           >
-                            Ch.{ch.chapter_number}: <strong className="text-[#fe9a00]">{dateTxt}</strong>
+                            {isSpecialPin ? '🎯 ' : ''}Ch.{ch.chapter_number}:{' '}
+                            <strong className={isSpecialPin ? 'text-yellow-300' : 'text-[#fe9a00]'}>
+                              {dateTxt}
+                            </strong>
                           </span>
                         );
                       })}
@@ -1339,12 +1512,18 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
                         ? getUpcomingDatesForDay(dayType, activeOffset + 2)
                         : previewDates;
                     const expectedFirstDate = slotDates[activeOffset - 1]?.dateStr;
-                    const actualFirstDate = unreleasedChaps[0]?.publish_at
-                      ? formatDateInput(new Date(unreleasedChaps[0].publish_at))
+                    const firstStandardChap = unreleasedChaps.find(
+                      c =>
+                        c.is_published &&
+                        c.publish_at &&
+                        !isOffRotationSpecialDate(c.publish_at, item.dayType)
+                    );
+                    const actualFirstDate = firstStandardChap?.publish_at
+                      ? formatDateInput(new Date(firstStandardChap.publish_at))
                       : '';
                     const isOutOfSync =
                       !item.paused &&
-                      unreleasedChaps.length > 0 &&
+                      Boolean(firstStandardChap) &&
                       expectedFirstDate &&
                       actualFirstDate !== expectedFirstDate;
 
@@ -1379,7 +1558,7 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
                                 handleUpdateTrackItem(item.id, { startWeekOffset: activeOffset })
                               }
                               className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-[#fe9a00]/20 text-[#fe9a00] border border-[#fe9a00]/50 hover:bg-[#fe9a00] hover:text-black cursor-pointer"
-                              title="Align queued chapter dates to this exact start slot"
+                              title="Align standard rotation chapters to this start slot"
                             >
                               ⚡ Sync Queue
                             </button>
@@ -1422,7 +1601,10 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
   }, [seriesList, seriesSearch, seriesFilter]);
 
   const currentWednesdayPick = getOneShotWednesdaySeries(seriesList);
-  const upcomingOswSchedule = useMemo(() => getUpcomingOneShotWednesdaySchedule(seriesList, 12), [seriesList]);
+  const upcomingOswSchedule = useMemo(
+    () => getUpcomingOneShotWednesdaySchedule(seriesList, 12),
+    [seriesList]
+  );
   const [showOswCalendar, setShowOswCalendar] = useState(true);
 
   return (
@@ -1430,14 +1612,14 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
       id="release-scheduler-root"
       className="bg-zinc-900 border border-zinc-800 rounded-2xl p-4 sm:p-6 shadow-lg max-w-7xl mx-auto animate-fade-in space-y-6"
     >
-      {/* HEADER & 3 CLEAN SUB-TABS */}
+      {/* HEADER */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-800 pb-5">
         <div>
           <h2 className="text-xl font-black italic uppercase tracking-wider text-white flex items-center gap-2">
             <Calendar className="w-5 h-5 text-[#fe9a00]" /> Publishing &amp; Release Scheduler
           </h2>
           <p className="text-[11px] text-zinc-400 font-bold mt-1">
-            Manage weekly release days, series visibility, Completed Runs / One-Shot launches, and individual chapter dates in one place.
+            Tip: You can now Cold-Drop or pick any Special Date directly inside <strong className="text-white">Chapter Uploader</strong>, or use the quick bar below!
           </p>
         </div>
 
@@ -1475,14 +1657,14 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
           }`}
         >
           <div className="text-xs font-black uppercase tracking-wider flex items-center gap-2">
-            <Layers className="w-4 h-4" /> 1. Weekly Release Tracks
+            <Layers className="w-4 h-4" /> 1. Weekly Rotation &amp; Quick Drops
           </div>
           <div
             className={`text-[10px] font-bold mt-0.5 ${
               activeSubTab === 'tracks' ? 'text-black/80' : 'text-zinc-500'
             }`}
           >
-            Ongoing Monday, Wednesday &amp; Saturday Lineup
+            Mon / Wed / Sat Lineup + 1-Click Holiday &amp; Cold Drops
           </div>
         </button>
 
@@ -1517,14 +1699,14 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
           }`}
         >
           <div className="text-xs font-black uppercase tracking-wider flex items-center gap-2">
-            <BookOpen className="w-4 h-4" /> 3. Chapters &amp; Multi-Chapter Drops
+            <BookOpen className="w-4 h-4" /> 3. Full Chapter List &amp; Multi-Packs
           </div>
           <div
             className={`text-[10px] font-bold mt-0.5 ${
               activeSubTab === 'chapters' ? 'text-black/80' : 'text-zinc-500'
             }`}
           >
-            Custom Chapter Dates, Hide/Publish &amp; Batch Drops
+            Inspect All Chapters of a Series &amp; Multi-Chapter Drops
           </div>
         </button>
       </div>
@@ -1551,23 +1733,130 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
         </div>
       ) : activeSubTab === 'tracks' ? (
         /* ===================================================================
-           TAB 1: WEEKLY RELEASE TRACKS (MONDAY / WEDNESDAY / SATURDAY)
+           TAB 1: QUICK SPECIAL DROP BAR + WEEKLY RELEASE TRACKS
         =================================================================== */
-        <div className="space-y-4">
-          <div className="bg-black/60 border border-zinc-800 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-300 font-bold">
-            <span>
-              🛡️ <strong className="text-white">Safe Per-Series Mode:</strong> Changing a series card below only updates that specific series—your other scheduled series remain untouched.
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveSubTab('chapters');
-                setShowBatchModal(true);
-              }}
-              className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] hover:underline cursor-pointer"
-            >
-              + Schedule Multi-Chapter Drop →
-            </button>
+        <div className="space-y-5">
+          {/* DEAD-SIMPLE 1-ROW SPECIAL OFF-DAY / HOLIDAY / COLD DROP LAUNCHER */}
+          <div className="bg-gradient-to-r from-zinc-950 via-black to-amber-950/25 border-2 border-[#fe9a00]/60 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-[10.5px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" /> Quick Special Off-Day Drop or Cold Drop (Keeps Normal Rotation Intact!)
+                </span>
+                <p className="text-[10px] font-bold text-zinc-400 mt-0.5">
+                  Drop a single chapter on any holiday or off-day (e.g. MMWOG on New Year&apos;s Day) without changing the series&apos; weekly Mon/Wed/Sat track.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setQuickSpecialDate('2027-01-01');
+                  setQuickSpecialTime('09:00');
+                }}
+                className="px-3 py-1.5 rounded-xl bg-[#fe9a00]/20 hover:bg-[#fe9a00] text-amber-200 hover:text-black border border-[#fe9a00]/60 text-[9.5px] font-black uppercase cursor-pointer"
+              >
+                🎆 Set Date to Jan 1, 2027 (9 AM EST)
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
+              <div className="lg:col-span-3">
+                <label className="block text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                  1. Series
+                </label>
+                <select
+                  value={quickSpecialSeries}
+                  onChange={e => setQuickSpecialSeries(e.target.value)}
+                  className="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-bold text-white cursor-pointer"
+                >
+                  <option value="">-- Choose Series --</option>
+                  {seriesList.map((s: any) => {
+                    const q = (chaptersBySeries[s.slug] || []).filter(isChapterUnreleased).length;
+                    return (
+                      <option key={s.slug} value={s.slug}>
+                        {s.title} ({q} Unreleased)
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="lg:col-span-3">
+                <label className="block text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                  2. Chapter
+                </label>
+                <select
+                  value={quickSpecialChapterId}
+                  onChange={e => setQuickSpecialChapterId(e.target.value)}
+                  disabled={!quickSpecialSeries}
+                  className="w-full bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-bold text-white cursor-pointer disabled:opacity-40"
+                >
+                  <option value="">
+                    {quickSpecialSeries ? '-- Choose Chapter --' : 'Select series first'}
+                  </option>
+                  {quickSpecialCandidateChapters.map((ch: any) => {
+                    const live = isChapterCurrentlyLive(ch);
+                    const lbl = !ch.is_published
+                      ? 'Hidden Draft'
+                      : live
+                      ? 'Live'
+                      : ch.publish_at
+                      ? `Scheduled ${formatDateInput(new Date(ch.publish_at))}`
+                      : 'Queued';
+                    return (
+                      <option key={ch.id} value={ch.id}>
+                        Ch. {ch.chapter_number} ({lbl})
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="lg:col-span-2">
+                <label className="block text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                  3. Special Date
+                </label>
+                <input
+                  type="date"
+                  value={quickSpecialDate}
+                  onChange={e => setQuickSpecialDate(e.target.value)}
+                  className="w-full bg-black border border-zinc-700 rounded-xl px-2.5 py-2 text-xs font-bold text-white"
+                />
+              </div>
+
+              <div className="lg:col-span-1">
+                <label className="block text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                  EST
+                </label>
+                <input
+                  type="time"
+                  value={quickSpecialTime}
+                  onChange={e => setQuickSpecialTime(e.target.value)}
+                  className="w-full bg-black border border-zinc-700 rounded-xl px-2 py-2 text-xs font-bold text-white"
+                />
+              </div>
+
+              <div className="lg:col-span-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={saving || !quickSpecialSeries || !quickSpecialChapterId}
+                  onClick={() => handleExecuteQuickSpecialOrColdDrop('scheduled_date')}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-wider text-[9.5px] cursor-pointer disabled:opacity-40"
+                >
+                  🎯 Pin Date
+                </button>
+                <button
+                  type="button"
+                  disabled={saving || !quickSpecialSeries || !quickSpecialChapterId}
+                  onClick={() => handleExecuteQuickSpecialOrColdDrop('cold_drop_now')}
+                  className="py-2.5 px-3 rounded-xl bg-emerald-400 hover:bg-white text-black font-black uppercase tracking-wider text-[9.5px] flex items-center gap-1 cursor-pointer disabled:opacity-40"
+                  title="Push this chapter live immediately"
+                >
+                  <Zap className="w-3 h-3 fill-black" /> Cold Drop
+                </button>
+              </div>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -1596,7 +1885,6 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
            TAB 2: SERIES VISIBILITY, COMPLETED RUNS (VAULT) & ONE-SHOT DEBUTS
         =================================================================== */
         <div className="space-y-5">
-          {/* 12-WEEK ONE-SHOT WEDNESDAY ROTATION PREVIEW FOR CREATOR PROMO */}
           <div className="bg-gradient-to-r from-zinc-950 via-black to-amber-950/25 border-2 border-[#fe9a00]/60 rounded-2xl p-4 sm:p-5 space-y-4 shadow-lg">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -1611,8 +1899,18 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
                 <button
                   type="button"
                   onClick={() => {
-                    const lines = upcomingOswSchedule.map(row => row.dateLabel + ': ' + (row.series?.title || 'TBD') + (row.series?.creator_name ? ' (by ' + row.series.creator_name + ')' : '')).join('\n');
-                    navigator.clipboard.writeText('⚡ SATURDAY AM ONE-SHOT WEDNESDAY SCHEDULE (24H FREE UNLOCK):\n' + lines);
+                    const lines = upcomingOswSchedule
+                      .map(
+                        row =>
+                          row.dateLabel +
+                          ': ' +
+                          (row.series?.title || 'TBD') +
+                          (row.series?.creator_name ? ' (by ' + row.series.creator_name + ')' : '')
+                      )
+                      .join('\n');
+                    navigator.clipboard.writeText(
+                      '⚡ SATURDAY AM ONE-SHOT WEDNESDAY SCHEDULE (24H FREE UNLOCK):\n' + lines
+                    );
                     showNotice('Copied 12-week One-Shot Wednesday schedule to clipboard!');
                   }}
                   className="px-3.5 py-2 rounded-xl bg-[#fe9a00] hover:bg-white text-black text-[10px] font-black uppercase tracking-widest cursor-pointer shadow"
@@ -1634,7 +1932,12 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
                 {upcomingOswSchedule.map((slot, idx) => (
                   <div
                     key={slot.dateIso}
-                    className={'rounded-xl p-3 border flex items-center gap-3 ' + (idx === 0 ? 'bg-amber-950/40 border-2 border-[#fe9a00] shadow-[0_0_18px_rgba(254,154,0,0.2)]' : 'bg-zinc-950/90 border-zinc-800')}
+                    className={
+                      'rounded-xl p-3 border flex items-center gap-3 ' +
+                      (idx === 0
+                        ? 'bg-amber-950/40 border-2 border-[#fe9a00] shadow-[0_0_18px_rgba(254,154,0,0.2)]'
+                        : 'bg-zinc-950/90 border-zinc-800')
+                    }
                   >
                     {slot.series?.cover_url || slot.series?.character_url ? (
                       <img
@@ -1650,7 +1953,10 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="text-[9px] font-black uppercase tracking-wider text-[#fe9a00]">
-                          {idx === 0 ? '⚡ NEXT UP • ' + slot.dateLabel.replace(', 2026', '').replace(', 2027', '') : slot.dateLabel}
+                          {idx === 0
+                            ? '⚡ NEXT UP • ' +
+                              slot.dateLabel.replace(', 2026', '').replace(', 2027', '')
+                            : slot.dateLabel}
                         </span>
                       </div>
                       <div className="text-xs font-black italic uppercase text-white truncate mt-0.5">
@@ -1665,6 +1971,7 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
               </div>
             )}
           </div>
+
           <div className="bg-black border border-zinc-800 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-2">
               {(
@@ -1814,13 +2121,11 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
                       </div>
                     </div>
 
-                    {/* Series Visibility & Shelf Controls */}
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <select
                         value={s.home_section || ''}
                         onChange={e => handleAssignSeriesHomeSection(s, e.target.value)}
                         className="bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white cursor-pointer focus:border-[#fe9a00]"
-                        title="Choose which Homepage section this series belongs to (Select 'Completed Runs' for PLUS Vault & One-Shot Wednesday rotation)"
                       >
                         <option value="">-- Homepage Shelf: None --</option>
                         {shelfOptions.map(sec => (
@@ -1866,7 +2171,6 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
                     </div>
                   </div>
 
-                  {/* Free Launch / One-Shot Debut Bar */}
                   <div className="pt-3 border-t border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="text-[10px] font-bold text-zinc-400">
                       <strong className="text-[#fe9a00] uppercase">
@@ -1917,7 +2221,6 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
            TAB 3: INDIVIDUAL CHAPTERS & MULTI-CHAPTER EVENT DROPS
         =================================================================== */
         <div className="space-y-5">
-          {/* Top Multi-Chapter / Special Event Drop Bar */}
           <div className="bg-black border border-zinc-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-xs font-black uppercase tracking-widest text-white flex items-center gap-2">
@@ -2017,7 +2320,6 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
             </form>
           )}
 
-          {/* Per-Series Chapter Inspector */}
           <div className="bg-black border border-zinc-800 rounded-2xl p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4">
               <div>
@@ -2053,7 +2355,6 @@ export const ReleaseScheduler = ({ setIsDirty }: any) => {
                     disabled={saving}
                     onClick={handleRepairSeriesCutoff}
                     className="px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-[#fe9a00] text-[#fe9a00] hover:text-black border border-[#fe9a00]/50 text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 cursor-pointer"
-                    title="Set which chapter number is the latest live chapter and schedule the rest in order"
                   >
                     <Wrench className="w-3.5 h-3.5" /> Set Live Chapter Cutoff
                   </button>

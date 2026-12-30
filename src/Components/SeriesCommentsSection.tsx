@@ -40,6 +40,7 @@ interface CommentRow {
   reported_by?: string[];
   created_at: string;
   author_username?: string;
+  author_raw_username?: string | null;
   author_avatar?: string;
   author_is_plus?: boolean;
   author_role?: string;
@@ -52,6 +53,7 @@ interface SeriesCommentsSectionProps {
   chapterId?: string | null;
   currentUser?: { id: string; tier?: string } | null;
   onRequireAuth?: () => void;
+  onNavigate?: (dest: any) => void;
 }
 
 const REPORT_REASONS = [
@@ -319,7 +321,8 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
   seriesSlug,
   chapterId = null,
   currentUser = null,
-  onRequireAuth
+  onRequireAuth,
+  onNavigate
 }) => {
   const [comments, setComments] = useState<CommentRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -394,7 +397,6 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
     setTimeout(() => setToastMessage(null), 5000);
   };
 
-  // UNIFIED FETCH: Loads from BOTH `comments` (new table) AND `series_comments` (historical table) so zero comments are ever lost!
   const fetchComments = useCallback(async () => {
     if (!seriesSlug) return;
     setLoading(true);
@@ -427,11 +429,9 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
       const rawNewRows = Array.isArray(newTableRes.data) ? newTableRes.data : [];
       const rawLegacyRows = Array.isArray(legacyTableRes.data) ? legacyTableRes.data : [];
 
-      // Normalize legacy `series_comments` rows into `CommentRow` shape
       const normalizedLegacyRows = rawLegacyRows
         .filter((lc: any) => {
           if (!lc || !lc.id) return false;
-          // Show unflagged comments OR comments authored by the current user
           if (lc.is_flagged === true) {
             return Boolean(effectiveUserId && String(lc.user_id) === String(effectiveUserId));
           }
@@ -463,7 +463,6 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
         source_table: 'comments' as const
       }));
 
-      // Deduplicate in case a comment exists in both tables
       const seenSignatures = new Set<string>();
       const combinedRaw: any[] = [];
 
@@ -485,7 +484,6 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
         return true;
       });
 
-      // Also pull legacy comment hype counts from `hypes` table for `series_comments` rows
       const legacyIds = visibleRows
         .filter(r => r.source_table === 'series_comments')
         .map(r => String(r.id));
@@ -551,6 +549,7 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
             ...c,
             likes_count: fallbackLikes,
             author_username: resolveDisplayUsername(p, c.saved_user_name, c.user_id),
+            author_raw_username: p?.username ? String(p.username).trim() : null,
             author_avatar: p?.avatar_url || c.saved_avatar_url || '',
             author_is_plus: Boolean(p?.is_premium),
             author_role: p?.role || 'reader',
@@ -604,6 +603,7 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
       likes_count: 0,
       created_at: new Date().toISOString(),
       author_username: resolvedAuthorName,
+      author_raw_username: userProfile?.username || null,
       author_avatar: userProfile?.avatar_url || '',
       author_is_plus: Boolean(userProfile?.is_premium || currentUser?.tier === 'premium'),
       author_role: userProfile?.role || 'reader',
@@ -636,7 +636,6 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
       return;
     }
 
-    // Also mirror to `series_comments` so Leaderboard monthly comment points (+3 pts) count it automatically!
     if (!chapterId && initialStatus === 'approved') {
       supabase
         .from('series_comments')
@@ -654,7 +653,6 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
         .then(() => {});
     }
 
-    // Increment Fandom Score (+3)
     supabase
       .from('profiles')
       .select('fandom_score, quick_reacts')
@@ -926,6 +924,15 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
     );
   };
 
+  const handleOpenCommentAuthorProfile = (item: CommentRow) => {
+    if (!onNavigate || !item.user_id) return;
+    onNavigate({
+      action: 'public-profile',
+      userId: item.user_id,
+      username: item.author_raw_username || item.author_username || null
+    });
+  };
+
   const renderCommentCard = (item: CommentRow, isReply = false) => {
     const isOwn = Boolean(effectiveUserId && String(effectiveUserId) === String(item.user_id));
     const authorIsCreatorOrStaff = isAuthorCreatorOrStaff(item);
@@ -935,6 +942,7 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
     const isLiked = likedCommentIds.includes(item.id);
     const replies = repliesByParent[item.id] || [];
     const hasCreatorReply = replies.some(r => isAuthorCreatorOrStaff(r));
+    const canJumpToProfile = Boolean(onNavigate && item.user_id);
 
     return (
       <div
@@ -952,9 +960,21 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
         }`}
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+          <div
+            onClick={() => handleOpenCommentAuthorProfile(item)}
+            title={
+              canJumpToProfile
+                ? `View ${item.author_username}'s Hype Haven`
+                : undefined
+            }
+            className={`flex items-center gap-3 min-w-0 ${
+              canJumpToProfile ? 'cursor-pointer group/author' : ''
+            }`}
+          >
             <div
-              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden shrink-0 flex items-center justify-center ${
+              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full overflow-hidden shrink-0 flex items-center justify-center transition-transform ${
+                canJumpToProfile ? 'group-hover/author:scale-105 group-hover/author:ring-2 group-hover/author:ring-[#fe9a00]' : ''
+              } ${
                 authorIsCreatorOrStaff
                   ? 'bg-black border-2 border-[#fe9a00] shadow-[0_0_12px_rgba(254,154,0,0.5)]'
                   : 'bg-zinc-800 border border-[#fe9a00]/50'
@@ -977,6 +997,8 @@ export const SeriesCommentsSection: React.FC<SeriesCommentsSectionProps> = ({
               <div className="flex items-center gap-2 flex-wrap">
                 <span
                   className={`text-xs sm:text-sm font-black truncate ${
+                    canJumpToProfile ? 'group-hover/author:underline group-hover/author:text-[#fe9a00]' : ''
+                  } ${
                     authorIsCreatorOrStaff ? 'text-[#fe9a00]' : 'text-white'
                   }`}
                 >

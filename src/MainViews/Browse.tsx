@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { useSeriesData } from '../userSeriesData';
 import { supabase } from '../supabase';
-import { Search, Library, ArrowUpDown, Clock, Zap } from 'lucide-react';
+import { Search, Library, ArrowUpDown, Clock, Zap, Globe } from 'lucide-react';
 import {
   isCompletedRunSeries,
   isActiveOneShotWednesday,
@@ -14,13 +14,51 @@ const CLOUDFLARE_BASE_URL = 'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev
 const getPatternStyle = (color: string, pattern: string) => {
   const baseColor = color || '#18181b';
   const overlay = 'rgba(0,0,0,0.2)';
-  if (pattern === 'dots') return { backgroundColor: baseColor, backgroundImage: `radial-gradient(${overlay} 2px, transparent 2px)`, backgroundSize: '12px 12px' };
-  if (pattern === 'lines') return { backgroundColor: baseColor, backgroundImage: `repeating-linear-gradient(45deg, transparent, transparent 5px, ${overlay} 5px, ${overlay} 10px)` };
-  if (pattern === 'grid') return { backgroundColor: baseColor, backgroundImage: `linear-gradient(${overlay} 1px, transparent 1px), linear-gradient(90deg, ${overlay} 1px, transparent 1px)`, backgroundSize: '20px 20px' };
-  if (pattern === 'pinstripes') return { backgroundColor: baseColor, backgroundImage: `repeating-linear-gradient(45deg, ${overlay} 0, ${overlay} 1px, transparent 1px, transparent 8px)` };
-  if (pattern === 'mesh') return { backgroundColor: baseColor, backgroundImage: `linear-gradient(${overlay} 1px, transparent 1px), linear-gradient(90deg, ${overlay} 1px, transparent 1px)`, backgroundSize: '14px 14px' };
-  if (pattern === 'glow') return { backgroundColor: baseColor, backgroundImage: `radial-gradient(circle at 50% 0%, rgba(255,255,255,0.15) 0%, transparent 70%)` };
-  if (pattern === 'cut') return { backgroundColor: baseColor, backgroundImage: `linear-gradient(135deg, rgba(255,255,255,0.04) 50%, transparent 50%)` };
+  if (pattern === 'dots') {
+    return {
+      backgroundColor: baseColor,
+      backgroundImage: `radial-gradient(${overlay} 2px, transparent 2px)`,
+      backgroundSize: '12px 12px'
+    };
+  }
+  if (pattern === 'lines') {
+    return {
+      backgroundColor: baseColor,
+      backgroundImage: `repeating-linear-gradient(45deg, transparent, transparent 5px, ${overlay} 5px, ${overlay} 10px)`
+    };
+  }
+  if (pattern === 'grid') {
+    return {
+      backgroundColor: baseColor,
+      backgroundImage: `linear-gradient(${overlay} 1px, transparent 1px), linear-gradient(90deg, ${overlay} 1px, transparent 1px)`,
+      backgroundSize: '20px 20px'
+    };
+  }
+  if (pattern === 'pinstripes') {
+    return {
+      backgroundColor: baseColor,
+      backgroundImage: `repeating-linear-gradient(45deg, ${overlay} 0, ${overlay} 1px, transparent 1px, transparent 8px)`
+    };
+  }
+  if (pattern === 'mesh') {
+    return {
+      backgroundColor: baseColor,
+      backgroundImage: `linear-gradient(${overlay} 1px, transparent 1px), linear-gradient(90deg, ${overlay} 1px, transparent 1px)`,
+      backgroundSize: '14px 14px'
+    };
+  }
+  if (pattern === 'glow') {
+    return {
+      backgroundColor: baseColor,
+      backgroundImage: `radial-gradient(circle at 50% 0%, rgba(255,255,255,0.15) 0%, transparent 70%)`
+    };
+  }
+  if (pattern === 'cut') {
+    return {
+      backgroundColor: baseColor,
+      backgroundImage: `linear-gradient(135deg, rgba(255,255,255,0.04) 50%, transparent 50%)`
+    };
+  }
   return { backgroundColor: baseColor };
 };
 
@@ -29,7 +67,6 @@ const isReleasedYet = (publishAt?: string | null) => {
   return new Date(publishAt).getTime() <= Date.now();
 };
 
-// Synced 72-hour (3-day) NEW badge window (ignores updated_at so admin edits don't re-badge old series)
 const isNewSeriesRelease = (publishAt?: string | null, createdAt?: string | null) => {
   const now = Date.now();
   const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
@@ -72,9 +109,7 @@ export const Browse = ({ onNavigate, userTier = 'visitor' }: any) => {
 
   const fetchAllCredits = useCallback(async () => {
     try {
-      const { data } = await supabase
-        .from('series_creators')
-        .select('series_slug, name');
+      const { data } = await supabase.from('series_creators').select('series_slug, name');
 
       if (data) {
         const map: Record<string, string[]> = {};
@@ -137,7 +172,6 @@ export const Browse = ({ onNavigate, userTier = 'visitor' }: any) => {
   }, [seriesList, searchQuery, creatorsMap, sortBy]);
 
   const handleCardClick = (e: React.MouseEvent<HTMLAnchorElement>, item: any) => {
-    // Allow Ctrl/Cmd-click, Shift-click, or middle-click to open natively in a new tab
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) {
       return;
     }
@@ -148,15 +182,33 @@ export const Browse = ({ onNavigate, userTier = 'visitor' }: any) => {
   return (
     <div className="min-h-screen bg-transparent text-white pb-24 relative px-4 pt-6">
       <div className="sticky top-0 z-40 bg-black/85 backdrop-blur-xl pb-4 pt-2 mb-4 border-b border-zinc-800 rounded-b-2xl px-2">
-        <div className="flex justify-between items-end mb-4 pr-16 sm:pr-20">
+        <div className="flex flex-wrap justify-between items-center gap-3 mb-4 pr-16 sm:pr-20">
           <h1 className="text-3xl font-black italic uppercase tracking-tighter text-white drop-shadow-md">
             The Vault
           </h1>
-          <div className="flex items-center gap-2 text-zinc-400 bg-zinc-900/80 px-3 py-1.5 rounded-full border border-zinc-800">
-            <Library className="w-4 h-4" />
-            <span className="text-[10px] font-black uppercase tracking-widest">
-              {sortedSeries.length} Series
-            </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-2 text-zinc-400 bg-zinc-900/80 px-3 py-1.5 rounded-full border border-zinc-800">
+              <Library className="w-4 h-4" />
+              <span className="text-[10px] font-black uppercase tracking-widest">
+                {sortedSeries.length} Series
+              </span>
+            </div>
+
+            <a
+              href="/discover"
+              onClick={e => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey || e.button === 1) return;
+                e.preventDefault();
+                onNavigate({ action: 'discover' });
+              }}
+              className="flex items-center gap-1.5 bg-[#fe9a00]/15 hover:bg-[#fe9a00] text-[#fe9a00] hover:text-black px-3.5 py-1.5 rounded-full border border-[#fe9a00]/60 transition-colors no-underline cursor-pointer"
+            >
+              <Globe className="w-4 h-4" />
+              <span className="text-[10px] font-black uppercase tracking-widest">
+                Global Manga List
+              </span>
+            </a>
           </div>
         </div>
 
@@ -180,9 +232,15 @@ export const Browse = ({ onNavigate, userTier = 'visitor' }: any) => {
               aria-label="Sort series"
               className="bg-transparent text-white text-xs font-black uppercase tracking-wider py-1.5 focus:outline-none cursor-pointer"
             >
-              <option value="title-asc" className="bg-zinc-950 text-white">Title: A-Z</option>
-              <option value="title-desc" className="bg-zinc-950 text-white">Title: Z-A</option>
-              <option value="creator-asc" className="bg-zinc-950 text-white">Creator: A-Z</option>
+              <option value="title-asc" className="bg-zinc-950 text-white">
+                Title: A-Z
+              </option>
+              <option value="title-desc" className="bg-zinc-950 text-white">
+                Title: Z-A
+              </option>
+              <option value="creator-asc" className="bg-zinc-950 text-white">
+                Creator: A-Z
+              </option>
             </select>
           </div>
         </div>
@@ -197,9 +255,12 @@ export const Browse = ({ onNavigate, userTier = 'visitor' }: any) => {
           {sortedSeries.map((item: any) => {
             const isCompleted = isCompletedRunSeries(item, seriesList);
             const is48hDebut = isCompleted && isInOneShotDebutWindow(item, seriesList);
-            const showFreeWednesdayCue = !isPlusSubscriber && isCompleted && isActiveOneShotWednesday(item, seriesList);
+            const showFreeWednesdayCue =
+              !isPlusSubscriber && isCompleted && isActiveOneShotWednesday(item, seriesList);
             const showPlusVaultTag = !isPlusSubscriber && isCompleted && !showFreeWednesdayCue;
-            const freeCountdown = showFreeWednesdayCue ? getOneShotFreeCountdown(item, seriesList) : null;
+            const freeCountdown = showFreeWednesdayCue
+              ? getOneShotFreeCountdown(item, seriesList)
+              : null;
             const showNewBadge = isNewSeriesRelease(item.publish_at, item.created_at);
             const href = buildSeriesHref(item.slug);
 
@@ -221,9 +282,11 @@ export const Browse = ({ onNavigate, userTier = 'visitor' }: any) => {
                     loading="lazy"
                     decoding="async"
                     className={`absolute left-1/2 -translate-x-1/2 max-w-none object-contain transform transition-transform duration-500 ease-out group-hover/card:scale-[1.15] z-10 ${
-                      item.character_align === 'top' ? 'top-0' :
-                      item.character_align === 'center' ? 'top-1/2 -translate-y-1/2' :
-                      'bottom-0'
+                      item.character_align === 'top'
+                        ? 'top-0'
+                        : item.character_align === 'center'
+                        ? 'top-1/2 -translate-y-1/2'
+                        : 'bottom-0'
                     }`}
                     style={{ width: `${item.character_scale || 140}%`, height: '120%' }}
                   />
@@ -233,7 +296,12 @@ export const Browse = ({ onNavigate, userTier = 'visitor' }: any) => {
                     style={{ bottom: `${item.logo_offset ?? 16}px` }}
                   >
                     <img
-                      src={item.logo_url || (item.title === 'Apple Black' ? `${CLOUDFLARE_BASE_URL}/series-logos/apple-black-logo.png` : '')}
+                      src={
+                        item.logo_url ||
+                        (item.title === 'Apple Black'
+                          ? `${CLOUDFLARE_BASE_URL}/series-logos/apple-black-logo.png`
+                          : '')
+                      }
                       alt={`${item.title} Logo`}
                       loading="lazy"
                       decoding="async"
@@ -251,10 +319,12 @@ export const Browse = ({ onNavigate, userTier = 'visitor' }: any) => {
                     <div className="absolute top-1.5 left-1.5 z-40 bg-purple-900/90 text-purple-200 border border-purple-400/50 text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded shadow-md pointer-events-none">
                       PLUS VAULT
                     </div>
-                  ) : showNewBadge && (
-                    <div className="absolute top-1.5 left-1.5 z-40 bg-red-600 text-white text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded shadow-[0_0_10px_rgba(220,38,38,0.8)] animate-pulse pointer-events-none">
-                      NEW!
-                    </div>
+                  ) : (
+                    showNewBadge && (
+                      <div className="absolute top-1.5 left-1.5 z-40 bg-red-600 text-white text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded shadow-[0_0_10px_rgba(220,38,38,0.8)] animate-pulse pointer-events-none">
+                        NEW!
+                      </div>
+                    )
                   )}
                 </div>
 

@@ -3,12 +3,32 @@ import { saveGraphicAssetRecord } from './Components/GraphicAssetLibraryPicker';
 import {
   isCompletedRunSeries,
   isActiveOneShotWednesday,
-  isInOneShotDebutWindow,
   getOneShotRemainingMs,
   isChapterReleasedForUser
 } from './oneshotWednesday';
 
-export const RELEASE_HERO_WINDOW_MS = 48 * 60 * 60 * 1000; // 48 Hours
+// Series Release Hero Banner stays live for 3 days (72 hours) after a chapter drop
+export const RELEASE_HERO_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
+
+export interface ReleaseHeroArtFraming {
+  pcPanX?: number; // 0..100 (default 50)
+  pcPanY?: number; // 0..100 (default 24)
+  pcZoom?: number; // 100..240 % (default 100)
+  mobilePanX?: number; // 0..100 (default 50)
+  mobilePanY?: number; // 0..100 (default 22)
+  mobileZoom?: number; // 100..240 % (default 100)
+  forceCoverOnlyOnMobile?: boolean; // when true, uses pan/zoom on cover art instead of auto-compositing character cutout
+}
+
+export const DEFAULT_RELEASE_HERO_FRAMING: Required<ReleaseHeroArtFraming> = {
+  pcPanX: 50,
+  pcPanY: 24,
+  pcZoom: 100,
+  mobilePanX: 50,
+  mobilePanY: 22,
+  mobileZoom: 100,
+  forceCoverOnlyOnMobile: false
+};
 
 export const isSeriesReleaseSlideActive = (
   seriesSlug: string,
@@ -37,7 +57,7 @@ export const isSeriesReleaseSlideActive = (
     const releaseMs = new Date(rawIso).getTime();
     if (isNaN(releaseMs)) continue;
 
-    // For PLUS users, their 48h window starts when Early Access unlocks (or official publish_at if still within 48h)
+    // For PLUS users, their 24h window starts at Early Access unlock (and also stays active through 24h after official public drop)
     const effectiveUnlockMs =
       isPlusSubscriber && ch.publish_at
         ? releaseMs - 12 * 60 * 60 * 1000
@@ -45,11 +65,11 @@ export const isSeriesReleaseSlideActive = (
 
     const ageFromUnlock = now - effectiveUnlockMs;
     const ageFromOfficial = now - releaseMs;
-    const within48h =
+    const withinWindow =
       (ageFromUnlock >= 0 && ageFromUnlock < RELEASE_HERO_WINDOW_MS) ||
       (ageFromOfficial >= 0 && ageFromOfficial < RELEASE_HERO_WINDOW_MS);
 
-    if (within48h && releaseMs > newestDropMs) {
+    if (withinWindow && releaseMs > newestDropMs) {
       newestDropMs = releaseMs;
     }
   }
@@ -80,16 +100,6 @@ export const isOneShotSlideActive = (
   };
 };
 
-const loadCorsImg = (url: string): Promise<HTMLImageElement | null> =>
-  new Promise(resolve => {
-    if (!url) return resolve(null);
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
-
 const drawPill = (
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -108,10 +118,6 @@ const drawPill = (
   ctx.closePath();
 };
 
-// Renders a crisp Series Hero Banner (PC 1800x600 or Mobile 900x1350) using:
-// 1) Series Detail Hero Image (cover_url) edge-to-edge
-// 2) Big prominent Series Logo (logo_url)
-// 3) "NEW CHAPTER" or "ONE-SHOT WEDNESDAY" badge
 const loadCorsImage = (url: string): Promise<HTMLImageElement | null> =>
   new Promise(resolve => {
     if (!url) return resolve(null);
@@ -146,6 +152,16 @@ const drawMangaStageHalftone = (
   ctx.restore();
 };
 
+const clampPct = (val: number | undefined, fallback: number) =>
+  typeof val === 'number' && Number.isFinite(val)
+    ? Math.max(0, Math.min(100, val))
+    : fallback;
+
+const clampZoom = (val: number | undefined, fallback = 100) =>
+  typeof val === 'number' && Number.isFinite(val)
+    ? Math.max(70, Math.min(260, val))
+    : fallback;
+
 const drawArtworkInViewport = (
   ctx: CanvasRenderingContext2D,
   primaryImg: HTMLImageElement | null,
@@ -154,7 +170,8 @@ const drawArtworkInViewport = (
   vy: number,
   vw: number,
   vh: number,
-  isMobileViewport: boolean
+  isMobileViewport: boolean,
+  framing?: ReleaseHeroArtFraming
 ) => {
   ctx.save();
   ctx.beginPath();
@@ -164,12 +181,30 @@ const drawArtworkInViewport = (
   ctx.fillStyle = '#121215';
   ctx.fillRect(vx, vy, vw, vh);
 
+  const panX = isMobileViewport
+    ? clampPct(framing?.mobilePanX, DEFAULT_RELEASE_HERO_FRAMING.mobilePanX)
+    : clampPct(framing?.pcPanX, DEFAULT_RELEASE_HERO_FRAMING.pcPanX);
+  const panY = isMobileViewport
+    ? clampPct(framing?.mobilePanY, DEFAULT_RELEASE_HERO_FRAMING.mobilePanY)
+    : clampPct(framing?.pcPanY, DEFAULT_RELEASE_HERO_FRAMING.pcPanY);
+  const zoomFactor =
+    (isMobileViewport
+      ? clampZoom(framing?.mobileZoom, DEFAULT_RELEASE_HERO_FRAMING.mobileZoom)
+      : clampZoom(framing?.pcZoom, DEFAULT_RELEASE_HERO_FRAMING.pcZoom)) / 100;
+
+  const hasCustomMobileAdjustment =
+    isMobileViewport &&
+    (Math.abs(panX - DEFAULT_RELEASE_HERO_FRAMING.mobilePanX) > 0.5 ||
+      Math.abs(panY - DEFAULT_RELEASE_HERO_FRAMING.mobilePanY) > 0.5 ||
+      Math.abs(zoomFactor - 1) > 0.01 ||
+      Boolean(framing?.forceCoverOnlyOnMobile));
+
   const bgSource = primaryImg || secondaryImg;
   if (bgSource) {
     const bw = Math.max(1, bgSource.naturalWidth || vw);
     const bh = Math.max(1, bgSource.naturalHeight || vh);
 
-    // 1. Atmospheric dark blurred fill behind everything (guarantees zero empty bars for any aspect ratio)
+    // 1. Atmospheric dark blurred fill behind everything (guarantees zero empty bars even when zoomed out < 100%)
     const blurScale = Math.max(vw / bw, vh / bh) * 1.14;
     ctx.save();
     ctx.filter = 'blur(24px) brightness(0.45) saturate(1.15)';
@@ -186,25 +221,28 @@ const drawArtworkInViewport = (
     const viewAspect = vw / vh;
 
     if (!isMobileViewport) {
-      // PC Right Viewport (~1.86:1): series-banners fit edge-to-edge cleanly!
-      const coverScale = Math.max(vw / bw, vh / bh);
+      // PC Right Viewport (~1.86:1): panX / panY / zoomFactor control exact framing!
+      const coverScale = Math.max(vw / bw, vh / bh) * zoomFactor;
       const dw = bw * coverScale;
       const dh = bh * coverScale;
-      const dx = vx + (vw - dw) * 0.5;
-      const dy = vy + (vh - dh) * 0.24; // bias slightly toward upper third so heads/faces never clip
+      const dx = vx + (vw - dw) * (panX / 100);
+      const dy = vy + (vh - dh) * (panY / 100);
       ctx.drawImage(bgSource, dx, dy, dw, dh);
     } else {
-      // Mobile Top Viewport (900 x 850, ~1.06:1):
-      // If cover_url is ultra-wide (> 2.05:1) AND we have a tall character_url cutout, layer cover backdrop + crisp character art!
-      // Otherwise cover-crop with gentle upper-center focus so the art fills the top viewport boldly.
-      if (imgAspect > 2.15 && secondaryImg && secondaryImg !== bgSource) {
-        // Draw wide banner softly zoomed in background, then feature full character cutout cleanly in foreground
+      // Mobile Top Viewport (900 x 870):
+      // If user dragged/zoomed mobile framing OR toggled cover-only, apply panX/panY/zoom directly so what they drag matches 1:1!
+      if (
+        !hasCustomMobileAdjustment &&
+        imgAspect > 2.15 &&
+        secondaryImg &&
+        secondaryImg !== bgSource
+      ) {
         const bgSc = Math.max(vw / bw, vh / bh);
         ctx.save();
         ctx.globalAlpha = 0.52;
         ctx.drawImage(
           bgSource,
-          vx + (vw - bw * bgSc) * 0.5,
+          vx + (vw - bw * bgSc) * (panX / 100),
           vy + (vh - bh * bgSc) * 0.3,
           bw * bgSc,
           bh * bgSc
@@ -213,36 +251,32 @@ const drawArtworkInViewport = (
 
         const cw = Math.max(1, secondaryImg.naturalWidth || 600);
         const ch = Math.max(1, secondaryImg.naturalHeight || 900);
-        const charSc = Math.min((vw * 0.94) / cw, (vh * 0.96) / ch);
+        const charSc = Math.min((vw * 0.94) / cw, (vh * 0.96) / ch) * zoomFactor;
         const cdw = cw * charSc;
         const cdh = ch * charSc;
+        const charDx = vx + (vw - cdw) * (panX / 100);
+        const charDy = vy + (vh - cdh) * Math.min(1, Math.max(0, panY / 100 + 0.55));
         ctx.save();
         ctx.shadowColor = 'rgba(0,0,0,0.75)';
         ctx.shadowBlur = 28;
-        ctx.drawImage(
-          secondaryImg,
-          vx + (vw - cdw) / 2,
-          vy + vh - cdh + 10,
-          cdw,
-          cdh
-        );
+        ctx.drawImage(secondaryImg, charDx, charDy, cdw, cdh);
         ctx.restore();
       } else {
-        // Standard cover fit into the square-ish top viewport
-        const sc =
-          imgAspect / viewAspect > 2.2
+        const baseCoverScale =
+          !hasCustomMobileAdjustment && imgAspect / viewAspect > 2.2
             ? Math.max((vw * 1.0) / bw, (vh * 0.82) / bh)
             : Math.max(vw / bw, vh / bh);
+        const sc = baseCoverScale * zoomFactor;
         const dw = bw * sc;
         const dh = bh * sc;
-        const dx = vx + (vw - dw) * 0.5;
-        const dy = vy + (vh - dh) * 0.22;
+        const dx = vx + (vw - dw) * (panX / 100);
+        const dy = vy + (vh - dh) * (panY / 100);
         ctx.drawImage(bgSource, dx, dy, dw, dh);
       }
     }
   }
 
-  // Subtle inner edge vignette so artwork feels crisp & cinematic
+  // Subtle inner edge vignette
   const vig = ctx.createLinearGradient(vx, vy, vx, vy + vh);
   vig.addColorStop(0, 'rgba(0,0,0,0.18)');
   vig.addColorStop(0.2, 'rgba(0,0,0,0)');
@@ -257,7 +291,7 @@ const drawArtworkInViewport = (
 export const renderSeriesHeroBannerBlob = async (
   series: any,
   variant: 'desktop' | 'mobile',
-  opts?: { isOneshot?: boolean }
+  opts?: { isOneshot?: boolean; framing?: ReleaseHeroArtFraming }
 ): Promise<Blob | null> => {
   const isDesktop = variant === 'desktop';
   const W = isDesktop ? 1800 : 900;
@@ -286,18 +320,22 @@ export const renderSeriesHeroBannerBlob = async (
   ctx.fillRect(0, 0, W, H);
 
   if (isDesktop) {
-    // ========================================================================
-    // OPTION A — PC HERO (1800 x 600):
-    // Left Angled Obsidian Stage (x: 0 -> 716 top / 652 bottom) + Right Art Viewport
-    // ========================================================================
     const cutTopX = 716;
     const cutBotX = 652;
     const stageCenterX = 338;
 
-    // 1. Right Artwork Viewport (x: 640 -> 1800, full 600px height — unobstructed!)
-    drawArtworkInViewport(ctx, coverImg, charImg, cutBotX - 12, 0, W - (cutBotX - 12), H, false);
+    drawArtworkInViewport(
+      ctx,
+      coverImg,
+      charImg,
+      cutBotX - 12,
+      0,
+      W - (cutBotX - 12),
+      H,
+      false,
+      opts?.framing
+    );
 
-    // Soft drop shadow cast by the angled dark panel onto the artwork
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -310,7 +348,6 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.fill();
     ctx.restore();
 
-    // 2. Left Angled Dark Stage (#09090b -> #111115)
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -328,7 +365,6 @@ export const renderSeriesHeroBannerBlob = async (
     drawMangaStageHalftone(ctx, 0, 0, cutTopX, H);
     ctx.restore();
 
-    // 3. Crisp Glowing #fe9a00 Angled Manga Slash Divider
     ctx.save();
     ctx.shadowColor = 'rgba(254, 154, 0, 0.75)';
     ctx.shadowBlur = 18;
@@ -340,7 +376,6 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.stroke();
     ctx.restore();
 
-    // Secondary thin white highlight pinstripe inside the slash
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.lineWidth = 1.5;
@@ -350,7 +385,6 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.stroke();
     ctx.restore();
 
-    // 4. Top Status Pill inside Left Stage
     ctx.font = '900 18px "Plus Jakarta Sans", sans-serif';
     const pillW = Math.min(560, ctx.measureText(badgeLabel).width + 44);
     const pillH = 42;
@@ -370,7 +404,6 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.fillText(badgeLabel, stageCenterX, pillY + pillH / 2 + 1);
     ctx.restore();
 
-    // 5. Series Logo (Auto-fitted cleanly into safe zone y: 112 -> 405, width <= 556px)
     const logoZoneTop = 112;
     const logoZoneH = 286;
     const maxLogoW = 552;
@@ -406,7 +439,6 @@ export const renderSeriesHeroBannerBlob = async (
       ctx.restore();
     }
 
-    // 6. Creator Credit Line
     ctx.save();
     ctx.font = '800 19px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#d4d4d8';
@@ -415,7 +447,6 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.fillText(subLabel, stageCenterX, 434);
     ctx.restore();
 
-    // 7. Bold Orange CTA Pill Button Centered at Bottom of Left Stage
     ctx.font = '900 22px "Plus Jakarta Sans", sans-serif';
     const ctaW = Math.min(540, Math.max(330, ctx.measureText(ctaText).width + 82));
     const ctaH = 66;
@@ -438,17 +469,21 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.fillText(ctaText, stageCenterX, ctaY + ctaH / 2 + 1);
     ctx.restore();
   } else {
-    // ========================================================================
-    // OPTION A — MOBILE HERO (900 x 1350):
-    // Top Artwork Viewport (y: 0 -> 860) + Bottom Angled Obsidian Stage (y: 858 left -> 824 right)
-    // ========================================================================
     const cutLeftY = 858;
     const cutRightY = 824;
 
-    // 1. Top Artwork Viewport (Unobstructed!)
-    drawArtworkInViewport(ctx, coverImg, charImg, 0, 0, W, cutLeftY + 12, true);
+    drawArtworkInViewport(
+      ctx,
+      coverImg,
+      charImg,
+      0,
+      0,
+      W,
+      cutLeftY + 12,
+      true,
+      opts?.framing
+    );
 
-    // Drop shadow above the angled bottom stage
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(0, cutLeftY - 16);
@@ -461,7 +496,6 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.fill();
     ctx.restore();
 
-    // 2. Bottom Angled Dark Stage
     ctx.save();
     ctx.beginPath();
     ctx.moveTo(0, cutLeftY);
@@ -479,7 +513,6 @@ export const renderSeriesHeroBannerBlob = async (
     drawMangaStageHalftone(ctx, 0, cutRightY, W, H - cutRightY);
     ctx.restore();
 
-    // 3. Glowing #fe9a00 Angled Manga Slash Divider
     ctx.save();
     ctx.shadowColor = 'rgba(254, 154, 0, 0.8)';
     ctx.shadowBlur = 18;
@@ -491,7 +524,6 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.stroke();
     ctx.restore();
 
-    // 4. Straddling / Top Status Pill overlapping the angled divider
     ctx.font = '900 20px "Plus Jakarta Sans", sans-serif';
     const mPillW = Math.min(W - 96, ctx.measureText(badgeLabel).width + 56);
     const mPillH = 48;
@@ -514,10 +546,9 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.fillText(badgeLabel, W / 2, mPillY + mPillH / 2 + 1);
     ctx.restore();
 
-    // 5. Series Logo Centered in Bottom Dark Box (y: 882 -> 1138)
     const mLogoTop = 884;
     const mLogoZoneH = 248;
-    const maxMLogoW = W * 0.80;
+    const maxMLogoW = W * 0.8;
     const maxMLogoH = 228;
 
     if (logoImg) {
@@ -550,7 +581,6 @@ export const renderSeriesHeroBannerBlob = async (
       ctx.restore();
     }
 
-    // 6. Creator Credit Line
     ctx.save();
     ctx.font = '800 21px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = '#d4d4d8';
@@ -559,7 +589,6 @@ export const renderSeriesHeroBannerBlob = async (
     ctx.fillText(subLabel, W / 2, 1166);
     ctx.restore();
 
-    // 7. Bold Full-Width Mobile CTA Pill Button
     const mCtaText = isOneshot ? 'READ FREE NOW  →' : 'READ NEW CHAPTER  →';
     const mCtaW = W - 128;
     const mCtaH = 80;
@@ -590,14 +619,24 @@ export const renderSeriesHeroBannerBlob = async (
 
 export const generateAndSaveSeriesHeroPair = async (
   series: any,
-  allSeries: any[] = []
+  allSeries: any[] = [],
+  opts?: { isOneshotOverride?: boolean; framing?: ReleaseHeroArtFraming }
 ): Promise<{ desktopUrl: string; mobileUrl: string; isOneshot: boolean } | null> => {
   if (!series?.slug || !(series?.cover_url || series?.character_url)) return null;
-  const isOneshot = isCompletedRunSeries(series, allSeries);
+  const isOneshot =
+    opts?.isOneshotOverride !== undefined
+      ? opts.isOneshotOverride
+      : isCompletedRunSeries(series, allSeries);
 
   const [pcBlob, mobBlob] = await Promise.all([
-    renderSeriesHeroBannerBlob(series, 'desktop', allSeries),
-    renderSeriesHeroBannerBlob(series, 'mobile', allSeries)
+    renderSeriesHeroBannerBlob(series, 'desktop', {
+      isOneshot,
+      framing: opts?.framing
+    }),
+    renderSeriesHeroBannerBlob(series, 'mobile', {
+      isOneshot,
+      framing: opts?.framing
+    })
   ]);
   if (!pcBlob || !mobBlob) return null;
 
@@ -651,7 +690,6 @@ export const generateAndSaveSeriesHeroPair = async (
   return { desktopUrl, mobileUrl, isOneshot };
 };
 
-// Builds editable Banner & Ad Designer template objects (PC + Mobile) for a series (Option A Angled Manga Split Stage)
 export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: any[] = []) => {
   const isOneshot = isCompletedRunSeries(series, allSeries);
   const headlineLabel = isOneshot ? '⚡ ONE-SHOT WEDNESDAY' : '🔥 NEW CHAPTER OUT NOW';
@@ -692,7 +730,7 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
     textShadowColor: '#000000',
     textShadowBlur: 12,
     showCtaButton: true,
-    ctaButtonText: isDesktop ? ctaLabel : (isOneshot ? 'READ FREE NOW  →' : 'READ NEW CHAPTER  →'),
+    ctaButtonText: isDesktop ? ctaLabel : isOneshot ? 'READ FREE NOW  →' : 'READ NEW CHAPTER  →',
     ctaBgColor: '#fe9a00',
     ctaTextColor: '#000000',
     showPriceBadge: false,
@@ -702,7 +740,7 @@ export const buildEditableDesignerTemplatesForSeries = (series: any, allSeries: 
       ? {
           art: { x: 0.685, y: 0.5, scale: 1.0 },
           headline: { x: 0.188, y: 0.115, scale: 0.36 },
-          subtext: { x: 0.188, y: 0.725, scale: 0.90 },
+          subtext: { x: 0.188, y: 0.725, scale: 0.9 },
           badge: { x: 0.188, y: 0.12, scale: 0.65 },
           flame: { x: 0.18, y: 0.5, scale: 0.9 },
           cta: { x: 0.188, y: 0.85, scale: 0.96 }
@@ -748,6 +786,7 @@ export interface SeriesReleaseHeroEntry {
   mode: 'series_release_48h' | 'oneshot_release';
   enabled: boolean;
   isCustomEdited?: boolean;
+  framing?: ReleaseHeroArtFraming | null;
   desktopLayout?: any;
   mobileLayout?: any;
   updatedAt: string;
@@ -797,7 +836,7 @@ export const upsertSeriesHeroRegistryEntries = async (
       desktopUrl: entry.desktopUrl || prev?.desktopUrl || '',
       mobileUrl: entry.mobileUrl || prev?.mobileUrl || '',
       mode: entry.mode || prev?.mode || 'series_release_48h',
-      enabled: entry.enabled !== undefined ? entry.enabled : (prev?.enabled ?? true),
+      enabled: entry.enabled !== undefined ? entry.enabled : prev?.enabled ?? true,
       isCustomEdited: opts?.forceOverwriteAll
         ? false
         : entry.isCustomEdited !== undefined
@@ -807,6 +846,11 @@ export const upsertSeriesHeroRegistryEntries = async (
               String(prev?.desktopUrl || '').includes('series_custom_') ||
               String(prev?.mobileUrl || '').includes('series_custom_')
           ),
+      framing: opts?.forceOverwriteAll
+        ? null
+        : entry.framing !== undefined
+        ? entry.framing
+        : prev?.framing ?? null,
       desktopLayout: opts?.forceOverwriteAll
         ? null
         : entry.desktopLayout !== undefined

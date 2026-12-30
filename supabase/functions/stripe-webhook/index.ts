@@ -75,7 +75,11 @@ const computeStripeFeeCents = (grossCents: number): number => {
   return Math.round(grossCents * 0.029) + 30;
 };
 
-async function verifyStripeWebhookSignature(rawBody: string, sigHeader: string, secret: string): Promise<boolean> {
+async function verifyStripeWebhookSignature(
+  rawBody: string,
+  sigHeader: string,
+  secret: string
+): Promise<boolean> {
   if (!sigHeader || !secret) return false;
   const parts = sigHeader.split(",").map((p) => p.trim());
   const tPart = parts.find((p) => p.startsWith("t="));
@@ -85,10 +89,275 @@ async function verifyStripeWebhookSignature(rawBody: string, sigHeader: string, 
   const ageSec = Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp));
   if (isNaN(ageSec) || ageSec > 300) return false;
   const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sigBuf = await crypto.subtle.sign("HMAC", key, encoder.encode(`${timestamp}.${rawBody}`));
-  const expectedHex = Array.from(new Uint8Array(sigBuf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sigBuf = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(`${timestamp}.${rawBody}`)
+  );
+  const expectedHex = Array.from(new Uint8Array(sigBuf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
   return v1Parts.some((v) => v.slice(3) === expectedHex);
+}
+
+async function fetchOfficialStarterBundleProduct() {
+  const { data: starterProd } = await supabase
+    .from("in_app_store_products")
+    .select("*")
+    .eq("is_starter_bundle", true)
+    .eq("is_active", true)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return starterProd || null;
+}
+
+async function deliverStarterHypeBoxOncePaid(opts: {
+  userId: string;
+  subscriptionId: string;
+  starterHypeBoxId?: string;
+  subPromoCfg?: any;
+  markEditionOwned?: boolean;
+}) {
+  const { userId, subscriptionId, starterHypeBoxId, subPromoCfg, markEditionOwned = true } = opts;
+  if (!userId || userId === "guest_checkout") return;
+
+  const grantTag = `starter_bundle_paid_${subscriptionId || userId}`;
+  const { data: existingGrant } = await supabase
+    .from("user_hype_box_inbox")
+    .select("id")
+    .eq("user_id", userId)
+    .filter("box_snapshot->>promo_tag", "eq", grantTag)
+    .limit(1)
+    .maybeSingle();
+
+  if (existingGrant) return;
+
+  const officialStarterProd = await fetchOfficialStarterBundleProduct();
+  const editionKey = String(
+    officialStarterProd?.starter_edition_key || "starter_v1"
+  )
+    .trim()
+    .toLowerCase();
+
+  if (markEditionOwned && editionKey) {
+    const { data: prof } = await supabase
+      .from("profiles")
+      .select("claimed_starter_editions")
+      .eq("id", userId)
+      .maybeSingle();
+    const curEds: string[] = Array.isArray(prof?.claimed_starter_editions)
+      ? prof.claimed_starter_editions
+          .map((x: any) => String(x || "").trim().toLowerCase())
+          .filter(Boolean)
+      : [];
+    if (!curEds.includes(editionKey)) {
+      await supabase
+        .from("profiles")
+        .update({ claimed_starter_editions: [...curEds, editionKey] })
+        .eq("id", userId);
+    }
+  }
+
+  if (officialStarterProd) {
+    const skinIds: string[] = Array.isArray(officialStarterProd.card_skin_ids)
+      ? officialStarterProd.card_skin_ids.map(String)
+      : [];
+    let skinUrls: string[] = [];
+    if (skinIds.length > 0) {
+      const { data: skinRows } = await supabase
+        .from("card_skins")
+        .select("image_url")
+        .in("id", skinIds);
+      skinUrls = (skinRows || []).map((s: any) => s.image_url).filter(Boolean);
+    }
+    const avatarUrls: string[] = Array.isArray(officialStarterProd.avatar_urls)
+      ? officialStarterProd.avatar_urls.filter(Boolean)
+      : [];
+    const packId = officialStarterProd.booster_pack_id
+      ? String(officialStarterProd.booster_pack_id)
+      : null;
+
+    await supabase.from("user_hype_box_inbox").insert([
+      {
+        user_id: userId,
+        title: `👑 ${officialStarterProd.title || "Official AM+ Starter Bundle"}`,
+        sender_message:
+          officialStarterProd.description ||
+          "Welcome to Saturday AM+! Unseal your Golden Starter Box to claim your Exclusive Card Skins, Booster Pack, Avatars & Vaulted Hypes!",
+        box_skin: "creator",
+        status: "unopened",
+        expires_at: null,
+        box_snapshot: {
+          title: `👑 ${officialStarterProd.title || "Official AM+ Starter Bundle"}`,
+          box_skin: "creator",
+          fixed_vaulted_hypes: Number(officialStarterProd.bonus_vaulted_hypes || 10),
+          fixed_booster_pack_id: packId,
+          fixed_skin_url: skinUrls[0] || null,
+          fixed_avatar_url: avatarUrls[0] || null,
+          fixed_bundle_items: {
+            booster_pack_ids: packId ? [packId] : [],
+            skin_urls: skinUrls,
+            avatar_urls: avatarUrls,
+            trading_card_ids: [],
+            book_ids: [],
+          },
+          random_rolls_count: 0,
+          starter_edition_key: editionKey,
+          promo_tag: grantTag,
+        },
+      },
+    ]);
+    return;
+  }
+
+  const targetBoxId = String(
+    starterHypeBoxId || subPromoCfg?.starter_hype_box_id || ""
+  ).trim();
+
+  let boxTemplate: any = null;
+  if (targetBoxId) {
+    const { data: foundBox } = await supabase
+      .from("collectable_hype_boxes")
+      .select("*")
+      .eq("id", targetBoxId)
+      .maybeSingle();
+    boxTemplate = foundBox;
+  }
+
+  if (boxTemplate) {
+    await supabase.from("user_hype_box_inbox").insert([
+      {
+        user_id: userId,
+        hype_box_id: boxTemplate.id,
+        title: boxTemplate.title || "👑 Official AM+ Starter Bundle",
+        sender_message:
+          boxTemplate.sender_message ||
+          "Welcome to Saturday AM+! Unseal your Golden Hype Starter Box to claim your rewards!",
+        box_skin: boxTemplate.box_skin || "creator",
+        custom_box_image_url: boxTemplate.custom_box_image_url || null,
+        status: "unopened",
+        expires_at: null,
+        box_snapshot: { ...boxTemplate, promo_tag: grantTag },
+      },
+    ]);
+    return;
+  }
+
+  const [{ data: skins }, { data: packs }, { data: avatars }] = await Promise.all([
+    supabase
+      .from("card_skins")
+      .select("image_url")
+      .eq("is_active", true)
+      .eq("is_default_skin", false)
+      .order("created_at", { ascending: false })
+      .limit(2),
+    supabase
+      .from("trading_card_packs")
+      .select("id")
+      .eq("is_active", true)
+      .order("created_at", { ascending: false })
+      .limit(1),
+    supabase
+      .from("avatars")
+      .select("image_url")
+      .eq("is_free_starter", false)
+      .order("created_at", { ascending: false })
+      .limit(5),
+  ]);
+
+  const skinUrls = (skins || []).map((s: any) => s.image_url).filter(Boolean);
+  const avatarUrls = (avatars || []).map((a: any) => a.image_url).filter(Boolean);
+  const packId = packs?.[0]?.id || null;
+
+  await supabase.from("user_hype_box_inbox").insert([
+    {
+      user_id: userId,
+      title: "👑 Official AM+ Starter Bundle",
+      sender_message:
+        "Welcome to Saturday AM+! Unseal your Golden Hype Starter Box to claim your 2 Hype Card Skins, 5 Exclusive Avatars, +10 Vaulted Hypes, and 4-Card Booster Pack!",
+      box_skin: "creator",
+      status: "unopened",
+      expires_at: null,
+      box_snapshot: {
+        title: "👑 Official AM+ Starter Bundle",
+        box_skin: "creator",
+        fixed_vaulted_hypes: 10,
+        fixed_booster_pack_id: packId,
+        fixed_skin_url: skinUrls[0] || null,
+        fixed_avatar_url: avatarUrls[0] || null,
+        fixed_bundle_items: {
+          booster_pack_ids: packId ? [String(packId)] : [],
+          skin_urls: skinUrls,
+          avatar_urls: avatarUrls,
+          trading_card_ids: [],
+          book_ids: [],
+        },
+        random_rolls_count: 0,
+        starter_edition_key: editionKey || "starter_v1",
+        promo_tag: grantTag,
+      },
+    },
+  ]);
+}
+
+async function deliverSingleRandomLoyaltyBox(opts: {
+  userId: string;
+  promoTag: string;
+  title: string;
+  senderMessage: string;
+  boxSkin?: string;
+  ultraOdds?: number;
+}) {
+  const { userId, promoTag, title, senderMessage, boxSkin = "creator", ultraOdds = 8 } = opts;
+  if (!userId || userId === "guest_checkout") return;
+
+  const { data: existing } = await supabase
+    .from("user_hype_box_inbox")
+    .select("id")
+    .eq("user_id", userId)
+    .filter("box_snapshot->>promo_tag", "eq", promoTag)
+    .limit(1)
+    .maybeSingle();
+
+  if (existing) return;
+
+  await supabase.from("user_hype_box_inbox").insert([
+    {
+      user_id: userId,
+      title,
+      sender_message: senderMessage,
+      box_skin: boxSkin,
+      status: "unopened",
+      expires_at: null,
+      box_snapshot: {
+        title,
+        box_skin: boxSkin,
+        random_rolls_count: 1,
+        pool_include_cards: true,
+        pool_include_avatars: true,
+        pool_include_skins: true,
+        pool_include_hypes: true,
+        pool_weight_cards: 50,
+        pool_weight_avatars: 25,
+        pool_weight_skins: 10,
+        pool_weight_hypes: 15,
+        pool_hypes_min: 5,
+        pool_hypes_max: 15,
+        odds_common: Math.max(0, 100 - 28 - ultraOdds),
+        odds_rare: 28,
+        odds_ultra_rare: ultraOdds,
+        promo_tag: promoTag,
+      },
+    },
+  ]);
 }
 
 Deno.serve(async (req: Request) => {
@@ -116,9 +385,12 @@ Deno.serve(async (req: Request) => {
       if (!evtId.startsWith("evt_") || !stripeSecretKey) {
         return new Response("Unauthorized webhook payload", { status: 401 });
       }
-      const verifyRes = await fetch(`https://api.stripe.com/v1/events/${encodeURIComponent(evtId)}`, {
-        headers: { "Authorization": `Bearer ${stripeSecretKey}` }
-      });
+      const verifyRes = await fetch(
+        `https://api.stripe.com/v1/events/${encodeURIComponent(evtId)}`,
+        {
+          headers: { "Authorization": `Bearer ${stripeSecretKey}` },
+        }
+      );
       if (!verifyRes.ok) {
         console.error("Rejected unverified Stripe event ID:", evtId);
         return new Response("Unverified Stripe event", { status: 401 });
@@ -128,12 +400,15 @@ Deno.serve(async (req: Request) => {
 
     const { data: settings } = await supabase
       .from("app_settings")
-      .select("resend_api_key, moderator_emails, premium_hype_allowance, referral_bounty_config")
+      .select(
+        "resend_api_key, moderator_emails, premium_hype_allowance, referral_bounty_config, subscription_promo_config"
+      )
       .eq("id", 1)
       .maybeSingle();
 
     const proAllowance = Number(settings?.premium_hype_allowance ?? 3);
     const referralConfig = settings?.referral_bounty_config || {};
+    const subPromoCfg = settings?.subscription_promo_config || {};
 
     const resolvePartnerByNameOrCode = async (
       nameOrEmail?: string,
@@ -166,7 +441,8 @@ Deno.serve(async (req: Request) => {
           return (
             rName === cleanTarget ||
             rEmail === cleanTarget ||
-            (cleanTarget.length >= 6 && (rName.includes(cleanTarget) || cleanTarget.includes(rName)))
+            (cleanTarget.length >= 6 &&
+              (rName.includes(cleanTarget) || cleanTarget.includes(rName)))
           );
         });
         if (matchedSc) {
@@ -334,9 +610,12 @@ Deno.serve(async (req: Request) => {
       if (!stripeSecretKey) return { hasAutoDevSplit: false, resolvedChargeId: chargeId || "" };
       try {
         if (chargeId && chargeId.startsWith("ch_")) {
-          const chRes = await fetch(`https://api.stripe.com/v1/charges/${encodeURIComponent(chargeId)}`, {
-            headers: { "Authorization": `Bearer ${stripeSecretKey}` },
-          });
+          const chRes = await fetch(
+            `https://api.stripe.com/v1/charges/${encodeURIComponent(chargeId)}`,
+            {
+              headers: { "Authorization": `Bearer ${stripeSecretKey}` },
+            }
+          );
           if (chRes.ok) {
             const chData = await chRes.json();
             if (chData?.transfer_data?.destination === DEV_STRIPE_CONNECT_ACCOUNT_ID) {
@@ -356,9 +635,7 @@ Deno.serve(async (req: Request) => {
             }
           }
         }
-      } catch {
-        // ignore
-      }
+      } catch {}
       return { hasAutoDevSplit: false, resolvedChargeId: chargeId || "" };
     };
 
@@ -403,7 +680,7 @@ Deno.serve(async (req: Request) => {
       }
 
       let referralTransfer = null;
-      if (referralCode && opts.amountPaidCents >= 1500) {
+      if (referralCode && opts.amountPaidCents >= 900) {
         let subscriberProf: any = null;
         if (subUserId && subUserId !== "guest_checkout") {
           const { data: pRow } = await supabase
@@ -509,7 +786,6 @@ Deno.serve(async (req: Request) => {
 
       return { devTransfer, referralTransfer };
     };
-
     const fetchCustomerEmailFromStripe = async (customerId: string): Promise<string> => {
       if (!customerId || !stripeSecretKey) return "";
       try {
@@ -521,9 +797,7 @@ Deno.serve(async (req: Request) => {
           const data = await res.json();
           return String(data.email ?? "").trim().toLowerCase();
         }
-      } catch {
-        // ignore
-      }
+      } catch {}
       return "";
     };
 
@@ -560,32 +834,198 @@ Deno.serve(async (req: Request) => {
       }
     };
 
-    // =========================================================================
-    // A. PAID SUBSCRIPTION INVOICES (3-DAY TRIAL CONVERSIONS & RENEWALS)
-    // =========================================================================
+    // 0. 7-DAY PRE-RENEWAL HYPE BOX (`invoice.upcoming`)
+    if (event.type === "invoice.upcoming") {
+      const invoice = event.data?.object ?? {};
+      const subscriptionId = String(invoice.subscription ?? "").trim();
+      const customerId = String(invoice.customer ?? "").trim();
+      let subMeta =
+        invoice.subscription_details?.metadata ??
+        invoice.lines?.data?.[0]?.metadata ??
+        invoice.metadata ??
+        {};
+
+      if ((!subMeta || !subMeta.userId) && subscriptionId && stripeSecretKey) {
+        try {
+          const sRes = await fetch(
+            `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+            { headers: { Authorization: `Bearer ${stripeSecretKey}` } }
+          );
+          if (sRes.ok) {
+            const sJson = await sRes.json();
+            if (sJson?.metadata) subMeta = { ...sJson.metadata, ...subMeta };
+          }
+        } catch {}
+      }
+
+      let targetUserId = String(subMeta.userId ?? subMeta.user_id ?? "").trim();
+      if (!targetUserId && customerId) {
+        const { data: pByCust } = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("stripe_customer_id", customerId)
+          .maybeSingle();
+        if (pByCust?.id) targetUserId = String(pByCust.id);
+      }
+
+      if (targetUserId) {
+        const periodTag = String(
+          invoice.period_end || invoice.next_payment_attempt || invoice.id || event.id
+        );
+        await deliverSingleRandomLoyaltyBox({
+          userId: targetUserId,
+          promoTag: `pre_renewal_inv_${periodTag}`,
+          title: "⚡ VIP Renewal Week Thank-You Drop!",
+          senderMessage:
+            "Your Saturday AM+ membership renews next week — thank you for supporting indie manga creators! Enjoy this VIP Pre-Renewal Mystery Drop!",
+          boxSkin: "holiday",
+          ultraOdds: 10,
+        });
+      }
+
+      return new Response(
+        JSON.stringify({ received: true, action: "upcoming_renewal_box_checked" }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
+    // A. PAID SUBSCRIPTION INVOICES (IMMEDIATE, TRIAL CONVERSIONS, RENEWALS & LOYALTY DROPS)
     if (event.type === "invoice.paid" || event.type === "invoice.payment_succeeded") {
       const invoice = event.data?.object ?? {};
       const amountPaidCents = Number(invoice.amount_paid ?? 0);
       const chargeId = String(invoice.charge ?? "").trim();
       const subscriptionId = String(invoice.subscription ?? "").trim();
       const billingReason = String(invoice.billing_reason ?? "").trim();
-      const subMeta =
+      const customerId = String(invoice.customer ?? "").trim();
+      let subMeta =
         invoice.subscription_details?.metadata ??
         invoice.lines?.data?.[0]?.metadata ??
         invoice.metadata ??
         {};
 
+      if (
+        (!subMeta || (!subMeta.userId && !subMeta.includesStarterBundle)) &&
+        subscriptionId &&
+        stripeSecretKey
+      ) {
+        try {
+          const sRes = await fetch(
+            `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+            { headers: { Authorization: `Bearer ${stripeSecretKey}` } }
+          );
+          if (sRes.ok) {
+            const sJson = await sRes.json();
+            if (sJson?.metadata) {
+              subMeta = { ...sJson.metadata, ...subMeta };
+            }
+          }
+        } catch {}
+      }
+
       if (amountPaidCents > 0) {
-        const paidUserId = String(subMeta.userId ?? subMeta.user_id ?? "").trim();
+        let paidUserId = String(subMeta.userId ?? subMeta.user_id ?? "").trim();
+        if ((!paidUserId || paidUserId === "guest_checkout") && customerId) {
+          const { data: pByCust } = await supabase
+            .from("profiles")
+            .select("id")
+            .eq("stripe_customer_id", customerId)
+            .maybeSingle();
+          if (pByCust?.id) paidUserId = String(pByCust.id);
+        }
+
         if (paidUserId && paidUserId !== "guest_checkout") {
+          const isAnnualSub =
+            subMeta.billingInterval === "year" ||
+            subMeta.plan === "annual" ||
+            subMeta.plan === "starter_bundle" ||
+            subMeta.includesStarterBundle === "true" ||
+            amountPaidCents >= 1500;
+
+          const { data: curProf } = await supabase
+            .from("profiles")
+            .select("monthly_paid_cycles, claimed_starter_editions, subscription_started_at")
+            .eq("id", paidUserId)
+            .maybeSingle();
+
+          const nextMonthlyCycles = !isAnnualSub
+            ? Number(curProf?.monthly_paid_cycles || 0) + 1
+            : Number(curProf?.monthly_paid_cycles || 0);
+
           await supabase
             .from("profiles")
             .update({
               is_premium: true,
               subscription_status: "active",
               trial_ends_at: null,
+              billing_interval: isAnnualSub ? "year" : "month",
+              subscription_plan:
+                subMeta.plan || (isAnnualSub ? "annual" : "monthly"),
+              subscription_started_at:
+                curProf?.subscription_started_at || new Date().toISOString(),
+              ...(!isAnnualSub ? { monthly_paid_cycles: nextMonthlyCycles } : {}),
             })
             .eq("id", paidUserId);
+
+          const isStarterSub =
+            subMeta.includesStarterBundle === "true" ||
+            subMeta.plan === "starter_bundle" ||
+            subMeta.xmas2026BonusPack === "true";
+
+          if (isStarterSub) {
+            await deliverStarterHypeBoxOncePaid({
+              userId: paidUserId,
+              subscriptionId,
+              starterHypeBoxId: subMeta.starterHypeBoxId,
+              subPromoCfg,
+              markEditionOwned: true,
+            });
+          }
+
+          // Unadvertised Loyalty Drops for Monthly PLUS subscribers:
+          // • Month 3 (3rd paid invoice): Official AM+ Starter Bundle (or 1-Item Random Box if already owned)
+          // • Month 6 (6th paid invoice): 1-Item Random Loyalty Box
+          if (!isAnnualSub && nextMonthlyCycles === 3) {
+            const officialStarter = await fetchOfficialStarterBundleProduct();
+            const edKey = String(
+              officialStarter?.starter_edition_key || "starter_v1"
+            )
+              .trim()
+              .toLowerCase();
+            const alreadyOwnedStarter = Array.isArray(curProf?.claimed_starter_editions) &&
+              curProf.claimed_starter_editions
+                .map((x: any) => String(x || "").trim().toLowerCase())
+                .includes(edKey);
+
+            if (!alreadyOwnedStarter) {
+              await deliverStarterHypeBoxOncePaid({
+                userId: paidUserId,
+                subscriptionId: `${subscriptionId}_m3_loyalty`,
+                starterHypeBoxId: subPromoCfg?.starter_hype_box_id,
+                subPromoCfg,
+                markEditionOwned: true,
+              });
+            } else {
+              await deliverSingleRandomLoyaltyBox({
+                userId: paidUserId,
+                promoTag: `monthly_m3_loyalty_${subscriptionId}`,
+                title: "👑 3-Month Saturday AM+ Loyalty Drop!",
+                senderMessage:
+                  "Thank you for 3 awesome months as a Saturday AM+ member! Unseal your surprise Golden Loyalty Box to reveal a free Mystery Vault Item!",
+                boxSkin: "creator",
+                ultraOdds: 8,
+              });
+            }
+          } else if (!isAnnualSub && nextMonthlyCycles === 6) {
+            await deliverSingleRandomLoyaltyBox({
+              userId: paidUserId,
+              promoTag: `monthly_m6_loyalty_${subscriptionId}`,
+              title: "🔥 6-Month Half-Year VIP Hype Drop!",
+              senderMessage:
+                "Half a year rocking with Saturday AM+! Unseal your 6-Month Loyalty Box for a free Mystery Vault Item on us!",
+              boxSkin: "creator",
+              ultraOdds: 10,
+            });
+          }
         }
 
         const splits = await processSubscriptionPayoutSplits({
@@ -610,9 +1050,7 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    // =========================================================================
     // B. CANCELLATIONS, MISSED PAYMENTS & SUBSCRIPTION STATUS UPDATES
-    // =========================================================================
     if (
       event.type === "customer.subscription.deleted" ||
       event.type === "customer.subscription.updated" ||
@@ -709,22 +1147,20 @@ Deno.serve(async (req: Request) => {
           const piData = await piRes.json();
           if (piData?.latest_charge) return String(piData.latest_charge);
         }
-      } catch {
-        // ignore
-      }
+      } catch {}
       return "";
     };
 
-    // =========================================================================
-    // CASE 1: MULTI-CREATOR STORE BUNDLES & DIGITAL STORE ITEMS
-    // =========================================================================
+    // CASE 1: MULTI-CREATOR STORE BUNDLES, STARTER BUNDLES, DIGITAL ITEMS & BOOSTERS
     if (metaType === "themed_bundle" || metaType === "store_item") {
       const buyerUserId = String(
         metadata.userId ?? session.client_reference_id ?? ""
       ).trim();
-      const productId = String(metadata.bundleId ?? "").trim();
+      const productId = String(metadata.bundleId ?? "").replace(/^pack_/i, "").trim();
       const productTitle = String(metadata.bundleTitle ?? "Store Item").trim();
       const productType = String(metadata.productType ?? metaType).trim();
+      const isBoosterPack = productType === "booster_pack";
+      const isPlusCosmeticUpgrade = metadata.isPlusCosmeticUpgrade === "true";
       const grossCents = Number(session.amount_total ?? 0);
       const grossDollars = Number((grossCents / 100).toFixed(2));
       const stripeFeeDollars = Number((computeStripeFeeCents(grossCents) / 100).toFixed(2));
@@ -746,6 +1182,7 @@ Deno.serve(async (req: Request) => {
             type: "store_dev_cut",
             productId,
             productTitle,
+            productType,
             percent: "7.5",
           },
         });
@@ -783,13 +1220,14 @@ Deno.serve(async (req: Request) => {
           const tRes = await executeStripeTransfer({
             destinationAcct: resolved.connectId,
             amountCents: cCents,
-            description: `Store Bundle Commission: ${productTitle} (${cName})`,
+            description: `Store Commission: ${productTitle} (${cName})`,
             sourceChargeId: chargeId,
             idempotencyKey: `store_cr_${i}_${sessionId}`,
             metadata: {
               type: "store_creator_commission",
               productId,
               productTitle,
+              productType,
               creatorName: cName,
             },
           });
@@ -820,14 +1258,81 @@ Deno.serve(async (req: Request) => {
       );
 
       if (buyerUserId && buyerUserId !== "guest_checkout" && productId) {
-        const [{ data: prodRow }, { data: buyerProf }, { data: existingLedger }] =
-          await Promise.all([
+        const [{ data: buyerProf }, { data: existingSessionLedger }] = await Promise.all([
+          supabase.from("profiles").select("*").eq("id", buyerUserId).maybeSingle(),
+          supabase
+            .from("store_payout_ledger")
+            .select("id")
+            .eq("stripe_session_id", sessionId)
+            .limit(1)
+            .maybeSingle(),
+        ]);
+
+        if (isBoosterPack) {
+          const { data: packRow } = await supabase
+            .from("trading_card_packs")
+            .select("*")
+            .eq("id", productId)
+            .maybeSingle();
+
+          const packBonusHypes = !existingSessionLedger
+            ? Number(packRow?.bonus_vaulted_hypes || 0)
+            : 0;
+
+          if (buyerProf && packBonusHypes > 0) {
+            await supabase
+              .from("profiles")
+              .update({
+                vaulted_hypes: Number(buyerProf.vaulted_hypes || 0) + packBonusHypes,
+              })
+              .eq("id", buyerUserId);
+          }
+
+          try {
+            const { data: existingInbox } = await supabase
+              .from("user_hype_box_inbox")
+              .select("id, status, box_snapshot")
+              .eq("user_id", buyerUserId)
+              .order("created_at", { ascending: false })
+              .limit(15);
+
+            const alreadyHasSessionPack = (existingInbox || []).some(
+              (row: any) => row?.box_snapshot?.stripe_session_id === sessionId
+            );
+
+            if (!alreadyHasSessionPack && packRow) {
+              const boxSnap = {
+                title: `⚡ Purchased Pack: ${packRow.title}`,
+                sender_message:
+                  "Thank you for your purchase! Slash open your 3D Foil Booster Pack below.",
+                box_skin: "store_purchase",
+                fixed_booster_pack_id: packRow.id,
+                random_rolls_count: 0,
+                stripe_session_id: sessionId,
+              };
+
+              await supabase.from("user_hype_box_inbox").insert([
+                {
+                  user_id: buyerUserId,
+                  title: `⚡ Purchased Pack: ${packRow.title}`,
+                  sender_message:
+                    "Thank you for your purchase! Slash open your 3D Foil Booster Pack below.",
+                  box_skin: "creator",
+                  box_snapshot: boxSnap,
+                  status: "unopened",
+                },
+              ]);
+            }
+          } catch (inboxErr: any) {
+            console.warn("Optional inbox backup skipped:", inboxErr?.message);
+          }
+        } else {
+          const [{ data: prodRow }, { data: existingProdLedger }] = await Promise.all([
             supabase
               .from("in_app_store_products")
               .select("*")
               .eq("id", productId)
               .maybeSingle(),
-            supabase.from("profiles").select("*").eq("id", buyerUserId).maybeSingle(),
             supabase
               .from("store_payout_ledger")
               .select("id")
@@ -837,111 +1342,164 @@ Deno.serve(async (req: Request) => {
               .maybeSingle(),
           ]);
 
-        if (prodRow && buyerProf) {
-          const skinIds: string[] = Array.isArray(prodRow.card_skin_ids)
-            ? prodRow.card_skin_ids.map(String)
-            : [];
-          let skinUrls: string[] = [];
-          let stampedAutos: string[] = [];
-          if (skinIds.length > 0) {
-            const { data: skinRows } = await supabase
-              .from("card_skins")
-              .select("id, image_url, signature_stamps")
-              .in("id", skinIds);
-            skinUrls = (skinRows || []).map((s: any) => s.image_url).filter(Boolean);
-            stampedAutos = (skinRows || []).flatMap((s: any) =>
-              Array.isArray(s?.signature_stamps)
-                ? s.signature_stamps.map((st: any) => String(st?.creator_name || "").trim()).filter(Boolean)
-                : []
-            );
-          }
-
-          const existingSkins: string[] = Array.isArray(buyerProf.unlocked_skins)
-            ? buyerProf.unlocked_skins.map(String)
-            : [];
-          const nextSkins = Array.from(
-            new Set([...existingSkins, ...skinIds, ...skinUrls].filter(Boolean))
-          );
-
-          const existingAvatars: string[] = Array.isArray(buyerProf.unlocked_avatars)
-            ? buyerProf.unlocked_avatars.map(String)
-            : [];
-          const prodAvatars: string[] = Array.isArray(prodRow.avatar_urls)
-            ? prodRow.avatar_urls.filter(Boolean)
-            : [];
-          const nextAvatars = Array.from(new Set([...existingAvatars, ...prodAvatars]));
-
-          const existingAutos: string[] = Array.isArray(buyerProf.unlocked_autographs)
-            ? buyerProf.unlocked_autographs.map(String)
-            : [];
-          const explicitAutos: string[] = Array.isArray(prodRow.autograph_creators)
-            ? prodRow.autograph_creators.filter(Boolean)
-            : [];
-          const fallbackCommAutos: string[] =
-            explicitAutos.length === 0 && stampedAutos.length === 0 && prodRow.product_type === "bundle"
-              ? (Array.isArray(prodRow.commission_creators) ? prodRow.commission_creators.filter(Boolean) : [])
+          if (prodRow && buyerProf) {
+            const skinIds: string[] = Array.isArray(prodRow.card_skin_ids)
+              ? prodRow.card_skin_ids.map(String)
               : [];
-          const mergedBundleAutos = Array.from(
-            new Set([...explicitAutos, ...stampedAutos, ...fallbackCommAutos].filter(Boolean))
-          );
-          const nextAutos = Array.from(new Set([...existingAutos, ...mergedBundleAutos]));
+            let skinUrls: string[] = [];
+            let stampedAutos: string[] = [];
+            if (skinIds.length > 0) {
+              const { data: skinRows } = await supabase
+                .from("card_skins")
+                .select("id, image_url, signature_stamps")
+                .in("id", skinIds);
+              skinUrls = (skinRows || []).map((s: any) => s.image_url).filter(Boolean);
+              stampedAutos = (skinRows || []).flatMap((s: any) =>
+                Array.isArray(s?.signature_stamps)
+                  ? s.signature_stamps
+                      .map((st: any) => String(st?.creator_name || "").trim())
+                      .filter(Boolean)
+                  : []
+              );
+            }
 
-          const bonusVaulted = !existingLedger ? Number(prodRow.bonus_vaulted_hypes || 0) : 0;
-          const patch: Record<string, any> = {
-            unlocked_skins: nextSkins,
-            unlocked_avatars: nextAvatars,
-            unlocked_autographs: nextAutos,
-            vaulted_hypes: Number(buyerProf.vaulted_hypes || 0) + bonusVaulted,
-          };
-
-          if (prodRow.include_1yr_sub) {
-            patch.is_premium = true;
-            const curActive = Number(
-              buyerProf.hypes_remaining ?? buyerProf.super_hypes_left ?? 3
+            const existingSkins: string[] = Array.isArray(buyerProf.unlocked_skins)
+              ? buyerProf.unlocked_skins.map(String)
+              : [];
+            const nextSkins = Array.from(
+              new Set([...existingSkins, ...skinIds, ...skinUrls].filter(Boolean))
             );
-            patch.hypes_remaining = Math.min(10, Math.max(3, curActive));
-            patch.super_hypes_left = patch.hypes_remaining;
-          }
-          if (skinUrls[0] && !buyerProf.card_skin) patch.card_skin = skinUrls[0];
-          if (prodAvatars[0] && !buyerProf.avatar_url) patch.avatar_url = prodAvatars[0];
 
-          const { error: profErr } = await supabase
-            .from("profiles")
-            .update(patch)
-            .eq("id", buyerUserId);
+            const existingAvatars: string[] = Array.isArray(buyerProf.unlocked_avatars)
+              ? buyerProf.unlocked_avatars.map(String)
+              : [];
+            const prodAvatars: string[] = Array.isArray(prodRow.avatar_urls)
+              ? prodRow.avatar_urls.filter(Boolean)
+              : [];
+            const nextAvatars = Array.from(new Set([...existingAvatars, ...prodAvatars]));
 
-          if (profErr) {
-            console.error("Bundle profile update fallback:", profErr.message);
-            const { unlocked_autographs: _ua, ...safePatch } = patch;
-            await supabase.from("profiles").update(safePatch).eq("id", buyerUserId);
-          }
-
-          if (mergedBundleAutos.length > 0) {
-            const { data: existingSigLogs } = await supabase
-              .from("bingo_signatures_log")
-              .select("creator_name")
-              .eq("user_id", buyerUserId);
-            const loggedLower = new Set(
-              (existingSigLogs || []).map((r: any) => String(r.creator_name || "").trim().toLowerCase())
+            const existingAutos: string[] = Array.isArray(buyerProf.unlocked_autographs)
+              ? buyerProf.unlocked_autographs.map(String)
+              : [];
+            const explicitAutos: string[] = Array.isArray(prodRow.autograph_creators)
+              ? prodRow.autograph_creators.filter(Boolean)
+              : [];
+            const fallbackCommAutos: string[] =
+              explicitAutos.length === 0 &&
+              stampedAutos.length === 0 &&
+              prodRow.product_type === "bundle"
+                ? Array.isArray(prodRow.commission_creators)
+                  ? prodRow.commission_creators.filter(Boolean)
+                  : []
+                : [];
+            const mergedBundleAutos = Array.from(
+              new Set([...explicitAutos, ...stampedAutos, ...fallbackCommAutos].filter(Boolean))
             );
-            for (const cName of mergedBundleAutos) {
-              const cleanC = String(cName).trim();
-              if (cleanC && !loggedLower.has(cleanC.toLowerCase())) {
-                loggedLower.add(cleanC.toLowerCase());
-                await supabase.from("bingo_signatures_log").insert([
-                  {
-                    user_id: buyerUserId,
-                    creator_name: cleanC,
-                    event_name: productTitle || "Annual Collector Bundle",
-                    signature_type: "Standard",
+            const nextAutos = Array.from(new Set([...existingAutos, ...mergedBundleAutos]));
+
+            const existingEds: string[] = Array.isArray(buyerProf.claimed_starter_editions)
+              ? buyerProf.claimed_starter_editions
+                  .map((x: any) => String(x || "").trim().toLowerCase())
+                  .filter(Boolean)
+              : [];
+            const edKey = prodRow.is_starter_bundle
+              ? String(prodRow.starter_edition_key || "starter_v1").trim().toLowerCase()
+              : "";
+            const nextEds = edKey ? Array.from(new Set([...existingEds, edKey])) : existingEds;
+
+            const bonusVaulted = !existingProdLedger
+              ? Number(prodRow.bonus_vaulted_hypes || 0)
+              : 0;
+            const patch: Record<string, any> = {
+              unlocked_skins: nextSkins,
+              unlocked_avatars: nextAvatars,
+              unlocked_autographs: nextAutos,
+              vaulted_hypes: Number(buyerProf.vaulted_hypes || 0) + bonusVaulted,
+              ...(edKey ? { claimed_starter_editions: nextEds } : {}),
+            };
+
+            // Only grant/extend 1-Year PLUS subscription when bought at full non-sub price!
+            if (prodRow.include_1yr_sub && !isPlusCosmeticUpgrade) {
+              patch.is_premium = true;
+              patch.billing_interval = "year";
+              patch.subscription_plan = prodRow.is_starter_bundle ? "starter_bundle" : "annual";
+              patch.subscription_started_at =
+                buyerProf.subscription_started_at || new Date().toISOString();
+              const now = new Date();
+              const baseDate =
+                buyerProf.premium_until && new Date(buyerProf.premium_until) > now
+                  ? new Date(buyerProf.premium_until)
+                  : now;
+              patch.premium_until = new Date(
+                baseDate.getTime() + 365 * 24 * 60 * 60 * 1000
+              ).toISOString();
+              const curActive = Number(
+                buyerProf.hypes_remaining ?? buyerProf.super_hypes_left ?? 3
+              );
+              patch.hypes_remaining = Math.min(10, Math.max(3, curActive));
+              patch.super_hypes_left = patch.hypes_remaining;
+            }
+            if (skinUrls[0] && !buyerProf.card_skin) patch.card_skin = skinUrls[0];
+            if (prodAvatars[0] && !buyerProf.avatar_url) patch.avatar_url = prodAvatars[0];
+
+            const { error: profErr } = await supabase
+              .from("profiles")
+              .update(patch)
+              .eq("id", buyerUserId);
+
+            if (profErr) {
+              const { unlocked_autographs: _ua, ...safePatch } = patch;
+              await supabase.from("profiles").update(safePatch).eq("id", buyerUserId);
+            }
+
+            if (prodRow.booster_pack_id && !existingSessionLedger) {
+              await supabase.from("user_hype_box_inbox").insert([
+                {
+                  user_id: buyerUserId,
+                  title: `🎁 ${productTitle} Booster Pack`,
+                  sender_message: `Included with your ${productTitle} bundle! Unseal to rip your Booster Pack.`,
+                  box_skin: "creator",
+                  status: "unopened",
+                  box_snapshot: {
+                    title: `🎁 ${productTitle} Booster Pack`,
+                    box_skin: "creator",
+                    fixed_booster_pack_id: prodRow.booster_pack_id,
+                    random_rolls_count: 0,
+                    stripe_session_id: sessionId,
                   },
-                ]);
+                },
+              ]);
+            }
+
+            if (mergedBundleAutos.length > 0) {
+              const { data: existingSigLogs } = await supabase
+                .from("bingo_signatures_log")
+                .select("creator_name")
+                .eq("user_id", buyerUserId);
+              const loggedLower = new Set(
+                (existingSigLogs || []).map((r: any) =>
+                  String(r.creator_name || "").trim().toLowerCase()
+                )
+              );
+              for (const cName of mergedBundleAutos) {
+                const cleanC = String(cName).trim();
+                if (cleanC && !loggedLower.has(cleanC.toLowerCase())) {
+                  loggedLower.add(cleanC.toLowerCase());
+                  await supabase.from("bingo_signatures_log").insert([
+                    {
+                      user_id: buyerUserId,
+                      creator_name: cleanC,
+                      event_name: productTitle || "Annual Collector Bundle",
+                      signature_type: "Standard",
+                    },
+                  ]);
+                }
               }
             }
           }
         }
 
-        if (!existingLedger && grossDollars > 0) {
+        if (!existingSessionLedger && grossDollars > 0) {
           await supabase.from("store_payout_ledger").insert([
             {
               stripe_session_id: sessionId,
@@ -972,7 +1530,9 @@ Deno.serve(async (req: Request) => {
         JSON.stringify({
           received: true,
           type: metaType,
+          productType,
           product: productTitle,
+          isPlusCosmeticUpgrade,
           dev_transfer_id: devTransfer?.id ?? null,
           creator_splits: ledgerCreatorSplits,
         }),
@@ -980,9 +1540,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // =========================================================================
     // CASE 2: CREATOR DONATION / TIP & FAN MAIL NOTIFICATION
-    // =========================================================================
     const creatorName = String(metadata.creatorName ?? metadata.creator_name ?? "").trim();
 
     if (metaType === "donation" || metaType === "creator_tip") {
@@ -1073,9 +1631,7 @@ Deno.serve(async (req: Request) => {
                 .ilike("name", targetCreator);
             }
           }
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
 
       const sessionId = String(session.id ?? "tip_" + Date.now());
@@ -1151,28 +1707,41 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // =========================================================================
-    // CASE 3: SATURDAY AM+ SUBSCRIPTION CHECKOUT (INCLUDING 3-DAY FREE TRIAL)
-    // =========================================================================
+    // CASE 3: SATURDAY AM+ SUBSCRIPTION CHECKOUT (INCLUDING 3-DAY FREE TRIAL & UPGRADES)
     const userId = metadata.userId ?? metadata.user_id ?? session.client_reference_id ?? "";
     const referralCode = String(metadata.referralCode ?? "").trim().toUpperCase();
     const subPlan = String(metadata.plan ?? "annual").trim();
+    const billingInterval = String(
+      metadata.billingInterval ?? (subPlan === "monthly" ? "month" : "year")
+    ).trim();
+    const replaceSubId = String(metadata.replaceSubscriptionId ?? "").trim();
     const sessionAmountPaid = Number(session.amount_total ?? 0);
+    const subscriptionId = String(session.subscription ?? "").trim();
+
+    if (replaceSubId && replaceSubId.startsWith("sub_") && replaceSubId !== subscriptionId && stripeSecretKey) {
+      try {
+        await fetch(
+          `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(replaceSubId)}`,
+          {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${stripeSecretKey}` },
+          }
+        );
+      } catch {}
+    }
 
     if (userId && userId !== "guest_checkout") {
-      const isStartingTrial = sessionAmountPaid === 0 && Boolean(referralCode);
+      const isStartingTrial = sessionAmountPaid === 0;
       let trialEndsIso: string | null = null;
       let partnerDisplayName = String(metadata.referralPartnerName ?? "").trim();
 
       if (isStartingTrial) {
         trialEndsIso = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
-        if (session.subscription && stripeSecretKey) {
+        if (subscriptionId && stripeSecretKey) {
           try {
             const subRes = await fetch(
-              `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(
-                String(session.subscription)
-              )}`,
-              { headers: { "Authorization": `Bearer ${stripeSecretKey}` } }
+              `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(subscriptionId)}`,
+              { headers: { Authorization: `Bearer ${stripeSecretKey}` } }
             );
             if (subRes.ok) {
               const subJson = await subRes.json();
@@ -1180,12 +1749,10 @@ Deno.serve(async (req: Request) => {
                 trialEndsIso = new Date(Number(subJson.trial_end) * 1000).toISOString();
               }
             }
-          } catch {
-            // keep 72h fallback
-          }
+          } catch {}
         }
 
-        if (!partnerDisplayName) {
+        if (!partnerDisplayName && referralCode) {
           const resolved = await resolvePartnerByNameOrCode("", referralCode);
           partnerDisplayName = resolved.partnerName || referralCode;
         }
@@ -1194,14 +1761,27 @@ Deno.serve(async (req: Request) => {
       const updatePayload: Record<string, any> = {
         is_premium: true,
         subscription_status: isStartingTrial ? "trialing" : "active",
+        billing_interval: billingInterval === "month" ? "month" : "year",
+        subscription_plan: subPlan,
         trial_ends_at: isStartingTrial ? trialEndsIso : null,
         super_hypes_left: proAllowance,
         hypes_remaining: proAllowance,
         stripe_customer_id: session.customer ? String(session.customer) : undefined,
-        stripe_subscription_id: session.subscription ? String(session.subscription) : undefined,
+        stripe_subscription_id: subscriptionId || undefined,
       };
 
-      if (isStartingTrial) {
+      if (!isStartingTrial) {
+        const { data: existingSubProf } = await supabase
+          .from("profiles")
+          .select("subscription_started_at")
+          .eq("id", userId)
+          .maybeSingle();
+        if (!existingSubProf?.subscription_started_at) {
+          updatePayload.subscription_started_at = new Date().toISOString();
+        }
+      }
+
+      if (isStartingTrial && referralCode) {
         updatePayload.has_used_referral_trial = true;
         updatePayload.trial_referred_by_name = partnerDisplayName || referralCode;
       }
@@ -1212,6 +1792,19 @@ Deno.serve(async (req: Request) => {
       }
 
       await supabase.from("profiles").update(updatePayload).eq("id", userId);
+
+      if (
+        sessionAmountPaid > 0 &&
+        (metadata.includesStarterBundle === "true" || subPlan === "starter_bundle")
+      ) {
+        await deliverStarterHypeBoxOncePaid({
+          userId,
+          subscriptionId: subscriptionId || String(session.id || ""),
+          starterHypeBoxId: metadata.starterHypeBoxId,
+          subPromoCfg,
+          markEditionOwned: true,
+        });
+      }
     }
 
     return new Response(
@@ -1219,7 +1812,7 @@ Deno.serve(async (req: Request) => {
         received: true,
         type: "subscription",
         upgraded_user: userId || null,
-        status: sessionAmountPaid === 0 && referralCode ? "trialing" : "active",
+        status: sessionAmountPaid === 0 ? "trialing" : "active",
       }),
       { status: 200, headers: { "Content-Type": "application/json" } }
     );
@@ -1231,3 +1824,4 @@ Deno.serve(async (req: Request) => {
     });
   }
 });
+// === END OF stripe-webhook ===

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Monitor,
   Smartphone,
@@ -14,10 +14,31 @@ import {
   ArrowDown,
   Crop,
   ArrowRight,
-  Calendar
+  Calendar,
+  Sparkles,
+  Loader2,
+  CheckCircle2,
+  RefreshCw,
+  Power,
+  Move,
+  RotateCcw
 } from 'lucide-react';
 import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
+import {
+  GraphicAssetLibraryPicker,
+  saveGraphicAssetRecord
+} from '../Components/GraphicAssetLibraryPicker';
+import { invalidateHomeHeroCache } from '../MainViews/HomePage';
+import {
+  generateAndSaveSeriesHeroPair,
+  renderSeriesHeroBannerBlob,
+  fetchSeriesHeroRegistry,
+  upsertSeriesHeroRegistryEntries,
+  DEFAULT_RELEASE_HERO_FRAMING,
+  type ReleaseHeroArtFraming,
+  type SeriesReleaseHeroRegistry
+} from '../seriesHeroSync';
 
 const COUNTRY_CODES = [
   { code: 'US', name: 'United States' }, { code: 'GB', name: 'United Kingdom' }, { code: 'JP', name: 'Japan' },
@@ -77,6 +98,28 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
   const [cropImageUrl, setCropImageUrl] = useState<string | null>(null);
   const [cropTarget, setCropTarget] = useState<{ charIndex: number; field: string; altIndex?: number } | null>(null);
 
+  // --- SERIES RELEASE HERO BANNER STUDIO + INTERACTIVE DRAG/ZOOM FRAMING STATE ---
+  const [seriesHeroRegistry, setSeriesHeroRegistry] = useState<SeriesReleaseHeroRegistry>({});
+  const [isBuildingReleaseHero, setIsBuildingReleaseHero] = useState(false);
+  const [batchReleaseProgress, setBatchReleaseProgress] = useState<string | null>(null);
+  const [releaseHeroMode, setReleaseHeroMode] = useState<'series_release_48h' | 'oneshot_release'>(
+    'series_release_48h'
+  );
+
+  const [heroFraming, setHeroFraming] = useState<Required<ReleaseHeroArtFraming>>({
+    ...DEFAULT_RELEASE_HERO_FRAMING
+  });
+  const [hasUnsavedFramingTweak, setHasUnsavedFramingTweak] = useState(false);
+  const [liveDesktopPreviewUrl, setLiveDesktopPreviewUrl] = useState<string | null>(null);
+  const [liveMobilePreviewUrl, setLiveMobilePreviewUrl] = useState<string | null>(null);
+  const dragHeroRef = useRef<{
+    device: 'desktop' | 'mobile';
+    startX: number;
+    startY: number;
+    origPanX: number;
+    origPanY: number;
+  } | null>(null);
+
   const [formData, setFormData] = useState({
     seriesTitle: '',
     bannerUrl: '',
@@ -114,6 +157,19 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
     ],
     characters: [] as any[]
   });
+
+  const refreshHeroRegistry = useCallback(async () => {
+    try {
+      const reg = await fetchSeriesHeroRegistry();
+      setSeriesHeroRegistry(reg || {});
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshHeroRegistry();
+  }, [refreshHeroRegistry]);
 
   useEffect(() => {
     const fetchAllCreators = async () => {
@@ -153,8 +209,20 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
 
   useEffect(() => {
     const fetchSeriesData = async () => {
+      setHasUnsavedFramingTweak(false);
+      setLiveDesktopPreviewUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setLiveMobilePreviewUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+
       if (targetSeries === 'new') {
         setSeriesChapters([]);
+        setReleaseHeroMode('series_release_48h');
+        setHeroFraming({ ...DEFAULT_RELEASE_HERO_FRAMING });
         setFormData({
           seriesTitle: '',
           bannerUrl: '',
@@ -195,6 +263,22 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
       } else {
         const selectedSeries = seriesList.find((s: any) => s.slug === targetSeries);
         if (selectedSeries) {
+          const regEntry = seriesHeroRegistry[String(targetSeries).toLowerCase()];
+          if (regEntry?.mode) {
+            setReleaseHeroMode(regEntry.mode);
+          } else {
+            setReleaseHeroMode(
+              selectedSeries.home_section === 'Completed Runs'
+                ? 'oneshot_release'
+                : 'series_release_48h'
+            );
+          }
+
+          setHeroFraming({
+            ...DEFAULT_RELEASE_HERO_FRAMING,
+            ...(regEntry?.framing || {})
+          });
+
           const { data: creatorData } = await supabase
             .from('series_creators')
             .select('*')
@@ -277,7 +361,347 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
       }
     };
     fetchSeriesData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetSeries, seriesList]);
+
+  // Keep framing synced when seriesHeroRegistry finishes initial load
+  useEffect(() => {
+    if (targetSeries === 'new' || hasUnsavedFramingTweak) return;
+    const regEntry = seriesHeroRegistry[String(targetSeries).toLowerCase()];
+    if (regEntry?.framing) {
+      setHeroFraming({
+        ...DEFAULT_RELEASE_HERO_FRAMING,
+        ...regEntry.framing
+      });
+    }
+  }, [seriesHeroRegistry, targetSeries, hasUnsavedFramingTweak]);
+
+  const resolvedCurrentSlug =
+    targetSeries !== 'new'
+      ? targetSeries
+      : formData.seriesTitle
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '');
+
+  const currentHeroEntry = resolvedCurrentSlug
+    ? seriesHeroRegistry[resolvedCurrentSlug.toLowerCase()]
+    : undefined;
+
+  const buildLiveDraftSeriesObject = useCallback(() => {
+    const titleClean = formData.seriesTitle.trim();
+    const slugToUse =
+      targetSeries !== 'new'
+        ? targetSeries
+        : titleClean
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+    const existingObj = seriesList.find((s: any) => s.slug === slugToUse) || {};
+    return {
+      ...existingObj,
+      slug: slugToUse,
+      title: titleClean,
+      cover_url: formData.bannerUrl || existingObj.cover_url || '',
+      logo_url: formData.logoUrl || existingObj.logo_url || '',
+      character_url: formData.characterUrl || existingObj.character_url || '',
+      creator_name: formData.creators?.[0]?.name || existingObj.creator_name || '',
+      home_section:
+        releaseHeroMode === 'oneshot_release'
+          ? 'Completed Runs'
+          : existingObj.home_section || 'Ongoing'
+    };
+  }, [formData, targetSeries, seriesList, releaseHeroMode]);
+
+  // Live debounced local canvas preview whenever user drags or adjusts zoom/pan sliders!
+  useEffect(() => {
+    if (!hasUnsavedFramingTweak) return;
+    if (!formData.bannerUrl && !formData.characterUrl) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      const draftSeries = buildLiveDraftSeriesObject();
+      const isOneshot = releaseHeroMode === 'oneshot_release';
+      const [pcBlob, mobBlob] = await Promise.all([
+        renderSeriesHeroBannerBlob(draftSeries, 'desktop', {
+          isOneshot,
+          framing: heroFraming
+        }),
+        renderSeriesHeroBannerBlob(draftSeries, 'mobile', {
+          isOneshot,
+          framing: heroFraming
+        })
+      ]);
+      if (cancelled) return;
+      if (pcBlob) {
+        const nextUrl = URL.createObjectURL(pcBlob);
+        setLiveDesktopPreviewUrl(prev => {
+          if (prev) URL.revokeObjectURL(prev);
+          return nextUrl;
+        });
+      }
+      if (mobBlob) {
+        const nextUrl = URL.createObjectURL(mobBlob);
+        setLiveMobilePreviewUrl(prev => {
+          if (prev) URL.revokeObjectURL(prev);
+          return nextUrl;
+        });
+      }
+    }, 110);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    heroFraming,
+    hasUnsavedFramingTweak,
+    formData.bannerUrl,
+    formData.characterUrl,
+    formData.logoUrl,
+    releaseHeroMode,
+    buildLiveDraftSeriesObject
+  ]);
+
+  const updateHeroFramingField = (patch: Partial<ReleaseHeroArtFraming>) => {
+    setHeroFraming(prev => ({ ...prev, ...patch }));
+    setHasUnsavedFramingTweak(true);
+  };
+
+  const handleHeroPreviewPointerDown = (
+    device: 'desktop' | 'mobile',
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    if (!formData.bannerUrl && !formData.characterUrl) return;
+    e.preventDefault();
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {}
+    dragHeroRef.current = {
+      device,
+      startX: e.clientX,
+      startY: e.clientY,
+      origPanX: device === 'desktop' ? heroFraming.pcPanX : heroFraming.mobilePanX,
+      origPanY: device === 'desktop' ? heroFraming.pcPanY : heroFraming.mobilePanY
+    };
+  };
+
+  const handleHeroPreviewPointerMove = (
+    device: 'desktop' | 'mobile',
+    e: React.PointerEvent<HTMLDivElement>
+  ) => {
+    const active = dragHeroRef.current;
+    if (!active || active.device !== device) return;
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+
+    const dxPct = ((e.clientX - active.startX) / rect.width) * 140;
+    const dyPct = ((e.clientY - active.startY) / rect.height) * 140;
+
+    // Dragging image right moves focus left (decreases pan%) so the art follows the cursor naturally
+    const nextX = Math.max(0, Math.min(100, Math.round(active.origPanX - dxPct)));
+    const nextY = Math.max(0, Math.min(100, Math.round(active.origPanY - dyPct)));
+
+    if (device === 'desktop') {
+      updateHeroFramingField({ pcPanX: nextX, pcPanY: nextY });
+    } else {
+      updateHeroFramingField({ mobilePanX: nextX, mobilePanY: nextY });
+    }
+  };
+
+  const handleHeroPreviewPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragHeroRef.current) return;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {}
+    dragHeroRef.current = null;
+  };
+
+  const handleAutoBuildCurrentSeriesReleaseHero = async () => {
+    const titleClean = formData.seriesTitle.trim();
+    if (!titleClean) {
+      return alert('Enter a Series Title above before generating its Release Hero Banner.');
+    }
+    if (!formData.bannerUrl && !formData.characterUrl) {
+      return alert('Upload a Series Hero Banner or Character Render above first.');
+    }
+
+    const liveDraftSeriesObj = buildLiveDraftSeriesObject();
+    const slugToUse = liveDraftSeriesObj.slug;
+
+    setIsBuildingReleaseHero(true);
+    try {
+      const pair = await generateAndSaveSeriesHeroPair(liveDraftSeriesObj, seriesList, {
+        isOneshotOverride: releaseHeroMode === 'oneshot_release',
+        framing: heroFraming
+      });
+      if (!pair) throw new Error('Could not generate PC & Mobile Release Hero pair.');
+
+      const updatedReg = await upsertSeriesHeroRegistryEntries([
+        {
+          seriesSlug: slugToUse,
+          title: titleClean,
+          desktopUrl: pair.desktopUrl,
+          mobileUrl: pair.mobileUrl,
+          mode: releaseHeroMode,
+          enabled: true,
+          isCustomEdited: true,
+          framing: heroFraming,
+          updatedAt: new Date().toISOString()
+        }
+      ]);
+
+      setSeriesHeroRegistry(updatedReg);
+      setHasUnsavedFramingTweak(false);
+      setLiveDesktopPreviewUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      setLiveMobilePreviewUrl(prev => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
+      invalidateHomeHeroCache();
+      window.dispatchEvent(new Event('seriesUpdated'));
+      alert(
+        `Synced PC (3:1) & Mobile (2:3) Release Hero Banners for "${titleClean}"! They will automatically display on the Homepage Hero Carousel for 24 hours whenever a new chapter drops (${
+          releaseHeroMode === 'oneshot_release'
+            ? 'One-Shot Wednesday / Debut'
+            : '24h New Chapter Auto-Sync'
+        }).`
+      );
+    } catch (err: any) {
+      alert('Error generating Release Hero Banner: ' + (err?.message || 'Please try again.'));
+    } finally {
+      setIsBuildingReleaseHero(false);
+    }
+  };
+
+  const handleSetCustomReleaseHeroUrl = async (device: 'desktop' | 'mobile', newUrl: string) => {
+    const titleClean = formData.seriesTitle.trim();
+    if (!titleClean || !resolvedCurrentSlug) {
+      return alert('Select a series or enter a Series Title first.');
+    }
+    const existing = seriesHeroRegistry[resolvedCurrentSlug.toLowerCase()];
+    const desktopUrl = device === 'desktop' ? newUrl : existing?.desktopUrl || newUrl;
+    const mobileUrl = device === 'mobile' ? newUrl : existing?.mobileUrl || newUrl;
+
+    const updatedReg = await upsertSeriesHeroRegistryEntries([
+      {
+        seriesSlug: resolvedCurrentSlug,
+        title: titleClean,
+        desktopUrl,
+        mobileUrl,
+        mode: releaseHeroMode,
+        enabled: existing?.enabled !== false,
+        isCustomEdited: true,
+        framing: heroFraming,
+        updatedAt: new Date().toISOString()
+      }
+    ]);
+    setSeriesHeroRegistry(updatedReg);
+    invalidateHomeHeroCache();
+    window.dispatchEvent(new Event('seriesUpdated'));
+
+    saveGraphicAssetRecord({
+      title: `${titleClean} — ${
+        device === 'desktop' ? 'Release PC Hero (3:1)' : 'Release Mobile Hero (2:3)'
+      }`,
+      category: device === 'desktop' ? 'home_banner_desktop' : 'home_banner_mobile',
+      image_url: newUrl
+    }).catch(() => {});
+  };
+
+  const handleToggleReleaseHeroEnabled = async () => {
+    if (!resolvedCurrentSlug || !currentHeroEntry) return;
+    const nextEnabled = currentHeroEntry.enabled === false;
+    const updatedReg = await upsertSeriesHeroRegistryEntries([
+      {
+        ...currentHeroEntry,
+        seriesSlug: resolvedCurrentSlug,
+        mode: releaseHeroMode,
+        enabled: nextEnabled,
+        updatedAt: new Date().toISOString()
+      }
+    ]);
+    setSeriesHeroRegistry(updatedReg);
+    invalidateHomeHeroCache();
+    window.dispatchEvent(new Event('seriesUpdated'));
+  };
+
+  const handleChangeReleaseHeroMode = async (
+    nextMode: 'series_release_48h' | 'oneshot_release'
+  ) => {
+    setReleaseHeroMode(nextMode);
+    if (!resolvedCurrentSlug || !currentHeroEntry) return;
+    const updatedReg = await upsertSeriesHeroRegistryEntries([
+      {
+        ...currentHeroEntry,
+        seriesSlug: resolvedCurrentSlug,
+        mode: nextMode,
+        updatedAt: new Date().toISOString()
+      }
+    ]);
+    setSeriesHeroRegistry(updatedReg);
+    invalidateHomeHeroCache();
+    window.dispatchEvent(new Event('seriesUpdated'));
+  };
+
+  const handleBatchBuildMissingSeriesReleaseHeroes = async () => {
+    const latestReg = await fetchSeriesHeroRegistry();
+    setSeriesHeroRegistry(latestReg);
+    const allVisible = (seriesList || []).filter(
+      (s: any) => !s.is_hidden && Boolean(s.cover_url || s.character_url)
+    );
+    const missing = allVisible.filter((s: any) => {
+      const ex = latestReg[String(s.slug || '').toLowerCase()];
+      return !ex || !ex.desktopUrl || !ex.mobileUrl;
+    });
+
+    if (missing.length === 0) {
+      return alert(
+        `All ${allVisible.length} visible series already have synced PC & Mobile Release Hero Banners! Select any series above to drag-reposition or customize it.`
+      );
+    }
+
+    if (
+      !window.confirm(
+        `Auto-build PC & Mobile Release Hero Banners for ${missing.length} missing series (existing custom banners remain untouched)?`
+      )
+    ) {
+      return;
+    }
+
+    setBatchReleaseProgress(`0 / ${missing.length}`);
+    try {
+      const entriesToSave: any[] = [];
+      for (let i = 0; i < missing.length; i++) {
+        const s = missing[i];
+        setBatchReleaseProgress(`${i + 1} / ${missing.length}: ${s.title}`);
+        const uploaded = await generateAndSaveSeriesHeroPair(s, allVisible);
+        if (uploaded) {
+          entriesToSave.push({
+            seriesSlug: s.slug,
+            title: s.title || s.slug,
+            desktopUrl: uploaded.desktopUrl,
+            mobileUrl: uploaded.mobileUrl,
+            mode: uploaded.isOneshot ? 'oneshot_release' : 'series_release_48h',
+            enabled: true,
+            updatedAt: new Date().toISOString()
+          });
+        }
+      }
+      if (entriesToSave.length > 0) {
+        const updatedReg = await upsertSeriesHeroRegistryEntries(entriesToSave);
+        setSeriesHeroRegistry(updatedReg);
+        invalidateHomeHeroCache();
+        window.dispatchEvent(new Event('seriesUpdated'));
+      }
+      alert(`Built & synced ${entriesToSave.length} Series Release Hero Banner pairs!`);
+    } finally {
+      setBatchReleaseProgress(null);
+    }
+  };
 
   const handleInputChange = (field: any, value: any) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -404,8 +828,6 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
       const activeSlug = targetSeries === 'new' ? slug : targetSeries;
       const primaryCreator = formData.creators[0];
 
-      // Strictly preserve existing publishing & scheduling fields from Supabase!
-      // Brand-new series default to hidden (unpublished draft) until published in Release Scheduler.
       const existingSeriesObj = seriesList.find((s: any) => s.slug === activeSlug);
       const preservedHomeSection = existingSeriesObj ? existingSeriesObj.home_section ?? null : null;
       const preservedIsHidden = existingSeriesObj ? Boolean(existingSeriesObj.is_hidden) : true;
@@ -449,7 +871,6 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
 
       if (seriesError) throw seriesError;
 
-      // Preserve existing creator created_at timestamps
       const { data: prevCreatorRows } = await supabase
         .from('series_creators')
         .select('name, created_at')
@@ -489,7 +910,6 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
       );
       if (insertError) throw insertError;
 
-      // Preserve existing character IDs and created_at timestamps
       const { data: existingCharRows } = await supabase
         .from('series_characters')
         .select('id, created_at')
@@ -555,10 +975,10 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
       if (targetSeries === 'new') {
         setTargetSeries(activeSlug);
         alert(
-          `SUCCESS! "${formData.seriesTitle}" created as an unpublished draft. When you are ready to launch or schedule it, open the Release Scheduler tab!`
+          `SUCCESS! "${formData.seriesTitle}" created as an unpublished draft. You can also auto-build its Homepage Release Hero Banner below before scheduling launch in Release Scheduler!`
         );
       } else {
-        alert(`SUCCESS! Series details, creators, and characters saved.`);
+        alert('SUCCESS! Series details, creators, and characters saved.');
       }
       if (setIsDirty) setIsDirty(false);
     } catch (error: any) {
@@ -634,6 +1054,9 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
     }
   };
 
+  const shownDesktopHeroUrl = liveDesktopPreviewUrl || currentHeroEntry?.desktopUrl || '';
+  const shownMobileHeroUrl = liveMobilePreviewUrl || currentHeroEntry?.mobileUrl || '';
+
   return (
     <div className="space-y-6 animate-fade-in-up pb-32 relative">
       {/* 1. Character Headshot Crop Modal */}
@@ -678,7 +1101,7 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
         />
       )}
 
-      {/* 2. Visual Drag/Zoom Crop Window for Hero Banner (Desktop / Mobile) */}
+      {/* 2. Visual Drag/Zoom Crop Window for Detail Page Hero Banner */}
       {bannerCropper && bannerCropper.isOpen && formData.bannerUrl && ThumbnailCropperModal && (
         <ThumbnailCropperModal
           imageUrl={formData.bannerUrl}
@@ -705,7 +1128,7 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
       <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-xl flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="flex-1">
           <label className="block text-[10px] font-bold text-[#fe9a00] uppercase mb-2">
-            Select Series to Edit (Content, Creators &amp; Characters)
+            Select Series to Edit (Content, Release Hero Banner, Creators &amp; Characters)
           </label>
           <select
             value={targetSeries}
@@ -779,10 +1202,12 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
           </div>
         </div>
 
-        {/* HERO BANNER SECTION */}
+        {/* SERIES DETAIL PAGE HERO BANNER SECTION */}
         <div className="border-b border-zinc-800 pb-6">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="font-bold text-[#fe9a00] uppercase text-xs">Series Hero Banner</h3>
+            <h3 className="font-bold text-[#fe9a00] uppercase text-xs">
+              Series Detail Page Banner Art
+            </h3>
             {formData.bannerUrl && (
               <button
                 type="button"
@@ -809,7 +1234,7 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
                 <div className="flex items-center gap-2">
                   <Crop className="w-4 h-4 text-[#fe9a00]" />
                   <span className="text-[11px] font-black text-white uppercase tracking-wider">
-                    Crop &amp; Position Framing
+                    Crop &amp; Position Framing (Series Page Header)
                   </span>
                 </div>
 
@@ -1094,6 +1519,392 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
           </div>
         </div>
 
+        {/* ===================================================================
+            SERIES RELEASE HERO BANNER STUDIO (WITH INTERACTIVE DRAG & ZOOM!)
+            Auto-displays for 24h on New Chapter Drops or One-Shot Wednesdays
+        =================================================================== */}
+        <div className="bg-gradient-to-r from-zinc-950 via-black to-amber-950/25 border-2 border-[#fe9a00]/75 rounded-2xl p-5 space-y-4 shadow-[0_0_25px_rgba(254,154,0,0.14)]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-zinc-800 pb-3.5">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 fill-[#fe9a00]" /> Homepage Series Release Hero Banner (Auto-Syncs w/ Release Scheduler)
+                </span>
+                {hasUnsavedFramingTweak ? (
+                  <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-[#fe9a00] text-[#fe9a00] text-[8.5px] font-black uppercase animate-pulse">
+                    Unsaved Framing Tweak — Click Save &amp; Sync Hero Pair →
+                  </span>
+                ) : currentHeroEntry?.desktopUrl ? (
+                  <span
+                    className={`px-2 py-0.5 rounded text-[8.5px] font-black uppercase ${
+                      currentHeroEntry.enabled !== false
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/50'
+                        : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
+                    }`}
+                  >
+                    {currentHeroEntry.enabled !== false ? '✓ Synced in Cloud Registry' : 'Paused'}
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded bg-amber-950/80 border border-amber-500/40 text-amber-300 text-[8.5px] font-black uppercase">
+                    Not Built Yet
+                  </span>
+                )}
+              </div>
+              <p className="text-[11px] font-bold text-zinc-400 mt-1">
+                <strong className="text-amber-300">Drag directly on either preview</strong> (or use the Pan/Zoom sliders below) to reposition the art inside the Desktop (`3:1`) or Mobile (`2:3`) frame, then click <strong className="text-white">Save &amp; Rebuild Release Hero Pair</strong>!
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {currentHeroEntry && (
+                <button
+                  type="button"
+                  onClick={handleToggleReleaseHeroEnabled}
+                  className={`px-3 py-2 rounded-xl text-[9.5px] font-black uppercase tracking-wider flex items-center gap-1.5 border cursor-pointer ${
+                    currentHeroEntry.enabled !== false
+                      ? 'bg-zinc-900 hover:bg-red-950 text-zinc-300 hover:text-red-300 border-zinc-700'
+                      : 'bg-emerald-500 hover:bg-emerald-400 text-black border-emerald-400'
+                  }`}
+                >
+                  <Power className="w-3.5 h-3.5" />
+                  {currentHeroEntry.enabled !== false ? 'Pause Auto-Hero' : 'Enable Auto-Hero'}
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={isBuildingReleaseHero || Boolean(batchReleaseProgress)}
+                onClick={handleAutoBuildCurrentSeriesReleaseHero}
+                className={`px-4 py-2.5 rounded-xl font-black uppercase tracking-wider text-[10px] flex items-center gap-1.5 cursor-pointer shadow-[0_0_20px_rgba(254,154,0,0.35)] disabled:opacity-45 ${
+                  hasUnsavedFramingTweak
+                    ? 'bg-emerald-400 hover:bg-white text-black ring-2 ring-white'
+                    : 'bg-[#fe9a00] hover:bg-white text-black'
+                }`}
+              >
+                {isBuildingReleaseHero ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving &amp; Building...
+                  </>
+                ) : hasUnsavedFramingTweak ? (
+                  <>
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Save &amp; Rebuild Release Hero Pair
+                  </>
+                ) : currentHeroEntry?.desktopUrl ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5" /> Rebuild Release Hero Pair
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5 fill-black" /> + Auto-Build Release Hero Pair
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Release Trigger Mode Selector + Batch Missing Sync */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[9.5px] font-black uppercase tracking-wider text-zinc-400">
+                Homepage Auto-Display Trigger:
+              </span>
+              <button
+                type="button"
+                onClick={() => handleChangeReleaseHeroMode('series_release_48h')}
+                className={`px-3 py-1.5 rounded-lg text-[9.5px] font-black uppercase border cursor-pointer ${
+                  releaseHeroMode === 'series_release_48h'
+                    ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                    : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white'
+                }`}
+              >
+                ⚡ 24h New Chapter Drop (Auto-Clears Next Day)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeReleaseHeroMode('oneshot_release')}
+                className={`px-3 py-1.5 rounded-lg text-[9.5px] font-black uppercase border cursor-pointer ${
+                  releaseHeroMode === 'oneshot_release'
+                    ? 'bg-purple-400 text-black border-purple-300'
+                    : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white'
+                }`}
+              >
+                🌟 One-Shot Wednesday / Debut Feature
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={Boolean(batchReleaseProgress)}
+              onClick={handleBatchBuildMissingSeriesReleaseHeroes}
+              className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[9px] font-black uppercase text-amber-300 cursor-pointer shrink-0"
+            >
+              {batchReleaseProgress
+                ? `Syncing ${batchReleaseProgress}...`
+                : `🛡️ Batch-Build Missing Series (${Object.keys(seriesHeroRegistry).length} Synced)`}
+            </button>
+          </div>
+
+          {/* Interactive Drag-to-Position Previews + Pan/Zoom Sliders for PC (3:1) & Mobile (2:3) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-1 items-start">
+            {/* DESKTOP (3:1) PREVIEW + FRAMING CONTROLS */}
+            <div className="lg:col-span-7 bg-black border border-zinc-800 rounded-xl p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9.5px] font-black uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                  <Monitor className="w-3.5 h-3.5 text-[#fe9a00]" /> Desktop Release Hero (3:1 • 1800×600)
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[8.5px] font-black uppercase text-[#fe9a00] flex items-center gap-1">
+                    <Move className="w-3 h-3" /> Drag Art to Position
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateHeroFramingField({
+                        pcPanX: DEFAULT_RELEASE_HERO_FRAMING.pcPanX,
+                        pcPanY: DEFAULT_RELEASE_HERO_FRAMING.pcPanY,
+                        pcZoom: DEFAULT_RELEASE_HERO_FRAMING.pcZoom
+                      })
+                    }
+                    className="text-[8.5px] font-black uppercase text-zinc-400 hover:text-white inline-flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" /> Reset
+                  </button>
+                </div>
+              </div>
+
+              {shownDesktopHeroUrl ? (
+                <div
+                  onPointerDown={e => handleHeroPreviewPointerDown('desktop', e)}
+                  onPointerMove={e => handleHeroPreviewPointerMove('desktop', e)}
+                  onPointerUp={handleHeroPreviewPointerUp}
+                  onPointerCancel={handleHeroPreviewPointerUp}
+                  style={{ touchAction: 'none' }}
+                  title="Drag left/right/up/down to reposition Desktop artwork"
+                  className="relative w-full aspect-[3/1] rounded-lg border border-zinc-700 hover:border-[#fe9a00] overflow-hidden cursor-grab active:cursor-grabbing select-none group"
+                >
+                  <img
+                    src={shownDesktopHeroUrl}
+                    alt="Desktop Release Hero"
+                    draggable={false}
+                    className="w-full h-full object-cover pointer-events-none"
+                  />
+                  <span className="absolute top-2 right-2 px-2 py-0.5 rounded bg-black/80 border border-zinc-700 text-[8px] font-black uppercase text-amber-300 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                    ✋ Drag to Pan • X:{heroFraming.pcPanX}% Y:{heroFraming.pcPanY}%
+                  </span>
+                </div>
+              ) : (
+                <div className="w-full aspect-[3/1] rounded-lg border border-dashed border-zinc-800 bg-zinc-950 flex items-center justify-center text-[10px] font-bold text-zinc-500 px-4 text-center">
+                  Click &ldquo;+ Auto-Build Release Hero Pair&rdquo; above (or tweak a slider below) to preview Desktop 3:1
+                </div>
+              )}
+
+              {/* Desktop Fine-Tune Sliders */}
+              <div className="grid grid-cols-3 gap-2.5 bg-zinc-950 border border-zinc-800/90 rounded-lg p-2.5">
+                <div>
+                  <div className="flex justify-between text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                    <span>Pan X</span>
+                    <span className="text-[#fe9a00]">{heroFraming.pcPanX}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={heroFraming.pcPanX}
+                    onChange={e => updateHeroFramingField({ pcPanX: Number(e.target.value) })}
+                    className="w-full accent-[#fe9a00] cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                    <span>Pan Y</span>
+                    <span className="text-[#fe9a00]">{heroFraming.pcPanY}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={heroFraming.pcPanY}
+                    onChange={e => updateHeroFramingField({ pcPanY: Number(e.target.value) })}
+                    className="w-full accent-[#fe9a00] cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <div className="flex justify-between text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                    <span>Zoom</span>
+                    <span className="text-[#fe9a00]">{heroFraming.pcZoom}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={75}
+                    max={220}
+                    value={heroFraming.pcZoom}
+                    onChange={e => updateHeroFramingField({ pcZoom: Number(e.target.value) })}
+                    className="w-full accent-[#fe9a00] cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              <GraphicAssetLibraryPicker
+                defaultCategory="home_banner_desktop"
+                buttonLabel="Choose Custom PC Hero from Graphic Library"
+                compact
+                currentUrl={currentHeroEntry?.desktopUrl}
+                onSelect={url => handleSetCustomReleaseHeroUrl('desktop', url)}
+              />
+              <Dropzone
+                label={
+                  currentHeroEntry?.desktopUrl
+                    ? 'Upload Custom PC Release Hero (3:1)'
+                    : '+ Upload Custom PC Release Hero (3:1)'
+                }
+                height="p-2.5"
+                folderPath="hero-banners"
+                onUploadComplete={(url: string) => handleSetCustomReleaseHeroUrl('desktop', url)}
+              />
+            </div>
+
+            {/* MOBILE (2:3) PREVIEW + INTERACTIVE DRAG & ZOOM CONTROLS */}
+            <div className="lg:col-span-5 bg-black border border-zinc-800 rounded-xl p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[9.5px] font-black uppercase tracking-wider text-zinc-300 flex items-center gap-1.5">
+                  <Smartphone className="w-3.5 h-3.5 text-[#fe9a00]" /> Mobile Release Hero (2:3 • 900×1350)
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[8.5px] font-black uppercase text-[#fe9a00] flex items-center gap-1">
+                    <Move className="w-3 h-3" /> Drag Art
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateHeroFramingField({
+                        mobilePanX: DEFAULT_RELEASE_HERO_FRAMING.mobilePanX,
+                        mobilePanY: DEFAULT_RELEASE_HERO_FRAMING.mobilePanY,
+                        mobileZoom: DEFAULT_RELEASE_HERO_FRAMING.mobileZoom,
+                        forceCoverOnlyOnMobile: false
+                      })
+                    }
+                    className="text-[8.5px] font-black uppercase text-zinc-400 hover:text-white inline-flex items-center gap-0.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" /> Reset
+                  </button>
+                </div>
+              </div>
+
+              {shownMobileHeroUrl ? (
+                <div
+                  onPointerDown={e => handleHeroPreviewPointerDown('mobile', e)}
+                  onPointerMove={e => handleHeroPreviewPointerMove('mobile', e)}
+                  onPointerUp={handleHeroPreviewPointerUp}
+                  onPointerCancel={handleHeroPreviewPointerUp}
+                  style={{ touchAction: 'none' }}
+                  title="Drag left/right/up/down to bring characters cleanly into the Mobile frame"
+                  className="relative w-44 sm:w-48 aspect-[2/3] rounded-xl border border-zinc-700 hover:border-[#fe9a00] overflow-hidden mx-auto cursor-grab active:cursor-grabbing select-none group shadow-xl"
+                >
+                  <img
+                    src={shownMobileHeroUrl}
+                    alt="Mobile Release Hero"
+                    draggable={false}
+                    className="w-full h-full object-cover pointer-events-none"
+                  />
+                  <span className="absolute top-2 inset-x-2 py-0.5 rounded bg-black/85 border border-zinc-700 text-[7.5px] font-black uppercase text-amber-300 text-center opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                    ✋ Drag Art • X:{heroFraming.mobilePanX}% Y:{heroFraming.mobilePanY}%
+                  </span>
+                </div>
+              ) : (
+                <div className="w-40 aspect-[2/3] rounded-xl border border-dashed border-zinc-800 bg-zinc-950 flex items-center justify-center text-[9px] font-bold text-zinc-500 px-3 text-center mx-auto">
+                  2:3 Mobile Release Hero
+                </div>
+              )}
+
+              {/* Mobile Fine-Tune Pan/Zoom Sliders + Cover-Only Toggle */}
+              <div className="bg-zinc-950 border border-zinc-800/90 rounded-lg p-2.5 space-y-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <div className="flex justify-between text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                      <span>Pan X</span>
+                      <span className="text-[#fe9a00]">{heroFraming.mobilePanX}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={heroFraming.mobilePanX}
+                      onChange={e =>
+                        updateHeroFramingField({ mobilePanX: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#fe9a00] cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                      <span>Pan Y</span>
+                      <span className="text-[#fe9a00]">{heroFraming.mobilePanY}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={heroFraming.mobilePanY}
+                      onChange={e =>
+                        updateHeroFramingField({ mobilePanY: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#fe9a00] cursor-pointer"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex justify-between text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                      <span>Zoom</span>
+                      <span className="text-[#fe9a00]">{heroFraming.mobileZoom}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={70}
+                      max={220}
+                      value={heroFraming.mobileZoom}
+                      onChange={e =>
+                        updateHeroFramingField({ mobileZoom: Number(e.target.value) })
+                      }
+                      className="w-full accent-[#fe9a00] cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center justify-between gap-2 pt-1 border-t border-zinc-800/80 text-[8.5px] font-black uppercase text-zinc-300 cursor-pointer">
+                  <span>Use Banner Art Only (Skip Character Cutout Overlay)</span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(heroFraming.forceCoverOnlyOnMobile)}
+                    onChange={e =>
+                      updateHeroFramingField({ forceCoverOnlyOnMobile: e.target.checked })
+                    }
+                    className="accent-[#fe9a00] w-3.5 h-3.5 cursor-pointer"
+                  />
+                </label>
+              </div>
+
+              <div className="space-y-2">
+                <GraphicAssetLibraryPicker
+                  defaultCategory="home_banner_mobile"
+                  buttonLabel="Choose Mobile Hero from Library"
+                  compact
+                  currentUrl={currentHeroEntry?.mobileUrl}
+                  onSelect={url => handleSetCustomReleaseHeroUrl('mobile', url)}
+                />
+                <Dropzone
+                  label={
+                    currentHeroEntry?.mobileUrl
+                      ? 'Upload Custom Mobile (2:3)'
+                      : '+ Upload Mobile (2:3)'
+                  }
+                  height="p-2.5"
+                  folderPath="hero-banners"
+                  onUploadComplete={(url: string) => handleSetCustomReleaseHeroUrl('mobile', url)}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div>
           <label className="block text-[10px] font-bold text-zinc-400 uppercase mb-2">Synopsis</label>
           <textarea
@@ -1147,6 +1958,7 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
                 </button>
               )}
               <button
+                type="button"
                 onClick={() => {
                   if (
                     formData.creators.length > 1 &&
@@ -1447,6 +2259,7 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
               </p>
             </div>
             <button
+              type="button"
               onClick={handleAddCharacter}
               className="bg-zinc-800 hover:bg-[#fe9a00] hover:text-black text-white px-4 py-2 rounded text-[10px] font-black uppercase tracking-widest transition-colors flex items-center gap-2 cursor-pointer"
             >
@@ -1470,6 +2283,7 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
                     <div className="flex items-center gap-4">
                       <div className="flex items-center gap-2 mr-2">
                         <button
+                          type="button"
                           onClick={e => moveCharacter(i, 'up', e)}
                           className="p-1 hover:bg-zinc-800 rounded text-zinc-500 hover:text-white transition-colors cursor-pointer"
                           disabled={i === 0}
@@ -1477,6 +2291,7 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
                           <ArrowUp className="w-4 h-4" />
                         </button>
                         <button
+                          type="button"
                           onClick={e => moveCharacter(i, 'down', e)}
                           className="p-1 hover:bg-zinc-800 rounded text-zinc-500 hover:text-white transition-colors cursor-pointer"
                           disabled={i === formData.characters.length - 1}
@@ -1886,6 +2701,7 @@ export const SeriesEditor = ({ Dropzone, ThumbnailCropperModal, setIsDirty }: an
                       </div>
 
                       <button
+                        type="button"
                         onClick={() => {
                           if (window.confirm('Remove character?')) {
                             const nc = [...formData.characters];

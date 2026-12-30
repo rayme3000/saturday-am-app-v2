@@ -1,0 +1,83 @@
+=== QUEUED & RECENT (LAST 48H) CHAPTERS AS OF 2026-12-04T21:57:25.891Z ===
+
+[apple-black] (14 chapters):
+  Ch.29 "Doomsday Clock" | pub=true | EST=Sat, Dec 5, 2026, 9:00 AM | raw=2026-12-05T14:00:00+00:00
+  Ch.30 "Deity" | pub=true | EST=Sat, Dec 12, 2026, 9:00 AM | raw=2026-12-12T14:00:00+00:00
+  Ch.31 "Scorcher" | pub=true | EST=Sat, Dec 19, 2026, 9:00 AM | raw=2026-12-19T14:00:00+00:00
+  Ch.32 "Ascend" | pub=true | EST=Sat, Dec 26, 2026, 9:00 AM | raw=2026-12-26T14:00:00+00:00
+  Ch.33 "The Usual Suspects" | pub=true | EST=Sat, Jan 2, 2027, 9:00 AM | raw=2027-01-02T14:00:00+00:00
+  Ch.34 "Sun and Moon" | pub=true | EST=Sat, Jan 9, 2027, 9:00 AM | raw=2027-01-09T14:00:00+00:00
+  Ch.35 "A Rush of Blood to the Heart" | pub=true | EST=Sat, Jan 16, 2027, 9:00 AM | raw=2027-01-16T14:00:00+00:00
+  Ch.36 "The Dreamer's Club" | pub=true | EST=Sat, Jan 23, 2027, 9:00 AM | raw=2027-01-23T14:00:00+00:00
+  Ch.37 "Goof" | pub=true | EST=Sat, Jan 30, 2027, 9:00 AM | raw=2027-01-30T14:00:00+00:00
+  Ch.38 "Abre Los Ojos" | pub=true | EST=Sat, Feb 6, 2027, 9:00 AM | raw=2027-02-06T14:00:00+00:00
+  Ch.39 "Nevermind" | pub=true | EST=Sat, Feb 13, 2027, 9:00 AM | raw=2027-02-13T14:00:00+00:00
+  Ch.40 "Chapter 40" | pub=true | EST=Sat, Feb 20, 2027, 9:00 AM | raw=2027-02-20T14:00:00+00:00
+  Ch.41 "Rumble Trials" | pub=true | EST=Sat, Feb 27, 2027, 9:00 AM | raw=2027-02-27T14:00:00+00:00
+  Ch.42 "Siren Odyssey" | pub=true | EST=Sat, Mar 6, 2027, 9:00 AM | raw=2027-03-06T14:00:00+00:00
+
+[clock-striker] (4 chapters):
+  Ch.27 "Chloe and the Next Century" | pub=true | EST=Sat, Dec 12, 2026, 9:00 AM | raw=2026-12-12T14:00:00+00:00
+  Ch.28 "We All Saw It, Right?" | pub=true | EST=Sat, Dec 26, 2026, 9:00 AM | raw=2026-12-26T14:00:00+00:00
+  Ch.29 "Who's Hacking Whom?" | pub=true | EST=Sat, Jan 9, 2027, 9:00 AM | raw=2027-01-09T14:00:00+00:00
+  Ch.30 "Operation Rescue Begins" | pub=true | EST=Sat, Jan 23, 2027, 9:00 AM | raw=2027-01-23T14:00:00+00:00
+
+[hammer] (20 chapters):
+  Ch.25 "Give Me My Bag Back " | pub=true | EST=Mon, Dec 7, 2026, 9:00 AM | raw=2026-12-07T14:00:00+00:00
+  Ch.26 "Believe You Can Win" | pub=true | EST=Mon, Dec 14, 2026, 9:00 AM | raw=2026-12-14T14:00:00+00:00
+  Ch.27 "You Were Supposed To..." | pub=true | EST=Mon, Dec 21, 2026, 9:00 AM | raw=2026-12-21T14:00:00+00:00
+  Ch.28 "You Are Under Arrest!" | pub=true | EST=Mon, Dec 28, 2026, 9:00 AM | raw=2026-12-28T14:00:00+00:00
+  Ch.29 "The Bird Kingdom" | pub=true | EST=Mon, Jan 4, 2027, 9:00 AM | raw=2027-01-04T14:00:00+00:00
+  Ch.30 ""No Humans" Law" | pub=true | EST=Mon, Jan 11, 2027, 9:00 AM | raw=2027-01-11T14:00:00+00:00
+  Ch.31 "Z Energy" | pub=true | EST=Mon, Jan 18, 2027, 9:00 AM | raw=2027-01-18T14:00:00+00:00
+  Ch.32 ""No Defeathereds" Law" | pub=true | EST=Mon, Jan 25, 2027, 9:00 AM | raw=2027-01-25T14:00:00+00:00
+  Ch.33 "The Treasure Room" | pub=true | EST=Mon, Feb 1, 2027, 9:00 AM | raw=2027-02-01T14:00:00+00:00
+  Ch.34 "Imprisoned " | pub=true | EST=Mon, Feb 8, 2027, 9:00 AM | raw=2027-02-08T14:00:00+00:00
+  Ch.35 "The Night Before" | pub=true | EST=Mon, Feb 15, 2027, 9:00 AM | raw=2027-02-15T14:00:00+00:00
+  Ch.36 "I Choose..." | pub=true | EST=Mon, Feb 22, 2027, 9:00 AM | raw=2027-02-22T14:00:00+00:00
+  Ch.37 "Hammer Legs!" | pub=true | EST=Mon, Mar 1, 2027, 9:00 AM | raw=2027-03-01T14:00:00+00:00
+  Ch.38 "King Crow" | pub=true | EST=Mon, Mar 8, 2027, 9:00 AM | raw=2027-03-08T14:00:00+00:00
+  Ch.39 "I Won't Miss!" | pub=true | EST=Mon, Mar 15, 2027, 10:00 AM | raw=2027-03-15T14:00:00+00:00
+  Ch.40 "King Kamaal" | pub=true | EST=Mon, Mar 22, 2027, 10:00 AM | raw=2027-03-22T14:00:00+00:00
+  Ch.41 "Return" | pub=true | EST=Mon, Mar 29, 2027, 10:00 AM | raw=2027-03-29T14:00:00+00:00
+  Ch.42 "The Prison Kingdom" | pub=true | EST=Mon, Apr 5, 2027, 10:00 AM | raw=2027-04-05T14:00:00+00:00
+  Ch.43 "Warden Concrete" | pub=true | EST=Mon, Apr 12, 2027, 10:00 AM | raw=2027-04-12T14:00:00+00:00
+  Ch.44 "You're a Swirl?!" | pub=true | EST=Mon, Apr 19, 2027, 10:00 AM | raw=2027-04-19T14:00:00+00:00
+
+[spoon-remastered] (2 chapters):
+  Ch.2 "Unbiased Sympathy" | pub=true | EST=Sat, Dec 5, 2026, 9:00 AM | raw=2026-12-05T14:00:00+00:00
+  Ch.3 "Princess in the Tower" | pub=true | EST=Sat, Dec 12, 2026, 9:00 AM | raw=2026-12-12T14:00:00+00:00
+
+[spoon-zero] (29 chapters):
+  Ch.57 "Arlen Merulean" | pub=true | EST=Sat, Dec 5, 2026, 9:00 AM | raw=2026-12-05T14:00:00+00:00
+  Ch.58 "The King's Hall" | pub=true | EST=Sat, Dec 12, 2026, 9:00 AM | raw=2026-12-12T14:00:00+00:00
+  Ch.59 "All Hail the Elves" | pub=true | EST=Sat, Dec 19, 2026, 9:00 AM | raw=2026-12-19T14:00:00+00:00
+  Ch.60 "You Can See Me?" | pub=true | EST=Sat, Dec 26, 2026, 9:00 AM | raw=2026-12-26T14:00:00+00:00
+  Ch.61 "No More Politics" | pub=true | EST=Sat, Jan 2, 2027, 9:00 AM | raw=2027-01-02T14:00:00+00:00
+  Ch.62 "Family Duty" | pub=true | EST=Sat, Jan 9, 2027, 9:00 AM | raw=2027-01-09T14:00:00+00:00
+  Ch.63 "Incongruous Seal" | pub=true | EST=Sat, Jan 16, 2027, 9:00 AM | raw=2027-01-16T14:00:00+00:00
+  Ch.64 "Left Behind" | pub=true | EST=Sat, Jan 23, 2027, 9:00 AM | raw=2027-01-23T14:00:00+00:00
+  Ch.65 "Duty" | pub=true | EST=Sat, Jan 30, 2027, 9:00 AM | raw=2027-01-30T14:00:00+00:00
+  Ch.66 "Intruder" | pub=true | EST=Sat, Feb 6, 2027, 9:00 AM | raw=2027-02-06T14:00:00+00:00
+  Ch.67 "Accusations" | pub=true | EST=Sat, Feb 13, 2027, 9:00 AM | raw=2027-02-13T14:00:00+00:00
+  Ch.68 "Phantom Shadow" | pub=true | EST=Sat, Feb 20, 2027, 9:00 AM | raw=2027-02-20T14:00:00+00:00
+  Ch.69 "Loose Ends" | pub=true | EST=Sat, Feb 27, 2027, 9:00 AM | raw=2027-02-27T14:00:00+00:00
+  Ch.70 "Arrival" | pub=true | EST=Sat, Mar 6, 2027, 9:00 AM | raw=2027-03-06T14:00:00+00:00
+  Ch.71 "Eion" | pub=true | EST=Sat, Mar 13, 2027, 9:00 AM | raw=2027-03-13T14:00:00+00:00
+  Ch.72 "Guest Privilege" | pub=true | EST=Sat, Mar 20, 2027, 9:00 AM | raw=2027-03-20T13:00:00+00:00
+  Ch.73 "Empty Stepping Stone" | pub=true | EST=Sat, Mar 27, 2027, 9:00 AM | raw=2027-03-27T13:00:00+00:00
+  Ch.74 "Awakening" | pub=true | EST=Sat, Apr 3, 2027, 9:00 AM | raw=2027-04-03T13:00:00+00:00
+  Ch.75 "The One to Wait For" | pub=true | EST=Sat, Apr 10, 2027, 9:00 AM | raw=2027-04-10T13:00:00+00:00
+  Ch.76 "Keep Them Coming" | pub=true | EST=Sat, Apr 17, 2027, 9:00 AM | raw=2027-04-17T13:00:00+00:00
+  Ch.77 "Replay" | pub=true | EST=Sat, Apr 24, 2027, 9:00 AM | raw=2027-04-24T13:00:00+00:00
+  Ch.78 "Blunder" | pub=true | EST=Sat, May 1, 2027, 9:00 AM | raw=2027-05-01T13:00:00+00:00
+  Ch.79 "Fiendell" | pub=true | EST=Sat, May 8, 2027, 9:00 AM | raw=2027-05-08T13:00:00+00:00
+  Ch.80 "The One Waited For" | pub=true | EST=Sat, May 15, 2027, 9:00 AM | raw=2027-05-15T13:00:00+00:00
+  Ch.81 "Arlen Vs Oban" | pub=true | EST=Sat, May 22, 2027, 9:00 AM | raw=2027-05-22T13:00:00+00:00
+  Ch.82 "Arlen Vs Oban 2" | pub=true | EST=Sat, May 29, 2027, 9:00 AM | raw=2027-05-29T13:00:00+00:00
+  Ch.83 "Pass" | pub=true | EST=Sat, Jun 5, 2027, 9:00 AM | raw=2027-06-05T13:00:00+00:00
+  Ch.84 "Golem" | pub=true | EST=Sat, Jun 12, 2027, 9:00 AM | raw=2027-06-12T13:00:00+00:00
+  Ch.85 "What Remains of the Meruleans" | pub=true | EST=Sat, Jun 19, 2027, 9:00 AM | raw=2027-06-19T13:00:00+00:00
+
+[zephyr] (1 chapters):
+  Ch.7 "Spiral Calamity" | pub=true | EST=Mon, Dec 7, 2026, 9:00 AM | raw=2026-12-07T14:00:00+00:00

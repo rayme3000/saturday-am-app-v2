@@ -2,658 +2,176 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   ArrowLeft,
   Check,
-  Sparkles,
-  Zap,
-  ShieldCheck,
-  Key,
   Crown,
-  Gift,
-  Loader2,
-  CheckCircle2,
-  Lock,
-  Layers,
-  PenTool,
-  UserCheck,
+  Sparkles,
   Flame,
+  ShieldCheck,
+  Gift,
+  Key,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  Clock,
+  CheckCircle2,
+  Package,
+  ShoppingBag,
+  Zap,
+  Heart,
   X,
-  ArrowDown
+  AlertTriangle,
+  CalendarClock,
+  BookOpen
 } from 'lucide-react';
-import { supabase, trackTelemetry } from '../supabase';
+import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
-import { doCreatorNamesMatch } from '../VirtualProfile/BingoBook';
-import { isItemWithinSchedule } from './InAppStoreSection';
+import { DEV_CUT_PERCENT, MAX_CREATOR_POOL_PERCENT } from '../referralAttribution';
 import {
-  getPendingUpsellPopupAttribution,
-  clearUpsellPopupAttribution
-} from '../Components/PromoModal';
+  formatOfferCountdown,
+  isItemWithinSchedule,
+  resolveEffectiveStoreProduct,
+  resolveProductViewerPricing,
+  resolveViewerBillingTier
+} from './InAppStoreSection';
+import { PageScopedHeroBanner } from '../Components/PageScopedHeroBanner';
 import {
-  recordReferralClick,
-  getActiveReferralAttribution,
-  clearLocalReferralAttribution,
-  DEV_CUT_PERCENT
-} from '../referralAttribution';
-import { getCreatorReferralCodeVariants } from './CreatorStudio';
+  FeatureTutorialModal,
+  TutorialHelpButton,
+  TUTORIAL_IDS,
+  DEFAULT_ANNUAL_BUNDLE_SLIDES
+} from '../Components/FeatureTutorialModal';
+import { BundleVisualShowcase } from '../Components/BundleVisualShowcase';
+import { HypeCardSkinVisual } from '../VirtualProfile/CardSkinRolodexSection';
 
-export interface BundlePayload {
-  include_1yr_sub?: boolean;
-  card_skin_id?: string;
-  card_skin_name?: string;
-  card_skin_url?: string;
-  card_skin_2_id?: string;
-  card_skin_2_name?: string;
-  card_skin_2_url?: string;
-  avatar_urls?: string[];
-  avatar_names?: string[];
-  creator_autograph?: string;
-  creator_autograph_2?: string;
-  bonus_hypes?: number;
-  bundle_title?: string;
-  price_dollars?: number;
+const doCreatorNamesMatch = (a?: string, b?: string): boolean => {
+  const norm = (s?: string) =>
+    String(s || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const na = norm(a);
+  const nb = norm(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+
+  const extractParts = (raw?: string) => {
+    const m = String(raw || '').toLowerCase().match(/^(.+?)\s*\((.+?)\)$/);
+    return m ? [norm(raw), norm(m[1]), norm(m[2])] : [norm(raw)];
+  };
+  const partsA = extractParts(a);
+  const partsB = extractParts(b);
+  return partsA.some(pa => pa.length >= 3 && partsB.includes(pa));
+};
+
+interface SubscriptionPromoConfig {
+  starter_title: string;
+  starter_subtitle: string;
+  starter_regular_price_dollars: number;
+  annual_base_price_dollars: number;
+  monthly_base_price_dollars: number;
+  starter_hype_box_id: string;
+  promo_enabled: boolean;
+  promo_target: 'starter_bundle' | 'annual' | 'both';
+  promo_code: string;
+  promo_badge: string;
+  promo_price_dollars: number;
+  promo_expires_at: string | null;
+  auto_apply_at_checkout: boolean;
 }
 
-export interface UniversalRedeemResult {
-  status: 'success' | 'creator_invite' | 'referral_code';
-  code: string;
-  title: string;
-  message: string;
-  unlockedCreator?: string;
-  unlockedParts?: string[];
-  activatedPlus?: boolean;
-}
-
-export const unlockCreatorAutographMaster = async (
-  userId: string,
-  creatorNameRaw?: string,
-  eventLabel = 'Themed Annual Bundle'
-): Promise<string | null> => {
-  const targetCreator = String(creatorNameRaw || '').trim();
-  if (!targetCreator) return null;
-
-  try {
-    const { data: existingLogs } = await supabase
-      .from('bingo_signatures_log')
-      .select('creator_name')
-      .eq('user_id', userId);
-
-    const alreadyHas = (existingLogs || []).some((row: any) =>
-      doCreatorNamesMatch(row.creator_name, targetCreator)
-    );
-
-    if (!alreadyHas) {
-      await supabase.from('bingo_signatures_log').insert([
-        {
-          user_id: userId,
-          creator_name: targetCreator,
-          event_name: eventLabel,
-          signature_type: 'Standard'
-        }
-      ]);
-    }
-
-    const { data: allSigs } = await supabase
-      .from('creator_signatures')
-      .select('creator_name, signature_url');
-
-    const matchedSig = (allSigs || []).find((r: any) =>
-      doCreatorNamesMatch(r.creator_name, targetCreator)
-    );
-
-    const canonicalName = matchedSig?.creator_name || targetCreator;
-
-    const localHunts: string[] = JSON.parse(localStorage.getItem('am_bingo_hunts') || '[]');
-    if (!localHunts.some(h => doCreatorNamesMatch(h, targetCreator))) {
-      localHunts.push(targetCreator);
-    }
-    if (canonicalName && !localHunts.includes(canonicalName)) {
-      localHunts.push(canonicalName);
-    }
-    localStorage.setItem('am_bingo_hunts', JSON.stringify(localHunts));
-
-    if (matchedSig?.signature_url) {
-      const localSigs: Record<string, string> = JSON.parse(
-        localStorage.getItem('am_bingo_sigs') || '{}'
-      );
-      localSigs[targetCreator] = matchedSig.signature_url;
-      localSigs[canonicalName] = matchedSig.signature_url;
-      localStorage.setItem('am_bingo_sigs', JSON.stringify(localSigs));
-    }
-
-    window.dispatchEvent(new Event('bingoUpdated'));
-    return canonicalName;
-  } catch (err) {
-    console.error('Error unlocking autograph:', err);
-    return targetCreator;
-  }
+const DEFAULT_PROMO_CONFIG: SubscriptionPromoConfig = {
+  starter_title: 'Official AM+ Starter Bundle',
+  starter_subtitle:
+    '1-Year PLUS Pass + 2x AM Hype Card Skins + 1x 4-Card Booster Pack + 5x Exclusive Avatars + 10 Vaulted Hypes',
+  starter_regular_price_dollars: 24.99,
+  annual_base_price_dollars: 19.99,
+  monthly_base_price_dollars: 1.99,
+  starter_hype_box_id: '',
+  promo_enabled: false,
+  promo_target: 'starter_bundle',
+  promo_code: 'AMSTARTER999',
+  promo_badge: 'FLASH STARTER SALE',
+  promo_price_dollars: 9.99,
+  promo_expires_at: '2027-01-06T04:59:59Z',
+  auto_apply_at_checkout: true
 };
 
-export const grantMasterBundleRewardsToUser = async (
-  userId: string,
-  bundle: BundlePayload,
-  alreadyPremium: boolean,
-  eventLabel = 'Themed Annual Bundle'
-): Promise<{ unlockedParts: string[]; unlockedCreators: string[]; activatedPlus: boolean }> => {
-  const { data: currentProf } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', userId)
-    .maybeSingle();
+export const Subscription = ({ onBack, onNavigate, onLoginClick }: any) => {
+  const { seriesList = [], cardSkins = [], vaultAvatars = [] } = useSeriesData();
 
-  const now = new Date();
-  const includeSub = bundle.include_1yr_sub !== false;
-  const baseDate =
-    currentProf?.premium_until && new Date(currentProf.premium_until) > now
-      ? new Date(currentProf.premium_until)
-      : now;
-  const nextYearDate = new Date(baseDate.getTime() + 365 * 24 * 60 * 60 * 1000).toISOString();
-
-  const currentActiveHypes = Math.max(
-    0,
-    Number(currentProf?.hypes_remaining ?? currentProf?.super_hypes_left ?? 1)
-  );
-  const nextActiveHypes = includeSub
-    ? Math.min(10, Math.max(3, alreadyPremium ? currentActiveHypes + 3 : currentActiveHypes + 2))
-    : currentActiveHypes;
-
-  const currentVaultedHypes = Math.max(0, Number(currentProf?.vaulted_hypes || 0));
-  const extraVaultedHypes = Math.max(0, Number(bundle.bonus_hypes || 0));
-  const nextVaultedHypes = currentVaultedHypes + extraVaultedHypes;
-
-  const unlockedParts: string[] = [];
-  const unlockedCreators: string[] = [];
-  let bonusFandomPts = includeSub ? (alreadyPremium ? 30 : 15) : 0;
-
-  const profilePatch: Record<string, any> = {
-    hypes_remaining: nextActiveHypes,
-    super_hypes_left: nextActiveHypes,
-    vaulted_hypes: nextVaultedHypes
-  };
-
-  if (includeSub) {
-    profilePatch.is_premium = true;
-    profilePatch.premium_until = nextYearDate;
-    unlockedParts.push(alreadyPremium ? '+1 Year PLUS Extended' : '1-Year PLUS Pass');
-  }
-
-  if (extraVaultedHypes > 0) {
-    unlockedParts.push(`+${extraVaultedHypes} Vaulted Hypes`);
-  }
-
-  let resolvedSkin1Url = bundle.card_skin_url || '';
-  let resolvedSkin1Name = bundle.card_skin_name || '';
-  if (bundle.card_skin_id && !resolvedSkin1Url) {
-    const { data: skinRow } = await supabase
-      .from('card_skins')
-      .select('name, image_url')
-      .eq('id', bundle.card_skin_id)
-      .maybeSingle();
-    if (skinRow) {
-      resolvedSkin1Url = skinRow.image_url || '';
-      resolvedSkin1Name = resolvedSkin1Name || skinRow.name || '';
-    }
-  }
-
-  const skinItemsToUnlock = [
-    bundle.card_skin_id ? String(bundle.card_skin_id) : '',
-    resolvedSkin1Url ? String(resolvedSkin1Url) : '',
-    bundle.card_skin_2_id ? String(bundle.card_skin_2_id) : '',
-    bundle.card_skin_2_url ? String(bundle.card_skin_2_url) : ''
-  ].filter(Boolean);
-
-  if (skinItemsToUnlock.length > 0) {
-    const existingSkins: string[] = Array.isArray(currentProf?.unlocked_skins)
-      ? currentProf.unlocked_skins.map(String)
-      : [];
-    const mergedSkins = Array.from(new Set([...existingSkins, ...skinItemsToUnlock]));
-    profilePatch.unlocked_skins = mergedSkins;
-
-    if (resolvedSkin1Url) {
-      profilePatch.card_skin = resolvedSkin1Url;
-    }
-    if (bundle.card_skin_id) {
-      profilePatch.card_skin_id = bundle.card_skin_id;
-    }
-
-    try {
-      const localSkins: string[] = JSON.parse(localStorage.getItem('am_unlocked_skins') || '[]');
-      localStorage.setItem(
-        'am_unlocked_skins',
-        JSON.stringify(Array.from(new Set([...localSkins, ...skinItemsToUnlock])))
-      );
-    } catch {
-      // ignore
-    }
-
-    const skinNames = [resolvedSkin1Name, bundle.card_skin_2_name].filter(Boolean);
-    unlockedParts.push(
-      skinNames.length > 0 ? `${skinNames.join(' & ')} Card Skin(s)` : 'Exclusive Hype Card Skin(s)'
-    );
-    bonusFandomPts += 15;
-  }
-
-  const validAvatars = (bundle.avatar_urls || []).filter(Boolean);
-  if (validAvatars.length > 0) {
-    const existingAvatars: string[] = Array.isArray(currentProf?.unlocked_avatars)
-      ? currentProf.unlocked_avatars
-      : [];
-    const mergedAvatars = Array.from(new Set([...existingAvatars, ...validAvatars]));
-    profilePatch.unlocked_avatars = mergedAvatars;
-    profilePatch.avatar_url = validAvatars[0];
-
-    try {
-      const localAvs: string[] = JSON.parse(localStorage.getItem('am_unlocked_avatars') || '[]');
-      const mergedLocal = Array.from(new Set([...localAvs, ...validAvatars]));
-      localStorage.setItem('am_unlocked_avatars', JSON.stringify(mergedLocal));
-    } catch {
-      // ignore
-    }
-    unlockedParts.push(
-      `${validAvatars.length} Character Avatar${validAvatars.length === 1 ? '' : 's'}`
-    );
-    bonusFandomPts += validAvatars.length * 10;
-  }
-
-  const creatorsToUnlock = Array.from(
-    new Set([bundle.creator_autograph, bundle.creator_autograph_2].filter(Boolean) as string[])
-  );
-  if (creatorsToUnlock.length > 0) {
-    const existingAutographs: string[] = Array.isArray(currentProf?.unlocked_autographs)
-      ? currentProf.unlocked_autographs.map(String)
-      : [];
-
-    const newlyResolvedCreators: string[] = [];
-    for (const cName of creatorsToUnlock) {
-      const unlockedCreator = await unlockCreatorAutographMaster(userId, cName, eventLabel);
-      if (unlockedCreator) {
-        newlyResolvedCreators.push(unlockedCreator);
-        unlockedCreators.push(unlockedCreator);
-        unlockedParts.push(`${unlockedCreator} Gold Autograph`);
-        bonusFandomPts += 25;
-      }
-    }
-
-    profilePatch.unlocked_autographs = Array.from(
-      new Set([...existingAutographs, ...creatorsToUnlock, ...newlyResolvedCreators])
-    );
-  }
-
-  profilePatch.fandom_score = (Number(currentProf?.fandom_score) || 0) + bonusFandomPts;
-
-  const { error: profErr } = await supabase
-    .from('profiles')
-    .update(profilePatch)
-    .eq('id', userId);
-
-  if (profErr) {
-    const fallbackPatch: Record<string, any> = {
-      is_premium: includeSub ? true : Boolean(currentProf?.is_premium),
-      hypes_remaining: nextActiveHypes,
-      super_hypes_left: nextActiveHypes,
-      vaulted_hypes: nextVaultedHypes,
-      fandom_score: profilePatch.fandom_score
-    };
-    if (profilePatch.avatar_url) fallbackPatch.avatar_url = profilePatch.avatar_url;
-    if (profilePatch.card_skin) fallbackPatch.card_skin = profilePatch.card_skin;
-    await supabase.from('profiles').update(fallbackPatch).eq('id', userId);
-  }
-
-  window.dispatchEvent(new Event('profileUpdated'));
-  window.dispatchEvent(new Event('bingoUpdated'));
-  return { unlockedParts, unlockedCreators, activatedPlus: includeSub };
-};
-
-export const redeemUniversalCode = async (
-  rawCodeInput: string,
-  activeUserId: string,
-  isAlreadyPremiumHint = false
-): Promise<UniversalRedeemResult> => {
-  const cleanCode = String(rawCodeInput || '').trim().toUpperCase();
-  if (!cleanCode) {
-    throw new Error('Please enter a valid code or PIN.');
-  }
-
-  // 1. Creator Onboarding Invite Code (SAM-CR-...)
-  if (cleanCode.startsWith('SAM-CR-')) {
-    localStorage.setItem('am_pending_creator_invite', cleanCode);
-    return {
-      status: 'creator_invite',
-      code: cleanCode,
-      title: 'Creator Invite Detected',
-      message: 'Redirecting to Creator Onboarding...'
-    };
-  }
-
-  // 2. Partner / Creator Referral Code (VIP-...) — Last-click overwrites & resets 365-day window!
-  if (cleanCode.startsWith('VIP-')) {
-    recordReferralClick(cleanCode);
-    let alreadyUsedTrial = false;
-    if (activeUserId) {
-      const { data: pCheck } = await supabase
-        .from('profiles')
-        .select('is_premium, referral_commission_paid_at, has_used_referral_trial')
-        .eq('id', activeUserId)
-        .maybeSingle();
-      alreadyUsedTrial = Boolean(pCheck?.has_used_referral_trial);
-      if (pCheck && !pCheck.is_premium && !pCheck.referral_commission_paid_at) {
-        await supabase
-          .from('profiles')
-          .update({
-            referred_by_code: cleanCode,
-            referred_at: new Date().toISOString()
-          })
-          .eq('id', activeUserId);
-      }
-    }
-    return {
-      status: 'referral_code',
-      code: cleanCode,
-      title: alreadyUsedTrial ? 'Partner Code Applied!' : '3-Day Free Trial Unlocked!',
-      message: alreadyUsedTrial
-        ? `Partner Referral Code "${cleanCode}" applied to your $20/yr Annual Pass!`
-        : `Partner Referral Code "${cleanCode}" applied! Your 3-Day Free Trial on the $20/yr Annual Pass is now unlocked.`
-    };
-  }
-
-  const { data: currentProf } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', activeUserId)
-    .maybeSingle();
-
-  const alreadyPremium = Boolean(isAlreadyPremiumHint || currentProf?.is_premium);
-
-  // 3. 5-Digit Creator Autograph PIN
-  if (/^\d{5}$/.test(cleanCode)) {
-    const { data: pinData } = await supabase
-      .from('bingo_codes')
-      .select('*')
-      .eq('code', cleanCode)
-      .maybeSingle();
-
-    if (!pinData) {
-      throw new Error('Invalid 5-digit Autograph PIN. Please check the number and try again.');
-    }
-    if (pinData.expires_at && new Date() > new Date(pinData.expires_at)) {
-      throw new Error('This 5-digit Autograph PIN has expired.');
-    }
-    const pinUsed = Number(pinData.times_used || 0);
-    const pinMax = Number(pinData.max_uses || 999999);
-    if (pinMax > 0 && pinUsed >= pinMax) {
-      throw new Error(
-        pinMax === 1
-          ? 'This 1-Time Fan Gift PIN has already been claimed!'
-          : 'This PIN has reached its maximum redemptions.'
-      );
-    }
-
-    await supabase
-      .from('bingo_codes')
-      .update({ times_used: pinUsed + 1 })
-      .eq('id', pinData.id);
-
-    const unlockedCreator = await unlockCreatorAutographMaster(
-      activeUserId,
-      pinData.creator_name,
-      pinData.event_name || 'Live Event PIN Unlock'
-    );
-
-    const existingAutographs: string[] = Array.isArray(currentProf?.unlocked_autographs)
-      ? currentProf.unlocked_autographs.map(String)
-      : [];
-    const nextAutographs = Array.from(
-      new Set([...existingAutographs, pinData.creator_name, unlockedCreator].filter(Boolean))
-    );
-
-    const pinPatch: Record<string, any> = {
-      fandom_score: (Number(currentProf?.fandom_score) || 0) + 25,
-      unlocked_autographs: nextAutographs
-    };
-
-    const { error: pinProfErr } = await supabase
-      .from('profiles')
-      .update(pinPatch)
-      .eq('id', activeUserId);
-
-    if (pinProfErr) {
-      await supabase
-        .from('profiles')
-        .update({ fandom_score: (Number(currentProf?.fandom_score) || 0) + 25 })
-        .eq('id', activeUserId);
-    }
-
-    window.dispatchEvent(new Event('profileUpdated'));
-    window.dispatchEvent(new Event('bingoUpdated'));
-
-    return {
-      status: 'success',
-      code: cleanCode,
-      title: 'Autograph Unlocked!',
-      message: `You unlocked ${
-        unlockedCreator || pinData.creator_name
-      }'s Gold Autograph (+25 Fandom Pts)! It is now displayed in your Bingo Book and on their Series pages.`,
-      unlockedCreator: unlockedCreator || pinData.creator_name
-    };
-  }
-
-  // 4. Custom Promo / Flash Bundle / Gift Sub Code from `promo_codes`
-  const { data: promoRow } = await supabase
-    .from('promo_codes')
-    .select('*')
-    .ilike('code', cleanCode)
-    .maybeSingle();
-
-  if (promoRow) {
-    const now = new Date();
-    if (promoRow.expires_at && new Date(promoRow.expires_at) < now) {
-      throw new Error('This bundle or access code has expired.');
-    }
-    const timesUsed = Number(promoRow.times_used || 0);
-    const maxUses = Number(promoRow.max_uses || 1);
-    if (timesUsed >= maxUses) {
-      throw new Error('All available claims for this code have already been redeemed!');
-    }
-
-    const rawBundle: any =
-      typeof promoRow.bundle_config === 'object' && promoRow.bundle_config !== null
-        ? promoRow.bundle_config
-        : {};
-
-    const isCreatorMonthlyGift = Boolean(
-      rawBundle.is_creator_monthly_gift ||
-        rawBundle.non_stackable ||
-        promoRow.gift_month_key ||
-        cleanCode.startsWith('GIFT-')
-    );
-
-    const hasCustomRewards =
-      !isCreatorMonthlyGift &&
-      Boolean(
-        promoRow.creator_name ||
-          rawBundle.creator_autograph ||
-          rawBundle.creator_autograph_2 ||
-          rawBundle.card_skin_id ||
-          rawBundle.card_skin_url ||
-          rawBundle.card_skin_2_id ||
-          rawBundle.card_skin_2_url ||
-          (rawBundle.avatar_urls && rawBundle.avatar_urls.length > 0) ||
-          Number(rawBundle.bonus_hypes || 0) > 0
-      );
-
-    if (alreadyPremium && (isCreatorMonthlyGift || !hasCustomRewards)) {
-      throw new Error(
-        'You already have an active Saturday AM+ PLUS membership! Your code was not used so you can save it or gift it to a friend.'
-      );
-    }
-
-    const { error: updatePromoErr } = await supabase
-      .from('promo_codes')
-      .update({ times_used: timesUsed + 1 })
-      .eq('id', promoRow.id);
-    if (updatePromoErr) throw updatePromoErr;
-
-    const { unlockedParts, unlockedCreators, activatedPlus } =
-      await grantMasterBundleRewardsToUser(
-        activeUserId,
-        {
-          include_1yr_sub: isCreatorMonthlyGift ? true : rawBundle.include_1yr_sub !== false,
-          card_skin_id: rawBundle.card_skin_id,
-          card_skin_name: rawBundle.card_skin_name,
-          card_skin_url: rawBundle.card_skin_url,
-          card_skin_2_id: rawBundle.card_skin_2_id,
-          card_skin_2_name: rawBundle.card_skin_2_name,
-          card_skin_2_url: rawBundle.card_skin_2_url,
-          avatar_urls: rawBundle.avatar_urls || [],
-          creator_autograph: rawBundle.creator_autograph || promoRow.creator_name,
-          creator_autograph_2: rawBundle.creator_autograph_2,
-          bonus_hypes: rawBundle.bonus_hypes || 0,
-          bundle_title:
-            rawBundle.bundle_title ||
-            (isCreatorMonthlyGift
-              ? `${promoRow.creator_name || 'Creator'} 1-Year PLUS Gift Sub`
-              : undefined)
-        },
-        alreadyPremium,
-        rawBundle.bundle_title || `Code: ${cleanCode}`
-      );
-
-    return {
-      status: 'success',
-      code: cleanCode,
-      title: rawBundle.bundle_title
-        ? `${rawBundle.bundle_title} Unlocked!`
-        : unlockedCreators[0]
-        ? 'Flash Bundle Unlocked!'
-        : '1-Year PLUS Activated!',
-      message: `Success! You unlocked: ${unlockedParts.join(' • ')}!`,
-      unlockedCreator: unlockedCreators[0],
-      unlockedParts,
-      activatedPlus
-    };
-  }
-
-  // 5. Standard 1-Year Store Batch Access Key
-  if (alreadyPremium) {
-    throw new Error(
-      'You already have an active Saturday AM+ PLUS membership! Your store code was not used so you can save it or gift it to a friend.'
-    );
-  }
-
-  const { data: rpcSuccess, error: rpcErr } = await supabase.rpc('redeem_premium_code', {
-    input_code: cleanCode,
-    user_uuid: activeUserId
-  });
-
-  if (rpcErr || !rpcSuccess) {
-    throw new Error('Invalid or already redeemed code or PIN.');
-  }
-
-  const curActive = Math.max(
-    0,
-    Number(currentProf?.hypes_remaining ?? currentProf?.super_hypes_left ?? 1)
-  );
-  const nextActive = Math.min(10, Math.max(3, curActive + 2));
-
-  await supabase
-    .from('profiles')
-    .update({
-      is_premium: true,
-      hypes_remaining: nextActive,
-      super_hypes_left: nextActive
-    })
-    .eq('id', activeUserId);
-
-  window.dispatchEvent(new Event('profileUpdated'));
-
-  return {
-    status: 'success',
-    code: cleanCode,
-    title: 'PLUS Membership Activated!',
-    message: 'Success! Your 1-Year Saturday AM+ PLUS membership is now active!',
-    activatedPlus: true
-  };
-};
-
-export const Subscription = ({ userTier, onBack, onLoginClick, onNavigate }: any) => {
-  const { cardSkins = [] } = useSeriesData();
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
-  const [currentUser, setCurrentUser] = useState<any>(null);
-  const [isPremium, setIsPremium] = useState(userTier === 'premium');
-  const [isLoadingCheckout, setIsLoadingCheckout] = useState(false);
-  const [loadingBundleId, setLoadingBundleId] = useState<string | null>(null);
-
+  const [userProfile, setUserProfile] = useState<any>(null);
+  const [promoCfg, setPromoCfg] = useState<SubscriptionPromoConfig>(DEFAULT_PROMO_CONFIG);
   const [storeBundles, setStoreBundles] = useState<any[]>([]);
-  const [legacyThemedBundles, setLegacyThemedBundles] = useState<any[]>([]);
+  const [boosterPacks, setBoosterPacks] = useState<any[]>([]);
+  const [creatorProfiles, setCreatorProfiles] = useState<any[]>([]);
   const [masterSignatures, setMasterSignatures] = useState<Record<string, string>>({});
   const [purchasedProductIds, setPurchasedProductIds] = useState<string[]>([]);
+  const [claimedStarterEditions, setClaimedStarterEditions] = useState<string[]>([]);
   const [unlockedSkins, setUnlockedSkins] = useState<string[]>([]);
+  const [unlockedAvatars, setUnlockedAvatars] = useState<string[]>([]);
 
-  const [showBundleUpsellModal, setShowBundleUpsellModal] = useState(false);
-  const collectorBundlesRef = useRef<HTMLDivElement | null>(null);
-  const mainPricingCardRef = useRef<HTMLDivElement | null>(null);
+  // Checkout & Promo / Referral State
+  const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
+  const [skipReferralTrial, setSkipReferralTrial] = useState<boolean>(false);
+  const [activeReferralCode, setActiveReferralCode] = useState<string>('');
+  const [referralPartnerName, setReferralPartnerName] = useState<string>('');
+  const [referralRole, setReferralRole] = useState<string>('creator');
 
-  const [promoCode, setPromoCode] = useState('');
-  const [isRedeeming, setIsRedeeming] = useState(false);
-  const [redeemSuccess, setRedeemSuccess] = useState<string | null>(null);
-  const [redeemError, setRedeemError] = useState<string | null>(null);
+  // 1-Click Legal Cancellation Modal & State
+  const [showCancelModal, setShowCancelModal] = useState<boolean>(false);
+  const [cancelingSub, setCancelingSub] = useState<boolean>(false);
 
-  const [referralCode, setReferralCode] = useState('');
+  // Collapsible Code Redemption Drawer
+  const [isCodeDrawerOpen, setIsCodeDrawerOpen] = useState<boolean>(false);
+  const [codeEntry, setCodeEntry] = useState<string>('');
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string>('');
+  const [redeemingCode, setRedeemingCode] = useState<boolean>(false);
+  const [statusBanner, setStatusBanner] = useState<{
+    tone: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
 
-  const logUpsellConversionIfPresent = useCallback(
-    async (
-      conversionSource: 'stripe_subscription' | 'stripe_bundle' | 'promo_code',
-      planType: 'monthly' | 'annual' | 'bundle',
-      revenueDollars: number
-    ) => {
-      const pendingAttr = getPendingUpsellPopupAttribution();
-      if (!pendingAttr) return;
+  const [inspectedBundle, setInspectedBundle] = useState<any | null>(null);
+  const [forceSubTutorial, setForceSubTutorial] = useState<boolean>(false);
+  const [liveNowMs, setLiveNowMs] = useState<number>(() => Date.now());
+  const processedReturnRef = useRef<string | null>(null);
+  const checkedLoyaltyRef = useRef<string | null>(null);
 
-      await trackTelemetry('upsell_popup_converted_paid', {
-        ...pendingAttr,
-        conversion_source: conversionSource,
-        plan_type: planType,
-        revenue_dollars: revenueDollars,
-        converted_at: new Date().toISOString()
-      });
-
-      clearUpsellPopupAttribution();
-    },
-    []
-  );
+  const isPremium = Boolean(userProfile?.is_premium);
+  const viewerBillingTier = useMemo(() => resolveViewerBillingTier(userProfile), [userProfile]);
+  const rawSubStatus = String(userProfile?.subscription_status || '').trim().toLowerCase();
+  const isTrialing = rawSubStatus === 'trialing';
+  const isAutoRenewCanceled = rawSubStatus === 'canceled' || rawSubStatus === 'cancelled';
 
   useEffect(() => {
-    if (!showBundleUpsellModal) return;
+    const timer = window.setInterval(() => setLiveNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!inspectedBundle && !showCancelModal) return;
     window.dispatchEvent(new CustomEvent('appOverlayActive', { detail: true }));
     return () => {
       window.dispatchEvent(new CustomEvent('appOverlayActive', { detail: false }));
     };
-  }, [showBundleUpsellModal]);
+  }, [inspectedBundle, showCancelModal]);
 
-  const scrollToCollectorBundles = () => {
-    setShowBundleUpsellModal(false);
-    setTimeout(() => {
-      collectorBundlesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 80);
-  };
-
-  useEffect(() => {
-    const savedPromo = localStorage.getItem('auto_fill_premium_code');
-    if (savedPromo) {
-      const cleanSaved = savedPromo.trim().toUpperCase();
-      localStorage.removeItem('auto_fill_premium_code');
-      if (cleanSaved.startsWith('VIP-')) {
-        recordReferralClick(cleanSaved);
-        setReferralCode(cleanSaved);
-        setBillingCycle('annual');
-      } else {
-        setPromoCode(cleanSaved);
+  const loadSubscriptionData = useCallback(async () => {
+    const [
+      { data: appSet },
+      { data: prodRows },
+      { data: packRows },
+      { data: sigRows },
+      { data: creatorRows },
+      {
+        data: { user }
       }
-    }
-
-    const initialRef = getActiveReferralAttribution();
-    if (initialRef) {
-      setReferralCode(initialRef.code);
-    }
-
-    Promise.all([
+    ] = await Promise.all([
+      supabase
+        .from('app_settings')
+        .select('subscription_promo_config')
+        .eq('id', 1)
+        .maybeSingle(),
       supabase
         .from('in_app_store_products')
         .select('*')
@@ -661,587 +179,763 @@ export const Subscription = ({ userTier, onBack, onLoginClick, onNavigate }: any
         .eq('product_type', 'bundle')
         .order('created_at', { ascending: false }),
       supabase
-        .from('themed_annual_bundles')
+        .from('trading_card_packs')
         .select('*')
         .eq('is_active', true)
         .order('created_at', { ascending: false }),
-      supabase.from('creator_signatures').select('creator_name, signature_url')
-    ]).then(([{ data: storeProdRows }, { data: legacyBundleRows }, { data: sigRows }]) => {
-      if (storeProdRows) {
-        const activeSched = storeProdRows.filter((p: any) => isItemWithinSchedule(p));
-        setStoreBundles(activeSched);
-      }
-      if (legacyBundleRows) setLegacyThemedBundles(legacyBundleRows);
-      if (sigRows) {
-        const map: Record<string, string> = {};
-        sigRows.forEach((r: any) => {
-          if (r.creator_name && r.signature_url) {
-            map[r.creator_name.trim()] = r.signature_url;
-          }
-        });
-        setMasterSignatures(map);
-      }
-    });
+      supabase.from('creator_signatures').select('creator_name, signature_url'),
+      supabase.from('series_creators').select('name, avatar_url'),
+      supabase.auth.getUser()
+    ]);
 
-    supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (user) {
-        const [{ data: profile }, { data: ledgerRows }] = await Promise.all([
-          supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
-          supabase.from('store_payout_ledger').select('product_id').eq('user_id', user.id)
-        ]);
+    const officialStoreStarter = (prodRows || []).find((p: any) => Boolean(p.is_starter_bundle));
 
-        if (ledgerRows) {
-          setPurchasedProductIds(
-            Array.from(
-              new Set(ledgerRows.map((r: any) => String(r.product_id || '')).filter(Boolean))
-            )
-          );
+    if (appSet?.subscription_promo_config && typeof appSet.subscription_promo_config === 'object') {
+      const cfg = appSet.subscription_promo_config;
+      const rawAnnualBase = Number(cfg.annual_base_price_dollars ?? 19.99);
+      const normalizedAnnualBase =
+        !Number.isFinite(rawAnnualBase) || rawAnnualBase <= 0 || rawAnnualBase === 20
+          ? 19.99
+          : rawAnnualBase;
+
+      setPromoCfg({
+        starter_title:
+          officialStoreStarter?.title || cfg.starter_title || DEFAULT_PROMO_CONFIG.starter_title,
+        starter_subtitle:
+          officialStoreStarter?.description ||
+          cfg.starter_subtitle ||
+          DEFAULT_PROMO_CONFIG.starter_subtitle,
+        starter_regular_price_dollars: Number(
+          officialStoreStarter?.listed_price_dollars ??
+            cfg.starter_regular_price_dollars ??
+            DEFAULT_PROMO_CONFIG.starter_regular_price_dollars
+        ),
+        annual_base_price_dollars: normalizedAnnualBase,
+        monthly_base_price_dollars: Number(cfg.monthly_base_price_dollars ?? 1.99),
+        starter_hype_box_id: cfg.starter_hype_box_id || '',
+        promo_enabled: Boolean(cfg.promo_enabled),
+        promo_target: cfg.promo_target || 'starter_bundle',
+        promo_code: String(cfg.promo_code || '').trim().toUpperCase(),
+        promo_badge: cfg.promo_badge || 'SPECIAL OFFER',
+        promo_price_dollars: Number(cfg.promo_price_dollars ?? 9.99),
+        promo_expires_at: cfg.promo_expires_at || null,
+        auto_apply_at_checkout: cfg.auto_apply_at_checkout !== false
+      });
+    } else if (officialStoreStarter) {
+      setPromoCfg(prev => ({
+        ...prev,
+        starter_title: officialStoreStarter.title || prev.starter_title,
+        starter_subtitle: officialStoreStarter.description || prev.starter_subtitle,
+        starter_regular_price_dollars: Number(
+          officialStoreStarter.listed_price_dollars ?? prev.starter_regular_price_dollars
+        )
+      }));
+    }
+
+    if (prodRows) setStoreBundles(prodRows);
+    if (packRows) setBoosterPacks(packRows);
+    if (creatorRows) setCreatorProfiles(creatorRows);
+
+    if (sigRows) {
+      const sMap: Record<string, string> = {};
+      sigRows.forEach((r: any) => {
+        if (r.creator_name && r.signature_url) {
+          sMap[r.creator_name.trim()] = r.signature_url;
         }
+      });
+      setMasterSignatures(sMap);
+    }
 
-        if (profile) {
-          setCurrentUser(profile);
-          if (profile.is_premium) setIsPremium(true);
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const urlRef =
+        params.get('ref') ||
+        params.get('vip') ||
+        localStorage.getItem('am_referral_code') ||
+        sessionStorage.getItem('am_referral_code') ||
+        '';
+      const urlPromo = params.get('promo') || sessionStorage.getItem('am_pending_promo_code') || '';
 
-          const verifiedRef = getActiveReferralAttribution(profile);
-          if (verifiedRef) {
-            setReferralCode(verifiedRef.code);
-          } else if (profile.referral_commission_paid_at) {
-            setReferralCode('');
-            clearLocalReferralAttribution();
-          }
+      if (urlRef) {
+        const cleanRef = urlRef.trim().toUpperCase();
+        setActiveReferralCode(cleanRef);
+        const storedPartner = localStorage.getItem('am_referral_partner_name') || '';
+        const storedRole = localStorage.getItem('am_referral_role') || 'creator';
+        if (storedPartner) setReferralPartnerName(storedPartner);
+        if (storedRole) setReferralRole(storedRole);
+      }
 
-          const dbSkins: string[] = Array.isArray(profile.unlocked_skins)
-            ? profile.unlocked_skins.map(String)
-            : [];
-          setUnlockedSkins(
-            Array.from(new Set([...dbSkins, profile.card_skin || ''].filter(Boolean)))
-          );
-        } else {
-          setCurrentUser({ id: user.id, email: user.email });
+      if (urlPromo) {
+        const cleanP = urlPromo.trim().toUpperCase();
+        setCodeEntry(cleanP);
+        setAppliedPromoCode(cleanP);
+        setIsCodeDrawerOpen(true);
+        sessionStorage.removeItem('am_pending_promo_code');
+      }
+    }
+
+    if (user) {
+      const [{ data: prof }, { data: ledgerRows }] = await Promise.all([
+        supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+        supabase
+          .from('store_payout_ledger')
+          .select('product_id')
+          .eq('user_id', user.id)
+      ]);
+
+      if (prof) {
+        setUserProfile(prof);
+        if (!activeReferralCode && prof.referred_by_code) {
+          setActiveReferralCode(String(prof.referred_by_code).trim().toUpperCase());
         }
+        const dbSkins: string[] = Array.isArray(prof.unlocked_skins)
+          ? prof.unlocked_skins.map(String)
+          : [];
+        let localSkins: string[] = [];
+        try {
+          localSkins = JSON.parse(
+            localStorage.getItem(`am_unlocked_skins_${user.id}`) || '[]'
+          ).map(String);
+        } catch {
+          // ignore
+        }
+        setUnlockedSkins(
+          Array.from(new Set([...dbSkins, ...localSkins, prof.card_skin || ''].filter(Boolean)))
+        );
+        setUnlockedAvatars(
+          Array.isArray(prof.unlocked_avatars) ? prof.unlocked_avatars.map(String) : []
+        );
+        setClaimedStarterEditions(
+          Array.isArray(prof.claimed_starter_editions)
+            ? prof.claimed_starter_editions
+                .map((x: any) => String(x || '').trim().toLowerCase())
+                .filter(Boolean)
+            : []
+        );
 
-        const params = new URLSearchParams(window.location.search);
-        const bundleIdParam = params.get('bundle_id');
-        if (
-          (params.get('status') === 'sub_success' ||
-            params.get('sub_status') === 'success' ||
-            params.get('bundle_status') === 'success') &&
-          bundleIdParam
-        ) {
-          const { data: purchasedBundle } = await supabase
-            .from('themed_annual_bundles')
-            .select('*')
-            .eq('id', bundleIdParam)
-            .maybeSingle();
-
-          if (purchasedBundle) {
-            const { unlockedParts } = await grantMasterBundleRewardsToUser(
-              user.id,
-              {
-                include_1yr_sub: true,
-                card_skin_id: purchasedBundle.card_skin_id,
-                card_skin_name: purchasedBundle.card_skin_name,
-                card_skin_url: purchasedBundle.card_skin_url,
-                card_skin_2_id: purchasedBundle.card_skin_2_id,
-                card_skin_2_name: purchasedBundle.card_skin_2_name,
-                card_skin_2_url: purchasedBundle.card_skin_2_url,
-                avatar_urls: purchasedBundle.avatar_urls || [],
-                creator_autograph: purchasedBundle.creator_autograph,
-                creator_autograph_2: purchasedBundle.creator_autograph_2,
-                bonus_hypes: purchasedBundle.bonus_hypes || 0,
-                bundle_title: purchasedBundle.title,
-                price_dollars: purchasedBundle.price_dollars
+        if (prof.is_premium && checkedLoyaltyRef.current !== user.id) {
+          checkedLoyaltyRef.current = user.id;
+          supabase
+            .rpc('check_and_grant_subscription_loyalty_drops')
+            .then(
+              ({ data }) => {
+                if (Array.isArray(data?.dropped) && data.dropped.length > 0) {
+                  window.dispatchEvent(new Event('hypeBoxInboxUpdated'));
+                }
               },
-              Boolean(profile?.is_premium)
+              () => {}
             );
+        }
+      }
 
-            const { data: exLeg } = await supabase
+      if (ledgerRows) {
+        setPurchasedProductIds(
+          Array.from(
+            new Set(ledgerRows.map((r: any) => String(r.product_id || '')).filter(Boolean))
+          )
+        );
+      }
+    } else {
+      setUserProfile(null);
+    }
+  }, [activeReferralCode]);
+
+  useEffect(() => {
+    loadSubscriptionData();
+    window.addEventListener('profileUpdated', loadSubscriptionData);
+    window.addEventListener('storeCatalogUpdated', loadSubscriptionData);
+    return () => {
+      window.removeEventListener('profileUpdated', loadSubscriptionData);
+      window.removeEventListener('storeCatalogUpdated', loadSubscriptionData);
+    };
+  }, [loadSubscriptionData]);
+
+  // Handle Stripe Return URLs (`?status=sub_success` or `?store_product_success=...`)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const subStatus = params.get('status');
+    const planReturned = params.get('plan');
+    const trialFlag = params.get('trial');
+    const bundleSuccessId = params.get('store_product_success');
+    const isPlusCosmeticReturn = params.get('plus_cosmetic_upgrade') === '1';
+    const stripeSessId = params.get('session_id');
+
+    if (subStatus === 'sub_success' && processedReturnRef.current !== 'sub_success') {
+      processedReturnRef.current = 'sub_success';
+      const isStarter = planReturned === 'starter_bundle';
+      const isAnnual = isStarter || planReturned === 'annual';
+      const onTrial = trialFlag === '1';
+      setStatusBanner({
+        tone: 'success',
+        text: isStarter
+          ? onTrial
+            ? '🎉 Welcome to your 3-Day Free PLUS Trial! Enjoy full vault reading today — your Golden AM+ Starter Box unlocks automatically in your Profile once Year-1 payment clears.'
+            : '🎉 Welcome to Saturday AM+ VIP! Your Golden AM+ Starter Box is waiting to be unsealed at the top of your Profile!'
+          : isAnnual
+          ? '🎉 Welcome to Saturday AM+ Annual VIP! Full Vault reading, 3 weekly Super Hypes & up to 60% off select Store items are now active!'
+          : '🎉 Welcome to Saturday AM+ Monthly PLUS! Full Vault reading, 3 weekly Super Hypes & up to 35% off select Store items are now active!'
+      });
+      window.history.replaceState({}, '', '/?view=sub');
+      loadSubscriptionData();
+      window.dispatchEvent(new Event('profileUpdated'));
+      window.dispatchEvent(new Event('hypeBoxInboxUpdated'));
+    }
+
+    if (
+      bundleSuccessId &&
+      storeBundles.length > 0 &&
+      processedReturnRef.current !== bundleSuccessId
+    ) {
+      const matched = storeBundles.find(
+        b => String(b.id) === bundleSuccessId || String(b.slug) === bundleSuccessId
+      );
+      if (matched) {
+        processedReturnRef.current = bundleSuccessId;
+        supabase.auth.getUser().then(async ({ data: { user } }) => {
+          if (!user) return;
+          const [{ data: prof }, { data: existingPurchase }] = await Promise.all([
+            supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
+            supabase
               .from('store_payout_ledger')
               .select('id')
               .eq('user_id', user.id)
-              .eq('product_id', String(purchasedBundle.id))
+              .eq('product_id', String(matched.id))
               .limit(1)
-              .maybeSingle();
+              .maybeSingle()
+          ]);
 
-            if (!exLeg) {
-              const gross = Number(purchasedBundle.price_dollars || 24.99);
-              const fee = Number((gross * 0.029 + 0.3).toFixed(2));
-              const dev = Number(((gross * DEV_CUT_PERCENT) / 100).toFixed(2));
-              const cList = [
-                purchasedBundle.creator_autograph,
-                purchasedBundle.creator_autograph_2
-              ].filter(Boolean);
-              const bounty = cList.length > 0 ? 5.0 : 0;
+          if (prof && !existingPurchase) {
+            const skinIds: string[] = Array.isArray(matched.card_skin_ids)
+              ? matched.card_skin_ids.map(String)
+              : [];
+            const resolvedSkins = skinIds
+              .map(id => (cardSkins || []).find((s: any) => String(s.id) === String(id)))
+              .filter(Boolean);
+            const skinUrls = resolvedSkins.map((s: any) => s.image_url).filter(Boolean);
+            const nextSkins = Array.from(
+              new Set([
+                ...(Array.isArray(prof.unlocked_skins) ? prof.unlocked_skins.map(String) : []),
+                ...skinIds,
+                ...skinUrls
+              ].filter(Boolean))
+            );
+            const prodAvatars: string[] = Array.isArray(matched.avatar_urls)
+              ? matched.avatar_urls.filter(Boolean)
+              : [];
+            const nextAvatars = Array.from(
+              new Set([
+                ...(Array.isArray(prof.unlocked_avatars) ? prof.unlocked_avatars.map(String) : []),
+                ...prodAvatars
+              ])
+            );
+
+            const existingStarterEds: string[] = Array.isArray(prof.claimed_starter_editions)
+              ? prof.claimed_starter_editions
+                  .map((x: any) => String(x || '').trim().toLowerCase())
+                  .filter(Boolean)
+              : [];
+            const editionKey = matched.is_starter_bundle
+              ? String(matched.starter_edition_key || 'starter_v1').trim().toLowerCase()
+              : '';
+            const nextStarterEds = editionKey
+              ? Array.from(new Set([...existingStarterEds, editionKey]))
+              : existingStarterEds;
+
+            const bonusVaulted = Number(matched.bonus_vaulted_hypes || 0);
+            const patch: Record<string, any> = {
+              unlocked_skins: nextSkins,
+              unlocked_avatars: nextAvatars,
+              vaulted_hypes: Number(prof.vaulted_hypes || 0) + bonusVaulted,
+              ...(editionKey ? { claimed_starter_editions: nextStarterEds } : {})
+            };
+
+            if (matched.include_1yr_sub && !isPlusCosmeticReturn) {
+              patch.is_premium = true;
+              patch.billing_interval = 'year';
+              patch.subscription_plan = matched.is_starter_bundle ? 'starter_bundle' : 'annual';
+              if (!prof.subscription_started_at) {
+                patch.subscription_started_at = new Date().toISOString();
+              }
+              const now = new Date();
+              const baseDate =
+                prof.premium_until && new Date(prof.premium_until) > now
+                  ? new Date(prof.premium_until)
+                  : now;
+              patch.premium_until = new Date(
+                baseDate.getTime() + 365 * 24 * 60 * 60 * 1000
+              ).toISOString();
+            }
+            if (skinUrls[0] && !prof.card_skin) patch.card_skin = skinUrls[0];
+            if (prodAvatars[0] && !prof.avatar_url) patch.avatar_url = prodAvatars[0];
+
+            const { error: pErr } = await supabase
+              .from('profiles')
+              .update(patch)
+              .eq('id', user.id);
+
+            if (pErr) {
+              const {
+                claimed_starter_editions: _cse,
+                billing_interval: _bi,
+                subscription_plan: _sp,
+                subscription_started_at: _ssa,
+                ...fallbackPatch
+              } = patch;
+              await supabase.from('profiles').update(fallbackPatch).eq('id', user.id);
+            }
+
+            if (matched.booster_pack_id) {
+              const promoTag = `bundle_pack_${matched.id}_${user.id}`;
+              const { data: existingPackDrop } = await supabase
+                .from('user_hype_box_inbox')
+                .select('id')
+                .eq('user_id', user.id)
+                .filter('box_snapshot->>promo_tag', 'eq', promoTag)
+                .limit(1)
+                .maybeSingle();
+              if (!existingPackDrop) {
+                await supabase.from('user_hype_box_inbox').insert([
+                  {
+                    user_id: user.id,
+                    title: `🎁 ${matched.title} Booster Pack`,
+                    sender_message: `Included with your ${matched.title} bundle! Unseal to rip your Booster Pack.`,
+                    box_skin: 'creator',
+                    status: 'unopened',
+                    box_snapshot: {
+                      title: `🎁 ${matched.title} Booster Pack`,
+                      box_skin: 'creator',
+                      fixed_booster_pack_id: matched.booster_pack_id,
+                      random_rolls_count: 0,
+                      promo_tag: promoTag
+                    }
+                  }
+                ]);
+                window.dispatchEvent(new Event('hypeBoxInboxUpdated'));
+              }
+            }
+
+            const profTier = resolveViewerBillingTier(prof);
+            const viewerPricing = resolveProductViewerPricing(
+              matched,
+              Boolean(prof.is_premium) || isPlusCosmeticReturn,
+              profTier === 'free' && isPlusCosmeticReturn ? 'month' : profTier
+            );
+            const gross = Math.max(0, viewerPricing.effectivePrice);
+            if (gross > 0) {
+              const stripeFee = Number((gross * 0.029 + 0.3).toFixed(2));
+              const maxPool = Number(((gross * MAX_CREATOR_POOL_PERCENT) / 100).toFixed(2));
+              const regPrice = Math.max(0.01, Number(matched.listed_price_dollars || gross));
+              const ratio =
+                viewerPricing.isPlusVipDiscountActive && gross < regPrice ? gross / regPrice : 1;
+              const rawBounty =
+                matched.commission_mode === 'percent'
+                  ? (gross *
+                      Number(matched.commission_percent || matched.commission_percentage || 0)) /
+                    100
+                  : Number(matched.commission_bounty_dollars || 0) * ratio;
+              const creatorBounty = Math.min(maxPool, Number(rawBounty.toFixed(2)));
+              const devAlloc = Number(((gross * DEV_CUT_PERCENT) / 100).toFixed(2));
+              const netSatAm = Math.max(
+                0,
+                Number((gross - stripeFee - creatorBounty - devAlloc).toFixed(2))
+              );
+
               await supabase.from('store_payout_ledger').insert([
                 {
+                  ...(stripeSessId ? { stripe_session_id: stripeSessId } : {}),
                   user_id: user.id,
-                  user_email: profile?.email || user.email || null,
-                  product_id: String(purchasedBundle.id),
-                  product_title: purchasedBundle.title,
+                  user_email: prof.email || null,
+                  product_id: String(matched.id),
+                  product_title: isPlusCosmeticReturn
+                    ? `${matched.title} (PLUS VIP Cosmetics Upgrade)`
+                    : matched.title,
                   product_type: 'bundle',
+                  commission_mode: matched.commission_mode || 'flat',
                   gross_amount_dollars: gross,
-                  stripe_fee_dollars: fee,
-                  creator_bounty_dollars: bounty,
-                  creator_names: cList,
-                  dev_allocation_dollars: dev,
-                  net_saturday_am_dollars: Math.max(0, Number((gross - fee - bounty - dev).toFixed(2))),
+                  stripe_fee_dollars: stripeFee,
+                  creator_bounty_dollars: creatorBounty,
+                  creator_names: Array.isArray(matched.commission_creators)
+                    ? matched.commission_creators
+                    : [],
+                  creator_splits: Array.isArray(matched.creator_splits)
+                    ? matched.creator_splits
+                    : [],
+                  dev_allocation_dollars: devAlloc,
+                  net_saturday_am_dollars: netSatAm,
                   status: 'completed'
                 }
               ]);
             }
-
-            await logUpsellConversionIfPresent(
-              'stripe_bundle',
-              'bundle',
-              Number(purchasedBundle.price_dollars || 24.99)
-            );
-            setIsPremium(true);
-            setRedeemSuccess(
-              `${purchasedBundle.title} Activated! Unlocked: ${unlockedParts.join(' • ')}!`
-            );
           }
-          window.history.replaceState({}, '', window.location.pathname);
-          return;
-        }
 
-        if (params.get('status') === 'sub_success' || params.get('sub_status') === 'success') {
-          const curActive = Math.max(
-            0,
-            Number(profile?.hypes_remaining ?? profile?.super_hypes_left ?? 1)
-          );
-          const upgradedActive = Math.min(10, Math.max(3, curActive + 2));
-
-          await supabase
-            .from('profiles')
-            .update({
-              is_premium: true,
-              hypes_remaining: upgradedActive,
-              super_hypes_left: upgradedActive
-            })
-            .eq('id', user.id);
-
-          clearLocalReferralAttribution();
-          setReferralCode('');
-
-          const savedPlan =
-            (sessionStorage.getItem('am_last_checkout_plan') as 'monthly' | 'annual') || 'annual';
-          await logUpsellConversionIfPresent(
-            'stripe_subscription',
-            savedPlan,
-            savedPlan === 'annual' ? 20.0 : 1.99
-          );
-
-          setIsPremium(true);
-          setRedeemSuccess(
-            'Welcome to Saturday AM+ PLUS! Your membership and 3 Weekly Super Hypes are now active.'
-          );
+          window.history.replaceState({}, '', '/?view=sub');
+          setStatusBanner({
+            tone: 'success',
+            text: `🎉 Unlocked "${matched.title}"! Your exclusive Card Skins, Avatars & Vaulted Hypes are ready in your Profile!`
+          });
+          loadSubscriptionData();
           window.dispatchEvent(new Event('profileUpdated'));
-          window.history.replaceState({}, '', window.location.pathname);
-        }
-      }
-    });
-  }, [userTier, logUpsellConversionIfPresent]);
-
-  const unifiedBundles = useMemo(() => {
-    const normalizedStore = storeBundles.map((b: any) => ({
-      id: b.id,
-      source: 'store_product',
-      rawProduct: b,
-      title: b.title,
-      subtitle: b.description,
-      theme_badge: b.promo_badge || 'SPECIAL EDITION ANNUAL BUNDLE',
-      price_dollars: Number(b.listed_price_dollars ?? 24.99),
-      original_price_dollars: Number(b.normal_price_dollars ?? 35),
-      include_1yr_sub: b.include_1yr_sub !== false,
-      bonus_hypes: Number(b.bonus_vaulted_hypes ?? 10),
-      card_skin_ids: Array.isArray(b.card_skin_ids) ? b.card_skin_ids : [],
-      avatar_urls: Array.isArray(b.avatar_urls) ? b.avatar_urls.filter(Boolean) : [],
-      autograph_creators: Array.isArray(b.autograph_creators)
-        ? b.autograph_creators.filter(Boolean)
-        : [],
-      commission_creators: Array.isArray(b.commission_creators)
-        ? b.commission_creators.filter(Boolean)
-        : [],
-      commission_mode: b.commission_mode || 'flat',
-      commission_percent: Number(b.commission_percent || 0),
-      split_evenly: b.split_evenly !== false,
-      creator_splits: Array.isArray(b.creator_splits) ? b.creator_splits : [],
-      commission_bounty_dollars: Number(b.commission_bounty_dollars ?? 5.0)
-    }));
-
-    const storeTitlesLower = new Set(
-      normalizedStore.map(b => String(b.title || '').trim().toLowerCase())
-    );
-
-    const normalizedLegacy = legacyThemedBundles
-      .filter(lb => !storeTitlesLower.has(String(lb.title || '').trim().toLowerCase()))
-      .map((lb: any) => ({
-        id: lb.id,
-        source: 'legacy_themed',
-        rawProduct: lb,
-        title: lb.title,
-        subtitle: lb.subtitle,
-        theme_badge: lb.theme_badge || 'SPECIAL EDITION ANNUAL BUNDLE',
-        price_dollars: Number(lb.price_dollars ?? 24.99),
-        original_price_dollars: Number(lb.original_price_dollars ?? 35),
-        include_1yr_sub: true,
-        bonus_hypes: Number(lb.bonus_hypes ?? 10),
-        card_skin_ids: [lb.card_skin_id, lb.card_skin_2_id].filter(Boolean),
-        card_skin_url: lb.card_skin_url,
-        card_skin_name: lb.card_skin_name,
-        avatar_urls: Array.isArray(lb.avatar_urls) ? lb.avatar_urls.filter(Boolean) : [],
-        autograph_creators: [lb.creator_autograph, lb.creator_autograph_2].filter(Boolean),
-        commission_creators: [lb.creator_autograph, lb.creator_autograph_2].filter(Boolean),
-        commission_mode: 'flat',
-        commission_percent: 0,
-        split_evenly: true,
-        creator_splits: [],
-        commission_bounty_dollars: 5.0
-      }));
-
-    return [...normalizedStore, ...normalizedLegacy];
-  }, [storeBundles, legacyThemedBundles]);
-
-  const isBundleOwnedByUser = useCallback(
-    (bundle: any): boolean => {
-      if (!bundle || !currentUser) return false;
-      if (purchasedProductIds.includes(String(bundle.id))) return true;
-      const skinIds: string[] = Array.isArray(bundle.card_skin_ids)
-        ? bundle.card_skin_ids.filter(Boolean).map(String)
-        : [];
-      if (skinIds.length > 0 && skinIds.every(id => unlockedSkins.includes(id))) {
-        return true;
-      }
-      return false;
-    },
-    [currentUser, purchasedProductIds, unlockedSkins]
-  );
-
-  const unownedUpsellBundles = useMemo(() => {
-    return unifiedBundles.filter(b => b.include_1yr_sub && !isBundleOwnedByUser(b));
-  }, [unifiedBundles, isBundleOwnedByUser]);
-
-  const activeUpsellBundle = unownedUpsellBundles[0] || null;
-
-  const resolvePartnerMetaFromReferralCode = async (code: string) => {
-    if (!code) return { partnerName: '', role: '' };
-    const clean = code.trim().toUpperCase();
-    try {
-      const [{ data: scRows }, { data: pRows }] = await Promise.all([
-        supabase.from('series_creators').select('name'),
-        supabase
-          .from('profiles')
-          .select('username, first_name, last_name, role, linked_creator_name, referral_code')
-      ]);
-
-      for (const p of pRows || []) {
-        const pCode = String(p.referral_code || '').trim().toUpperCase();
-        const pLinked = String(p.linked_creator_name || '').trim();
-        const pFull = `${p.first_name || ''} ${p.last_name || ''}`.trim();
-        const pUser = String(p.username || '').trim();
-        const variants = new Set([
-          pCode,
-          ...getCreatorReferralCodeVariants(pLinked),
-          ...getCreatorReferralCodeVariants(pFull),
-          ...getCreatorReferralCodeVariants(pUser)
-        ]);
-        if (variants.has(clean)) {
-          return {
-            partnerName: pLinked || pFull || pUser,
-            role: String(p.role || 'creator').toLowerCase()
-          };
-        }
-      }
-
-      for (const sc of scRows || []) {
-        if (getCreatorReferralCodeVariants(sc.name).includes(clean)) {
-          return { partnerName: sc.name, role: 'creator' };
-        }
-      }
-    } catch {
-      // ignore
-    }
-    return { partnerName: '', role: 'creator' };
-  };
-
-  const executeBasicSubscriptionCheckout = async (plan: 'monthly' | 'annual') => {
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    const activeUserId = currentUser?.id || user?.id;
-
-    if (!activeUserId) {
-      if (onLoginClick) onLoginClick();
-      return;
-    }
-
-    setShowBundleUpsellModal(false);
-    setIsLoadingCheckout(true);
-    try {
-      const alreadyPaidOnce = Boolean(currentUser?.referral_commission_paid_at);
-      const cleanRef =
-        plan === 'annual' && !alreadyPaidOnce ? referralCode.trim().toUpperCase() : '';
-
-      let partnerMeta = { partnerName: '', role: '' };
-      if (cleanRef) {
-        recordReferralClick(cleanRef);
-        partnerMeta = await resolvePartnerMetaFromReferralCode(cleanRef);
-      }
-
-      sessionStorage.setItem('am_last_checkout_plan', plan);
-
-      const pendingAttr = getPendingUpsellPopupAttribution();
-      if (pendingAttr) {
-        trackTelemetry('upsell_popup_checkout_started', {
-          ...pendingAttr,
-          plan_type: plan,
-          price_dollars: plan === 'annual' ? 20.0 : 1.99
         });
       }
+    }
+  }, [storeBundles, cardSkins, loadSubscriptionData]);
 
-      const { data, error } = await supabase.functions.invoke('create-checkout-session', {
+  // FTC-Compliant Easy 1-Click Cancellation Handler
+  const handleConfirmCancelSubscription = async () => {
+    setCancelingSub(true);
+    try {
+      const {
+        data: { user }
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error('Please sign in to manage your subscription.');
+
+      const { data, error } = await supabase.functions.invoke('cancel-subscription', {
         body: {
-          type: 'subscription',
-          plan,
-          billingCycle: plan,
-          userId: activeUserId,
-          userEmail: user?.email || currentUser?.email,
-          referralCode: cleanRef || undefined,
-          referralPartnerName: partnerMeta.partnerName || undefined,
-          referralRole: partnerMeta.role || undefined,
-          returnUrl: window.location.origin
+          userId: user.id,
+          userEmail: user.email || userProfile?.email
         }
       });
 
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
 
-      if (data?.url) {
-        window.location.href = data.url;
-      } else {
-        throw new Error('No checkout URL returned from Stripe.');
-      }
+      setShowCancelModal(false);
+      const endStr = data?.accessEndsAt
+        ? new Date(data.accessEndsAt).toLocaleDateString('en-US', {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric'
+          })
+        : userProfile?.premium_until
+        ? new Date(userProfile.premium_until).toLocaleDateString('en-US', {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric'
+          })
+        : null;
+
+      setStatusBanner({
+        tone: 'success',
+        text: isTrialing
+          ? '✓ Your 3-Day Free Trial has been canceled. You will not be billed.'
+          : data?.hadRecurringStripeSub === false
+          ? `✓ No recurring billing is attached to your account — you will not be auto-charged${
+              endStr ? `, and your PLUS access remains active through ${endStr}` : ''
+            }.`
+          : `✓ Auto-renewal canceled! You will not be billed again, and all of your Saturday AM+ PLUS benefits remain active${
+              endStr ? ` through ${endStr}` : ' until the end of your current billing period'
+            }.`
+      });
+
+      await loadSubscriptionData();
+      window.dispatchEvent(new Event('profileUpdated'));
     } catch (err: any) {
-      alert('Unable to start Stripe checkout: ' + (err.message || 'Please try again.'));
+      setStatusBanner({
+        tone: 'error',
+        text: 'Could not cancel subscription: ' + (err.message || 'Please try again.')
+      });
     } finally {
-      setIsLoadingCheckout(false);
+      setCancelingSub(false);
     }
   };
+  // Dynamic Year-1 Promo Status Calculation (for Non-PLUS Visitors)
+  const promoWindowActive = useMemo(() => {
+    if (!promoCfg.promo_enabled) return false;
+    if (!promoCfg.promo_expires_at) return true;
+    const endMs = new Date(promoCfg.promo_expires_at).getTime();
+    return isNaN(endMs) || liveNowMs <= endMs;
+  }, [promoCfg, liveNowMs]);
 
-  const handleStartSubscriptionClick = async (plan: 'monthly' | 'annual') => {
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    const activeUserId = currentUser?.id || user?.id;
+  const isPromoUnlockedByUser = useMemo(() => {
+    if (!promoWindowActive) return false;
+    if (promoCfg.auto_apply_at_checkout) return true;
+    return (
+      Boolean(promoCfg.promo_code) &&
+      appliedPromoCode.trim().toUpperCase() === promoCfg.promo_code.trim().toUpperCase()
+    );
+  }, [promoWindowActive, promoCfg, appliedPromoCode]);
 
-    if (!activeUserId) {
-      if (onLoginClick) onLoginClick();
-      return;
-    }
+  const starterPromoActive =
+    isPromoUnlockedByUser &&
+    (promoCfg.promo_target === 'starter_bundle' || promoCfg.promo_target === 'both');
+  const annualPromoActive =
+    isPromoUnlockedByUser &&
+    (promoCfg.promo_target === 'annual' || promoCfg.promo_target === 'both');
 
-    if (plan === 'annual' && unownedUpsellBundles.length > 0) {
-      setShowBundleUpsellModal(true);
-      return;
-    }
+  const starterDisplayPrice = starterPromoActive
+    ? promoCfg.promo_price_dollars
+    : promoCfg.starter_regular_price_dollars;
+  const annualDisplayPrice = annualPromoActive
+    ? promoCfg.promo_price_dollars
+    : promoCfg.annual_base_price_dollars;
 
-    await executeBasicSubscriptionCheckout(plan);
-  };
+  const starterCountdownStr = useMemo(() => {
+    if (!promoWindowActive || !promoCfg.promo_expires_at) return null;
+    return formatOfferCountdown(promoCfg.promo_expires_at, liveNowMs);
+  }, [promoWindowActive, promoCfg.promo_expires_at, liveNowMs]);
 
-  const handleBuyThemedBundle = async (bundle: any) => {
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    const activeUserId = currentUser?.id || user?.id;
+  const eligibleFor3DayReferralTrial = useMemo(() => {
+    if (!activeReferralCode) return false;
+    if (userProfile?.has_used_referral_trial) return false;
+    if (userProfile?.referral_commission_paid_at) return false;
+    if (isPremium) return false;
+    return true;
+  }, [activeReferralCode, userProfile, isPremium]);
 
-    if (!activeUserId) {
-      if (onLoginClick) onLoginClick();
-      return;
-    }
+  const isBundleOwnedByUser = useCallback(
+    (bundle: any): boolean => {
+      if (!bundle || !userProfile) return false;
+      if (purchasedProductIds.includes(String(bundle.id))) return true;
 
-    setShowBundleUpsellModal(false);
+      if (bundle.is_starter_bundle) {
+        const edKey = String(bundle.starter_edition_key || 'starter_v1').trim().toLowerCase();
+        if (claimedStarterEditions.includes(edKey)) return true;
+      }
 
-    if (isBundleOwnedByUser(bundle)) {
-      setRedeemSuccess(
-        `"${bundle.title}" is already in your collection! Click "View My Loadout" to equip your Card Skins, Avatars & Autographs.`
-      );
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      return;
-    }
-
-    setLoadingBundleId(bundle.id);
-    try {
-      const [{ data: existingLedger }, { data: freshProf }] = await Promise.all([
-        supabase
-          .from('store_payout_ledger')
-          .select('id')
-          .eq('user_id', activeUserId)
-          .eq('product_id', String(bundle.id))
-          .limit(1)
-          .maybeSingle(),
-        supabase.from('profiles').select('unlocked_skins').eq('id', activeUserId).maybeSingle()
-      ]);
-
-      const dbSkins: string[] = Array.isArray(freshProf?.unlocked_skins)
-        ? freshProf.unlocked_skins.map(String)
-        : [];
-      const bSkinIds: string[] = Array.isArray(bundle.card_skin_ids)
+      const skinIds: string[] = Array.isArray(bundle.card_skin_ids)
         ? bundle.card_skin_ids.filter(Boolean).map(String)
         : [];
-      const alreadyHasSkins = bSkinIds.length > 0 && bSkinIds.every(id => dbSkins.includes(id));
-
-      if (existingLedger || alreadyHasSkins) {
-        setPurchasedProductIds(prev => Array.from(new Set([...prev, String(bundle.id)])));
-        setRedeemSuccess(
-          `"${bundle.title}" is already in your collection! Click "View My Loadout" to equip your Card Skins, Avatars & Autographs.`
-        );
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-
-      const listedPrice = Number(bundle.price_dollars || 24.99);
-      const pendingAttr = getPendingUpsellPopupAttribution();
-      if (pendingAttr) {
-        trackTelemetry('upsell_popup_checkout_started', {
-          ...pendingAttr,
-          plan_type: 'bundle',
-          bundle_title: bundle.title,
-          price_dollars: listedPrice
-        });
-      }
-
-      const returnUrl =
-        bundle.source === 'store_product'
-          ? `${window.location.origin}/?view=shop&store_product_success=${encodeURIComponent(
-              bundle.id
-            )}`
-          : `${window.location.origin}/?view=sub&bundle_status=success&bundle_id=${encodeURIComponent(
-              bundle.id
-            )}`;
-
-      const commCreators: string[] = Array.isArray(bundle.commission_creators)
-        ? bundle.commission_creators.filter(Boolean)
+      const prodSkins = skinIds
+        .map(id => (cardSkins || []).find((s: any) => String(s.id) === String(id)))
+        .filter(Boolean);
+      const avatars: string[] = Array.isArray(bundle.avatar_urls)
+        ? bundle.avatar_urls.filter(Boolean).map(String)
         : [];
-      const creatorBountyDollars =
-        commCreators.length > 0 ? Number(bundle.commission_bounty_dollars ?? 5.0) : 0;
 
+      const hasAllSkins =
+        skinIds.length > 0 &&
+        skinIds.every((id, idx) => {
+          const skinObj = prodSkins[idx];
+          return (
+            unlockedSkins.includes(String(id)) ||
+            (skinObj?.image_url && unlockedSkins.includes(String(skinObj.image_url)))
+          );
+        });
+      const hasAllAvatars =
+        avatars.length > 0 && avatars.every(url => unlockedAvatars.includes(String(url)));
+
+      if (skinIds.length > 0 && avatars.length > 0) return hasAllSkins && hasAllAvatars;
+      if (skinIds.length > 0) return hasAllSkins;
+      if (avatars.length > 0) return hasAllAvatars;
+      return false;
+    },
+    [
+      userProfile,
+      purchasedProductIds,
+      claimedStarterEditions,
+      cardSkins,
+      unlockedSkins,
+      unlockedAvatars
+    ]
+  );
+
+  const hasOfficialStarterOwned = useMemo(
+    () =>
+      claimedStarterEditions.includes('starter_v1') ||
+      storeBundles.some(b => Boolean(b.is_starter_bundle) && isBundleOwnedByUser(b)),
+    [claimedStarterEditions, storeBundles, isBundleOwnedByUser]
+  );
+
+  const visibleSeriesBundles = useMemo(() => {
+    const live = storeBundles
+      .filter(b => isItemWithinSchedule(b, liveNowMs))
+      .map(b => resolveEffectiveStoreProduct(b, liveNowMs));
+
+    return [...live].sort((a, b) => {
+      const aOwned = isBundleOwnedByUser(a) ? 1 : 0;
+      const bOwned = isBundleOwnedByUser(b) ? 1 : 0;
+      if (aOwned !== bOwned) return aOwned - bOwned;
+      const aStarter = Boolean(a.is_starter_bundle) ? 1 : 0;
+      const bStarter = Boolean(b.is_starter_bundle) ? 1 : 0;
+      return bStarter - aStarter;
+    });
+  }, [storeBundles, liveNowMs, isBundleOwnedByUser]);
+
+  const handleStartSubscriptionCheckout = async (
+    targetPlan: 'monthly' | 'annual' | 'starter_bundle'
+  ) => {
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) {
+      if (onLoginClick) onLoginClick();
+      return;
+    }
+
+    setBusyPlanId(targetPlan);
+    try {
+      const returnUrl = `${window.location.origin}/?view=sub`;
       const { data, error } = await supabase.functions.invoke('create-checkout-session', {
         body: {
-          type: 'themed_bundle',
-          productType: 'bundle',
-          plan: 'annual',
-          billingCycle: 'annual',
-          bundleId: bundle.id,
-          bundleTitle: bundle.title,
-          amountDollars: listedPrice,
-          amountCents: Math.round(listedPrice * 100),
-          creatorNames: commCreators,
-          creatorSplits: Array.isArray(bundle.creator_splits) ? bundle.creator_splits : [],
-          commissionMode: bundle.commission_mode || 'flat',
-          commissionPercent: Number(bundle.commission_percent || 0),
-          splitEvenly: bundle.split_evenly !== false,
-          creatorBountyDollars,
-          userId: activeUserId,
-          userEmail: user?.email || currentUser?.email,
+          type: 'subscription',
+          plan: targetPlan,
+          billingCycle: targetPlan === 'monthly' ? 'monthly' : 'annual',
+          skipTrial: skipReferralTrial,
+          appliedPromoCode: appliedPromoCode || promoCfg.promo_code || '',
+          starterHypeBoxId:
+            targetPlan === 'starter_bundle' ? promoCfg.starter_hype_box_id : '',
+          referralCode: activeReferralCode || '',
+          referralPartnerName: referralPartnerName || '',
+          referralRole: referralRole || 'creator',
+          userId: user.id,
+          userEmail: user.email || userProfile?.email,
           returnUrl
         }
       });
 
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
-
       if (data?.url) {
         window.location.href = data.url;
       } else {
         throw new Error('No checkout URL returned from Stripe.');
       }
     } catch (err: any) {
-      alert('Unable to start bundle checkout: ' + (err.message || 'Please try again.'));
+      setStatusBanner({
+        tone: 'error',
+        text: 'Unable to start checkout: ' + (err.message || 'Please try again.')
+      });
     } finally {
-      setLoadingBundleId(null);
+      setBusyPlanId(null);
     }
   };
 
-  const handleRedeemCode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleanCode = promoCode.trim().toUpperCase();
-    if (!cleanCode) return;
-
-    setRedeemError(null);
-    setRedeemSuccess(null);
-
-    if (cleanCode.startsWith('SAM-CR-')) {
-      localStorage.setItem('am_pending_creator_invite', cleanCode);
-      window.location.href = `/?creator_invite=${encodeURIComponent(cleanCode)}`;
+  const handleBuySeriesBundle = async (rawBundle: any, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) {
+      if (onLoginClick) onLoginClick();
       return;
     }
 
-    if (cleanCode.startsWith('VIP-')) {
-      recordReferralClick(cleanCode);
-      setReferralCode(cleanCode);
-      setBillingCycle('annual');
-      setPromoCode('');
-      if (currentUser?.id && !currentUser?.is_premium && !currentUser?.referral_commission_paid_at) {
-        supabase
-          .from('profiles')
-          .update({
-            referred_by_code: cleanCode,
-            referred_at: new Date().toISOString()
-          })
-          .eq('id', currentUser.id)
-          .then(() => {});
+    const bundle = resolveEffectiveStoreProduct(rawBundle, Date.now());
+    if (isBundleOwnedByUser(bundle)) {
+      setInspectedBundle(null);
+      if (onNavigate) onNavigate({ action: 'profile' });
+      return;
+    }
+
+    const viewerPricing = resolveProductViewerPricing(bundle, isPremium, viewerBillingTier);
+    const checkoutPrice = viewerPricing.effectivePrice;
+
+    setBusyPlanId(`bundle_${bundle.id}`);
+    try {
+      const returnUrl = `${window.location.origin}/?view=sub&store_product_success=${encodeURIComponent(
+        bundle.id
+      )}`;
+      const commCreators: string[] = Array.isArray(bundle.commission_creators)
+        ? bundle.commission_creators.filter(Boolean)
+        : [];
+      const savedSplits: any[] = Array.isArray(bundle.creator_splits)
+        ? bundle.creator_splits
+        : [];
+
+      const { data, error } = await supabase.functions.invoke('create-checkout-session', {
+        body: {
+          type: 'themed_bundle',
+          productType: 'bundle',
+          plan:
+            bundle.include_1yr_sub && !viewerPricing.isPlusCosmeticUpgradeOnly
+              ? 'annual'
+              : undefined,
+          billingCycle:
+            bundle.include_1yr_sub && !viewerPricing.isPlusCosmeticUpgradeOnly
+              ? 'annual'
+              : undefined,
+          bundleId: bundle.id,
+          bundleTitle: bundle.title,
+          amountDollars: checkoutPrice,
+          amountCents: Math.round(checkoutPrice * 100),
+          creatorNames: commCreators,
+          creatorSplits: savedSplits,
+          commissionMode: bundle.commission_mode || 'flat',
+          commissionPercent: Number(bundle.commission_percent || 0),
+          splitEvenly: bundle.split_evenly !== false,
+          creatorBountyDollars: Number(bundle.commission_bounty_dollars ?? 0),
+          userId: user.id,
+          userEmail: user.email || userProfile?.email,
+          returnUrl
+        }
+      });
+
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      if (data?.url) {
+        window.location.href = data.url;
+      } else {
+        throw new Error('No checkout URL returned from Stripe.');
       }
-      setRedeemSuccess(
-        currentUser?.has_used_referral_trial
-          ? `Partner Referral Code "${cleanCode}" applied to your $20/yr Annual Pass!`
-          : `Partner Referral Code "${cleanCode}" applied! Your 3-Day Free Trial on the $20/yr Annual Pass is now unlocked above.`
-      );
-      mainPricingCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (err: any) {
+      setStatusBanner({
+        tone: 'error',
+        text: 'Unable to open bundle checkout: ' + (err.message || 'Please try again.')
+      });
+    } finally {
+      setBusyPlanId(null);
+    }
+  };
+
+  const handleRedeemOrApplyCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = codeEntry.trim().toUpperCase().replace(/\s+/g, '-');
+    if (!clean) return;
+
+    if (
+      !isPremium &&
+      promoWindowActive &&
+      promoCfg.promo_code &&
+      clean === promoCfg.promo_code.trim().toUpperCase()
+    ) {
+      setAppliedPromoCode(clean);
+      setStatusBanner({
+        tone: 'success',
+        text: `⚡ Promo "${clean}" applied! Year-1 discounted to $${promoCfg.promo_price_dollars.toFixed(
+          2
+        )}.`
+      });
+      return;
+    }
+
+    if (!isPremium && clean.startsWith('VIP-')) {
+      setActiveReferralCode(clean);
+      try {
+        localStorage.setItem('am_referral_code', clean);
+      } catch {}
+      setStatusBanner({
+        tone: 'success',
+        text: `👑 Creator Referral Code "${clean}" applied! Select Annual or Official AM+ Starter Bundle above.`
+      });
       return;
     }
 
     const {
       data: { user }
     } = await supabase.auth.getUser();
-    const activeUserId = currentUser?.id || user?.id;
-
-    if (!activeUserId) {
-      localStorage.setItem('auto_fill_premium_code', cleanCode);
+    if (!user) {
+      sessionStorage.setItem('am_pending_promo_code', clean);
       if (onLoginClick) onLoginClick();
       return;
     }
 
-    setIsRedeeming(true);
+    setRedeemingCode(true);
     try {
-      const res = await redeemUniversalCode(cleanCode, activeUserId, isPremium);
-      if (res.activatedPlus) {
-        setIsPremium(true);
-        await logUpsellConversionIfPresent('promo_code', 'annual', 20.0);
-      }
-      setPromoCode('');
-      setRedeemSuccess(res.message);
+      const res = await redeemUniversalCode(clean, user.id);
+      if (!res.success) throw new Error(res.message);
+      setCodeEntry('');
+      setStatusBanner({ tone: 'success', text: `🎉 ${res.message}` });
+      await loadSubscriptionData();
     } catch (err: any) {
-      setRedeemError(err.message || 'Failed to redeem code.');
+      setStatusBanner({
+        tone: 'error',
+        text: err.message || `Could not redeem code "${clean}".`
+      });
     } finally {
-      setIsRedeeming(false);
+      setRedeemingCode(false);
     }
   };
-
-  const perks = [
-    'Unlock the Entire Manga Vault (All Chapters & Completed Runs)',
-    '12-Hour Early Access to New Weekly Chapter Drops',
-    '3 Weekly Super Hypes (Rollover Cap: 10) to Boost Series & Creators',
-    'Exclusive Animated Avatar Border Frames & Hype Card Skins',
-    'Custom Text Smart Comments Directly on Manga Pages',
-    '100% Ad-Free Reading Experience Across All Devices'
-  ];
-
-  // 1-Trial-Per-Account Guard: Only unlock the 3-day free trial UI if the user hasn't already used one
-  const hasReferralAttribute = Boolean(
-    referralCode.trim() && !currentUser?.referral_commission_paid_at
-  );
-  const hasReferralCode = Boolean(
-    hasReferralAttribute && !currentUser?.has_used_referral_trial
-  );
 
   const getSignatureUrlForCreator = (creatorName?: string) => {
     if (!creatorName) return '';
@@ -1251,628 +945,1076 @@ export const Subscription = ({ userTier, onBack, onLoginClick, onNavigate }: any
     return '';
   };
 
-  const renderStampedCardPreview = (skin: any) => {
-    const stamps: any[] = Array.isArray(skin?.signature_stamps) ? skin.signature_stamps : [];
-    return (
-      <div
-        key={skin.id}
-        className="relative w-full aspect-[1.58] rounded-xl overflow-hidden border-2 border-[#fe9a00]/80 bg-zinc-900 shadow-lg"
-        style={{ containerType: 'inline-size' }}
-      >
-        <img src={skin.image_url} alt={skin.name} className="w-full h-full object-cover" />
-        <div
-          className="absolute inset-0 pointer-events-none z-10 mix-blend-overlay"
-          style={{
-            background:
-              'linear-gradient(105deg, transparent 20%, rgba(255,255,255,0.22) 25%, transparent 30%, transparent 45%, rgba(255,255,255,0.12) 50%, transparent 55%)'
-          }}
-        />
-        {stamps.map((st: any) => {
-          const bgClass =
-            st.color_mode === 'white'
-              ? 'bg-white'
-              : st.color_mode === 'black'
-              ? 'bg-black'
-              : 'bg-gradient-to-tr from-yellow-300 via-[#fe9a00] to-yellow-500';
-          return (
-            <div
-              key={st.id}
-              style={{
-                left: `${st.x}%`,
-                top: `${st.y}%`,
-                width: `${st.scale}cqi`,
-                aspectRatio: '2.2 / 1',
-                transform: 'translate(-50%, -50%)'
-              }}
-              className="absolute z-20 pointer-events-none"
-            >
-              <div
-                className={`w-full h-full ${bgClass} drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]`}
-                style={{
-                  WebkitMaskImage: `url('${st.signature_url}')`,
-                  WebkitMaskSize: 'contain',
-                  WebkitMaskRepeat: 'no-repeat',
-                  WebkitMaskPosition: 'center',
-                  maskImage: `url('${st.signature_url}')`,
-                  maskSize: 'contain',
-                  maskRepeat: 'no-repeat',
-                  maskPosition: 'center'
-                }}
-              />
-            </div>
-          );
-        })}
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/60 to-transparent px-2.5 py-1.5 flex items-center justify-between z-30">
-          <span className="text-[9px] font-black italic uppercase tracking-wider text-white truncate">
-            {skin.name}
-          </span>
-          <span className="text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded bg-[#fe9a00] text-black shrink-0">
-            Hype Card
-          </span>
-        </div>
-      </div>
-    );
-  };
+  const getSupportedCreatorsForBundle = useCallback(
+    (prod: any): { name: string; avatarUrl: string }[] => {
+      if (!prod) return [];
+      let rawNames: string[] = [];
+      if (Array.isArray(prod.creator_splits) && prod.creator_splits.length > 0) {
+        rawNames = prod.creator_splits
+          .filter(
+            (s: any) =>
+              Number(s?.dollars ?? s?.amount_dollars ?? 0) > 0 || Number(s?.percent ?? 0) > 0
+          )
+          .map((s: any) => String(s?.creator_name || s?.name || '').trim())
+          .filter(Boolean);
+      } else if (Array.isArray(prod.commission_creators)) {
+        rawNames = prod.commission_creators.map((c: any) => String(c || '').trim()).filter(Boolean);
+      }
+
+      const uniqueNames: string[] = [];
+      rawNames.forEach(cName => {
+        if (!uniqueNames.some(ex => doCreatorNamesMatch(ex, cName))) uniqueNames.push(cName);
+      });
+
+      return uniqueNames.map(cName => {
+        const matchedCr = creatorProfiles.find(
+          (cr: any) =>
+            cr?.avatar_url && cr.avatar_url !== 'null' && doCreatorNamesMatch(cName, cr.name)
+        );
+        let avatarUrl = matchedCr?.avatar_url || '';
+        if (!avatarUrl) {
+          for (const s of seriesList) {
+            if (
+              s?.creator_avatar &&
+              s.creator_avatar !== 'null' &&
+              doCreatorNamesMatch(cName, s.creator_name)
+            ) {
+              avatarUrl = s.creator_avatar;
+              break;
+            }
+          }
+        }
+        return { name: cName, avatarUrl };
+      });
+    },
+    [creatorProfiles, seriesList]
+  );
+
+  const renderStampedSkinCard = (skin: any) => (
+    <HypeCardSkinVisual
+      key={skin.id}
+      skin={skin}
+      interactiveTilt={true}
+    />
+  );
+
+  const formattedBillingDate = useMemo(() => {
+    if (!userProfile?.premium_until) return null;
+    const d = new Date(userProfile.premium_until);
+    if (isNaN(d.getTime())) return null;
+    return d.toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric'
+    });
+  }, [userProfile?.premium_until]);
+
+  const showRenewalWeekBanner = useMemo(() => {
+    if (!isPremium || isAutoRenewCanceled || !userProfile?.premium_until) return false;
+    const daysLeft = (new Date(userProfile.premium_until).getTime() - liveNowMs) / 86400000;
+    return daysLeft > 0 && daysLeft <= 14;
+  }, [isPremium, isAutoRenewCanceled, userProfile?.premium_until, liveNowMs]);
 
   return (
-    <div className="min-h-screen bg-transparent text-white pb-48 pt-6 px-4 sm:px-6 max-w-4xl mx-auto animate-fade-in">
-      <div className="flex items-center justify-between mb-8">
+    <div className="min-h-screen bg-black text-white pb-36 sm:pb-44 relative overflow-x-hidden">
+      {(!isPremium || forceSubTutorial) && (
+        <FeatureTutorialModal
+          tutorialId={TUTORIAL_IDS.ANNUAL_STARTER_BUNDLE}
+          slides={DEFAULT_ANNUAL_BUNDLE_SLIDES}
+          forceOpen={forceSubTutorial}
+          onClose={() => setForceSubTutorial(false)}
+        />
+      )}
+
+      {/* AMBIENT BACKDROP */}
+      <div className="fixed inset-0 z-0 pointer-events-none opacity-25">
+        <img
+          src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20wide.png"
+          alt=""
+          className="w-full h-full object-cover"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-black via-black/80 to-black" />
+      </div>
+
+      {/* TOP STICKY BAR */}
+      <div className="sticky top-0 z-40 bg-black/90 backdrop-blur-xl border-b border-zinc-800 px-6 py-4 flex items-center justify-between">
         <button
           type="button"
           onClick={onBack}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-zinc-900/90 border border-zinc-800 text-zinc-300 hover:text-[#fe9a00] hover:border-[#fe9a00] transition-all text-xs font-black uppercase tracking-widest cursor-pointer"
+          className="flex items-center gap-2 text-zinc-400 hover:text-white transition-colors cursor-pointer"
         >
-          <ArrowLeft className="w-4 h-4" /> Back
+          <ArrowLeft className="w-5 h-5" />
+          <span className="text-[10px] font-black uppercase tracking-widest">Back</span>
         </button>
 
-        {isPremium && (
-          <span className="px-3.5 py-1.5 rounded-full bg-purple-950/80 border border-purple-500 text-purple-300 text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 shadow-[0_0_15px_rgba(168,85,247,0.3)]">
-            <Crown className="w-3.5 h-3.5 text-[#fe9a00]" /> PLUS Active
-          </span>
-        )}
-      </div>
-
-      <div className="text-center max-w-2xl mx-auto mb-10">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#fe9a00]/15 border border-[#fe9a00]/40 text-[#fe9a00] text-[10px] font-black uppercase tracking-widest mb-4">
-          <Sparkles className="w-3.5 h-3.5" /> Saturday AM+ PLUS Membership
+        <div className="flex items-center gap-2.5">
+          {isPremium ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-purple-950/90 border border-purple-400/60 text-purple-200 text-[9.5px] font-black uppercase tracking-widest">
+              <Crown className="w-3.5 h-3.5 text-yellow-300" />
+              {isTrialing
+                ? 'PLUS 3-Day Free Trial Active'
+                : isAutoRenewCanceled
+                ? 'PLUS Active (Auto-Renew Off)'
+                : viewerBillingTier === 'year'
+                ? 'Active Annual VIP Member'
+                : 'Active Monthly PLUS Member'}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fe9a00]/15 border border-[#fe9a00]/40 text-[#fe9a00] text-[9.5px] font-black uppercase tracking-widest">
+              <Sparkles className="w-3 h-3" /> Upgrade to Saturday AM+
+            </span>
+          )}
+          <TutorialHelpButton onClick={() => setForceSubTutorial(true)} />
         </div>
-        <h1 className="text-3xl sm:text-5xl font-black italic uppercase tracking-tighter text-white leading-none mb-4">
-          Read Manga <span className="text-[#fe9a00]">Without Limits</span>
-        </h1>
-        <p className="text-xs sm:text-sm text-zinc-300 font-bold leading-relaxed">
-          Unlock every chapter in the Saturday AM vault, read new drops 12 hours early, and support diverse global creators directly.
-        </p>
       </div>
 
-      {redeemSuccess && (
-        <div className="mb-8 bg-emerald-950/80 border-2 border-emerald-500 rounded-2xl p-5 flex flex-col sm:flex-row items-center gap-4 shadow-[0_0_30px_rgba(16,185,129,0.25)]">
-          <CheckCircle2 className="w-8 h-8 text-emerald-400 shrink-0" />
-          <div className="flex-1 text-center sm:text-left">
-            <h3 className="text-sm font-black uppercase tracking-widest text-white">
-              Code Applied!
-            </h3>
-            <p className="text-xs text-emerald-200 font-bold mt-0.5">{redeemSuccess}</p>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate({ action: 'profile' })}
-                className="px-4 py-2 bg-[#fe9a00] text-black font-black uppercase tracking-widest text-[10px] rounded-xl hover:bg-white cursor-pointer"
-              >
-                View My Loadout
-              </button>
-            )}
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 space-y-10">
+        {/* SUBSCRIBE-ONLY PROMO BANNER CAROUSEL (AM+ STARTER KIT) */}
+        <PageScopedHeroBanner pageScope="sub" onNavigate={onNavigate} />
+        {/* STATUS / REDEMPTION BANNER */}
+        {statusBanner && (
+          <div
+            className={`rounded-2xl p-4 border-2 flex items-center justify-between gap-3 ${
+              statusBanner.tone === 'success'
+                ? 'bg-emerald-950/90 border-emerald-500 text-emerald-100'
+                : statusBanner.tone === 'error'
+                ? 'bg-red-950/90 border-red-500 text-red-100'
+                : 'bg-purple-950/90 border-purple-400 text-purple-100'
+            }`}
+          >
+            <span className="text-xs sm:text-sm font-black uppercase tracking-wider">
+              {statusBanner.text}
+            </span>
             <button
               type="button"
-              onClick={onBack}
-              className="px-4 py-2 bg-emerald-400 text-black font-black uppercase tracking-widest text-[10px] rounded-xl hover:bg-white cursor-pointer"
+              onClick={() => setStatusBanner(null)}
+              className="p-1 text-zinc-300 hover:text-white cursor-pointer shrink-0"
             >
-              Start Reading
+              <X className="w-4 h-4" />
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* 1. STANDARD MONTHLY / BASIC ANNUAL SUBSCRIPTION CARD */}
-      <div className="flex justify-center mb-8">
-        <div className="bg-zinc-900 border border-zinc-800 p-1.5 rounded-2xl inline-flex flex-wrap justify-center items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setBillingCycle('monthly')}
-            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer ${
-              billingCycle === 'monthly'
-                ? 'bg-[#fe9a00] text-black shadow-[0_0_15px_rgba(254,154,0,0.3)]'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <span>
-              Monthly (<span className="line-through opacity-65 mr-1">$2.99</span>$1.99/mo)
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setBillingCycle('annual')}
-            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-black uppercase tracking-widest transition-all flex items-center gap-2 cursor-pointer ${
-              billingCycle === 'annual'
-                ? 'bg-[#fe9a00] text-black shadow-[0_0_15px_rgba(254,154,0,0.3)]'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <span>
-              Annual (<span className="line-through opacity-65 mr-1">$35.99</span>$20/yr)
-            </span>
-            <span className="bg-black text-[#fe9a00] text-[8px] px-2 py-0.5 rounded-full font-black uppercase">
-              Save 44%
-            </span>
-          </button>
-        </div>
-      </div>
+        {isPremium ? (
+          /* ===================================================================
+             ACTIVE PLUS SUBSCRIBER DASHBOARD (NO PRICING TIERS + 1-CLICK CANCEL)
+          =================================================================== */
+          <div className="space-y-6">
+            <div className="text-center max-w-2xl mx-auto space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-yellow-300 via-amber-300 to-[#fe9a00] text-black text-[10px] font-black uppercase tracking-widest shadow-lg">
+                <Crown className="w-3.5 h-3.5 fill-black" /> You&apos;re Already a Saturday AM+ Subscriber
+              </span>
+              <h1 className="text-3xl sm:text-5xl font-black italic uppercase tracking-tighter leading-none">
+                Your <span className="text-[#fe9a00]">Saturday AM+</span> Membership
+              </h1>
+              <p className="text-xs sm:text-sm font-bold text-zinc-300 leading-relaxed">
+                Thank you for supporting diverse indie manga creators worldwide! All of your VIP reading perks, weekly Super Hypes, and Digital Store discounts are active right now.
+              </p>
+            </div>
 
-      <div
-        ref={mainPricingCardRef}
-        className="bg-zinc-950/90 backdrop-blur-xl border-2 border-[#fe9a00] rounded-3xl p-6 sm:p-8 shadow-[0_0_40px_rgba(254,154,0,0.18)] mb-10"
-      >
-        <div className="grid grid-cols-1 md:grid-cols-5 gap-8 items-center">
-          <div className="md:col-span-3 space-y-4">
-            <h2 className="text-xl sm:text-2xl font-black italic uppercase tracking-tight text-white">
-              Everything Included in <span className="text-[#fe9a00]">PLUS</span>
-            </h2>
-            <div className="space-y-3">
-              {perks.map((perk, i) => (
-                <div key={i} className="flex items-start gap-3">
-                  <div className="w-5 h-5 rounded-full bg-[#fe9a00]/20 border border-[#fe9a00] flex items-center justify-center shrink-0 mt-0.5">
-                    <Check className="w-3 h-3 text-[#fe9a00] stroke-[3]" />
-                  </div>
-                  <span className="text-xs sm:text-sm text-zinc-200 font-bold leading-snug">
-                    {perk}
+            {showRenewalWeekBanner && (
+              <div className="bg-gradient-to-r from-amber-950/90 via-zinc-950 to-amber-950/90 border-2 border-yellow-300/80 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-[0_0_25px_rgba(250,204,21,0.18)]">
+                <div className="flex items-center gap-2.5 text-xs font-black uppercase tracking-wider text-yellow-200">
+                  <Sparkles className="w-4 h-4 text-yellow-300 shrink-0" />
+                  <span>
+                    Renewal Window Approaching — Thank you for staying in the AM+ Vault! Check your Profile inbox for any active surprise drops.
                   </span>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="md:col-span-2 bg-zinc-900/90 border border-zinc-800 rounded-2xl p-6 flex flex-col items-center text-center">
-            <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] mb-1">
-              {billingCycle === 'annual' ? '1-Year All-Access Pass' : 'Monthly Pass'}
-            </span>
-
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-xs sm:text-sm font-black text-zinc-500 line-through">
-                {billingCycle === 'annual' ? '$35.99/yr' : '$2.99/mo'}
-              </span>
-              <span className="text-[9px] font-black uppercase tracking-widest bg-[#fe9a00]/20 text-[#fe9a00] border border-[#fe9a00]/40 px-2 py-0.5 rounded-full">
-                {billingCycle === 'annual' ? 'Save 44%' : 'Save 33%'}
-              </span>
-            </div>
-
-            <div className="flex items-baseline gap-1 my-1.5">
-              <span className="text-4xl sm:text-5xl font-black italic text-white">
-                {billingCycle === 'annual' ? '$20' : '$1.99'}
-              </span>
-              <span className="text-xs font-bold text-zinc-400 uppercase">
-                {billingCycle === 'annual' ? '/ year' : '/ month'}
-              </span>
-            </div>
-
-            <p className="text-[10px] text-zinc-400 font-bold mb-4 leading-relaxed">
-              {billingCycle === 'annual'
-                ? hasReferralCode
-                  ? 'Includes 3-Day Free Trial ($0 today), then $20/yr (~$1.67/mo). Cancel anytime.'
-                  : 'Special Annual Rate (~$1.67/mo instead of $35.99/yr). Cancel anytime.'
-                : 'Special Monthly Rate ($1.99/mo instead of $2.99/mo). Instant digital access (waives EU/UK 14-day cooling-off upon unlock). 1-Click Cancel anytime.'}
-            </p>
-
-            {billingCycle === 'annual' && hasReferralAttribute && (
-              <div className="w-full mb-4 px-3 py-2 rounded-xl bg-emerald-950/70 border border-emerald-500/60 flex items-center justify-between gap-2 text-[10px] font-black uppercase tracking-wider text-emerald-300">
-                <span className="flex items-center gap-1.5 truncate">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  {hasReferralCode
-                    ? `3-Day Trial Active (${referralCode})`
-                    : `Partner Code Active (${referralCode})`}
-                </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setReferralCode('');
-                    clearLocalReferralAttribution();
-                  }}
-                  className="text-zinc-400 hover:text-white cursor-pointer shrink-0"
-                  title="Remove referral code"
+                  onClick={() => onNavigate && onNavigate({ action: 'profile' })}
+                  className="px-4 py-1.5 rounded-xl bg-yellow-300 text-black text-[10px] font-black uppercase tracking-widest cursor-pointer"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  Open Inbox
                 </button>
               </div>
             )}
 
-            {billingCycle === 'annual' && unifiedBundles.length > 0 && (
-              <div
-                onClick={scrollToCollectorBundles}
-                className="w-full mb-4 p-3 rounded-xl bg-gradient-to-r from-amber-950/60 via-black to-amber-950/60 border border-[#fe9a00]/60 hover:border-yellow-300 text-left cursor-pointer transition-all group"
-              >
-                <div className="flex items-center justify-between gap-1 text-[9px] font-black uppercase tracking-widest text-[#fe9a00]">
-                  <span className="flex items-center gap-1">
-                    <Gift className="w-3 h-3" /> Collector Subscriptions
-                  </span>
-                  <span className="flex items-center gap-0.5 text-yellow-300 group-hover:text-white">
-                    See Below <ArrowDown className="w-3 h-3" />
-                  </span>
-                </div>
-                <p className="text-[10px] text-zinc-200 font-bold mt-1 leading-snug">
-                  Check out our Collector Subscriptions! They&apos;re only <strong className="text-[#fe9a00]">+$4.99</strong> — get the same 1-Yr sub, but with even more cool stuff!
-                </p>
-              </div>
-            )}
+            {/* MAIN MEMBERSHIP CARD: STATUS + PERKS + LEGAL 1-CLICK CANCELLATION */}
+            <div className="bg-gradient-to-b from-zinc-950 via-zinc-900/95 to-black border-2 border-[#fe9a00] rounded-3xl p-6 sm:p-8 space-y-7 shadow-[0_0_45px_rgba(254,154,0,0.18)]">
+              {/* Top Status Row */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-zinc-800">
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[10px] font-black uppercase tracking-widest inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                      {isTrialing
+                        ? '3-Day Free Trial Active'
+                        : isAutoRenewCanceled
+                        ? 'Active Through End of Period (Auto-Renew Off)'
+                        : viewerBillingTier === 'year'
+                        ? 'Annual VIP Active'
+                        : 'Monthly PLUS Active'}
+                    </span>
 
-            {isPremium ? (
-              <div className="w-full space-y-2">
-                <div className="w-full py-3.5 bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 font-black uppercase tracking-widest text-xs rounded-xl flex items-center justify-center gap-2">
-                  <CheckCircle2 className="w-4 h-4" /> You Have Active PLUS Access
+                    {formattedBillingDate && (
+                      <span className="px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-300 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1.5">
+                        <CalendarClock className="w-3.5 h-3.5 text-[#fe9a00]" />
+                        {isAutoRenewCanceled
+                          ? `PLUS Access Valid Until ${formattedBillingDate}`
+                          : `Current Period Through ${formattedBillingDate}`}
+                      </span>
+                    )}
+                  </div>
+
+                  <h2 className="text-xl sm:text-2xl font-black italic uppercase text-white">
+                    {userProfile?.username || 'VIP Reader'} • Saturday AM+{' '}
+                    {viewerBillingTier === 'year' ? 'Annual VIP' : 'Monthly PLUS'}
+                  </h2>
+                  <p className="text-xs font-bold text-zinc-400">
+                    Active Weekly Super Hypes:{' '}
+                    <strong className="text-[#fe9a00]">
+                      {Number(userProfile?.hypes_remaining ?? userProfile?.super_hypes_left ?? 3)}
+                    </strong>{' '}
+                    • Uncapped Vaulted Hypes:{' '}
+                    <strong className="text-yellow-300">
+                      {Number(userProfile?.vaulted_hypes ?? 0)}
+                    </strong>
+                  </p>
                 </div>
-                {onNavigate && (
+
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => onNavigate({ action: 'settings' })}
-                    className="w-full py-2.5 text-[10px] font-black uppercase tracking-widest text-zinc-400 hover:text-white cursor-pointer"
+                    onClick={() => onNavigate && onNavigate({ action: 'browse' })}
+                    className="px-5 py-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white border border-zinc-700 font-black uppercase tracking-widest text-[11px] flex items-center gap-2 cursor-pointer transition-colors"
                   >
-                    Manage Subscription in Settings
+                    <BookOpen className="w-4 h-4 text-[#fe9a00]" /> Read Manga Vault
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate && onNavigate({ action: 'shop' })}
+                    className="px-5 py-3 rounded-xl bg-gradient-to-r from-[#fe9a00] via-amber-400 to-yellow-300 hover:from-white hover:to-white text-black font-black uppercase tracking-widest text-[11px] flex items-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(254,154,0,0.35)]"
+                  >
+                    <ShoppingBag className="w-4 h-4" /> Open VIP Store ($1.99 Packs)
+                  </button>
+                </div>
+              </div>
+
+              {/* Monthly -> Annual VIP Upgrade Card */}
+              {viewerBillingTier === 'month' && !isTrialing && (
+                <div className="bg-gradient-to-r from-purple-950/65 via-zinc-950 to-amber-950/55 border-2 border-yellow-300/70 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1.5 text-[9.5px] font-black uppercase tracking-widest text-yellow-300">
+                      <Crown className="w-3.5 h-3.5" /> Annual VIP Upgrade Perk
+                    </span>
+                    <h3 className="text-base sm:text-lg font-black italic uppercase text-white">
+                      Unlock Up to 60% Off Select Store Items &amp; Lock In ${promoCfg.annual_base_price_dollars.toFixed(2)}/yr
+                    </h3>
+                    <p className="text-[11px] font-bold text-zinc-300">
+                      Upgrade from Monthly PLUS to Annual VIP and your existing monthly recurring billing is switched over automatically.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busyPlanId === 'annual'}
+                      onClick={() => handleStartSubscriptionCheckout('annual')}
+                      className="px-4 py-3 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10.5px] cursor-pointer"
+                    >
+                      {busyPlanId === 'annual' ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        `Upgrade to Annual ($${promoCfg.annual_base_price_dollars.toFixed(2)}/yr)`
+                      )}
+                    </button>
+                    {!hasOfficialStarterOwned && (
+                      <button
+                        type="button"
+                        disabled={busyPlanId === 'starter_bundle'}
+                        onClick={() => handleStartSubscriptionCheckout('starter_bundle')}
+                        className="px-4 py-3 rounded-xl bg-gradient-to-r from-yellow-200 via-yellow-400 to-[#fe9a00] hover:from-white hover:to-white text-black font-black uppercase tracking-widest text-[10.5px] cursor-pointer"
+                      >
+                        {busyPlanId === 'starter_bundle' ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          `Annual + Starter Bundle ($${starterDisplayPrice.toFixed(2)})`
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Active Perks Grid */}
+              <div className="space-y-3">
+                <span className="text-[10.5px] font-black uppercase tracking-widest text-[#fe9a00] block">
+                  Your Active Saturday AM+ Perks
+                </span>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                  {[
+                    {
+                      icon: BookOpen,
+                      title: '100% Ad-Free Manga Vault',
+                      desc: 'Unlimited access to every chapter across Saturday AM, Saturday PM & Completed Runs.'
+                    },
+                    {
+                      icon: Zap,
+                      title: '12-Hour Early Chapter Drops',
+                      desc: 'Read brand-new Mon / Wed / Sat releases 12 hours before free readers.'
+                    },
+                    {
+                      icon: Flame,
+                      title: '3x Weekly Super Hypes',
+                      desc: 'Refills every week (up to 10 rollover cap) to boost your favorite series & creators.'
+                    },
+                    {
+                      icon: Package,
+                      title: '$1.99 VIP Booster Packs',
+                      desc: 'Save $1.00 on every 3D Manga Foil Booster Pack in the AM Digital Store (reg. $2.99).'
+                    },
+                    {
+                      icon: Gift,
+                      title:
+                        viewerBillingTier === 'year'
+                          ? 'Up to 60% Off Select Store Items'
+                          : 'Up to 35% Off Select Store Items',
+                      desc:
+                        viewerBillingTier === 'year'
+                          ? 'Maximum Annual VIP member pricing on select Collector Bundles & Starter sets.'
+                          : 'Member pricing on select Collector Bundles — upgrade to Annual VIP for up to 60% off.'
+                    },
+                    {
+                      icon: Crown,
+                      title: 'PLUS Frames, Haven BG & Autographs',
+                      desc: 'Equip exclusive animated avatar frames, custom Hype Haven backdrops & unlimited gold creator autographs.'
+                    }
+                  ].map((perk, idx) => {
+                    const IconComp = perk.icon;
+                    return (
+                      <div
+                        key={idx}
+                        className="bg-black/85 border border-zinc-800 rounded-2xl p-4 flex items-start gap-3"
+                      >
+                        <div className="w-9 h-9 rounded-xl bg-[#fe9a00]/15 border border-[#fe9a00]/40 flex items-center justify-center shrink-0 mt-0.5">
+                          <IconComp className="w-4 h-4 text-[#fe9a00]" />
+                        </div>
+                        <div className="space-y-0.5">
+                          <h3 className="text-xs font-black uppercase tracking-wider text-white">
+                            {perk.title}
+                          </h3>
+                          <p className="text-[11px] font-bold text-zinc-400 leading-relaxed">
+                            {perk.desc}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Legal Compliance: Clear, Frictionless 1-Click Cancellation Section */}
+              <div className="pt-5 border-t border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-black/60 border border-zinc-800/90 rounded-2xl p-4">
+                <div className="space-y-1">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-zinc-300 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> Billing &amp; Cancellation Management
+                  </span>
+                  <p className="text-[11px] font-bold text-zinc-400 leading-relaxed max-w-2xl">
+                    {isAutoRenewCanceled
+                      ? `Auto-renewal is already turned OFF on your account. You will not be charged again${
+                          formattedBillingDate
+                            ? `, and you keep full PLUS benefits until ${formattedBillingDate}`
+                            : ''
+                        }. All unlocked Card Skins, Trading Cards, Avatars, and Vaulted Hypes remain yours permanently.`
+                      : 'Need to take a break? Cancel auto-renewal anytime online in one step — no phone calls or support tickets required. You keep full PLUS access through the end of your current paid period, and all collected items stay yours.'}
+                  </p>
+                </div>
+
+                {isAutoRenewCanceled ? (
+                  <span className="px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-zinc-400 text-[10.5px] font-black uppercase tracking-widest shrink-0 text-center">
+                    ✓ Auto-Renewal Canceled
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setShowCancelModal(true)}
+                    className="px-5 py-3 rounded-xl bg-zinc-900 hover:bg-red-950 text-zinc-200 hover:text-red-200 border border-zinc-700 hover:border-red-500/60 font-black uppercase tracking-widest text-[10.5px] shrink-0 cursor-pointer transition-colors"
+                  >
+                    Cancel Subscription
                   </button>
                 )}
               </div>
-            ) : (
-              <button
-                type="button"
-                disabled={isLoadingCheckout}
-                onClick={() => handleStartSubscriptionClick(billingCycle)}
-                className="w-full py-4 bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-xs rounded-xl transition-all shadow-[0_0_25px_rgba(254,154,0,0.4)] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                {isLoadingCheckout ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" /> Connecting to Stripe...
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4 fill-black" />
-                    {billingCycle === 'annual'
-                      ? hasReferralCode
-                        ? 'Start 3-Day Free Trial ($20/yr)'
-                        : 'Get 1-Year PLUS ($20/yr)'
-                      : 'Start Monthly PLUS ($1.99)'}
-                  </>
-                )}
-              </button>
-            )}
-
-            <div className="flex items-center justify-center gap-1.5 mt-4 text-[9px] text-zinc-500 font-bold uppercase tracking-widest">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#fe9a00]" /> Secure Stripe Checkout
             </div>
           </div>
-        </div>
-      </div>
+        ) : (
+          /* ===================================================================
+             NON-SUBSCRIBER / FREE READER VIEW (PATH 1: 3 PRICING TIERS)
+          =================================================================== */
+          <>
+            <div className="text-center max-w-2xl mx-auto space-y-2.5">
+              <h1 className="text-3xl sm:text-5xl font-black italic uppercase tracking-tighter leading-none">
+                Unlock <span className="text-[#fe9a00]">Saturday AM+</span> PLUS
+              </h1>
+              <p className="text-xs sm:text-sm font-bold text-zinc-300 leading-relaxed">
+                Read the entire diverse manga vault ad-free, get 12-hour early chapter drops, 3 weekly Super Hypes, and{' '}
+                <span className="text-purple-300 font-black">
+                  up to 60% off select Store items &amp; $1.99 VIP Booster Packs
+                </span>
+                !
+              </p>
 
-      {/* 2. SINGLE UNIFIED "REDEEM A CODE" BOX */}
-      <div className="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-6 max-w-2xl mx-auto mb-12">
-        <div className="flex items-center gap-3 mb-3">
-          <div className="w-9 h-9 rounded-xl bg-[#fe9a00]/15 border border-[#fe9a00]/40 flex items-center justify-center text-[#fe9a00] shrink-0">
-            <Key className="w-4 h-4" />
-          </div>
-          <div>
-            <h3 className="text-sm font-black uppercase italic tracking-wider text-white">
-              Redeem a Code
-            </h3>
-            <p className="text-[10px] text-zinc-400 font-bold">
-              Enter any valid Promo Code, Gift Sub, Bundle Code, Creator Referral (VIP-...), or Autograph PIN below.
-            </p>
-          </div>
-        </div>
+              {starterCountdownStr && (starterPromoActive || annualPromoActive) && (
+                <div className="inline-flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-amber-950 via-black to-amber-950 border border-yellow-400/80 shadow-[0_0_25px_rgba(250,204,21,0.22)] mt-2">
+                  <Clock className="w-3.5 h-3.5 text-yellow-300 animate-pulse" />
+                  <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-widest text-yellow-200">
+                    {promoCfg.promo_badge}: ${promoCfg.promo_price_dollars.toFixed(2)} Year-1 Ends In{' '}
+                    <strong className="text-white tabular-nums">{starterCountdownStr}</strong>
+                  </span>
+                </div>
+              )}
 
-        <form onSubmit={handleRedeemCode} className="flex flex-col sm:flex-row gap-2.5 mt-4">
-          <input
-            type="text"
-            placeholder="Enter Code"
-            value={promoCode}
-            onChange={e => setPromoCode(e.target.value.toUpperCase())}
-            className="flex-1 bg-black border border-zinc-700 rounded-xl px-4 py-3 text-xs font-black uppercase tracking-widest text-[#fe9a00] focus:outline-none focus:border-[#fe9a00]"
-          />
+              {activeReferralCode && (
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-950/85 border border-emerald-400/50 text-emerald-200 text-[10px] font-black uppercase tracking-widest">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                  Partner Referral Active: {referralPartnerName || activeReferralCode}
+                  {eligibleFor3DayReferralTrial && !skipReferralTrial && ' • Includes 3-Day Free Trial'}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
+              {/* CARD 1: MONTHLY PLUS ($1.99/mo) */}
+              <div className="bg-zinc-950/95 border border-zinc-800 hover:border-zinc-600 rounded-3xl p-6 flex flex-col justify-between transition-all shadow-xl">
+                <div className="space-y-5">
+                  <div>
+                    <span className="inline-block px-2.5 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-300 text-[9px] font-black uppercase tracking-widest mb-2">
+                      Flexible Monthly
+                    </span>
+                    <h2 className="text-xl font-black italic uppercase tracking-wider text-white">
+                      Monthly PLUS
+                    </h2>
+                    <div className="flex items-baseline gap-1 mt-2">
+                      <span className="text-4xl font-black italic text-white">
+                        ${promoCfg.monthly_base_price_dollars.toFixed(2)}
+                      </span>
+                      <span className="text-xs font-bold uppercase text-zinc-400">/ month</span>
+                    </div>
+                    <p className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider mt-1">
+                      Cancel anytime in 1 click
+                    </p>
+                  </div>
+
+                  <ul className="space-y-2.5 text-xs font-bold text-zinc-300 border-t border-zinc-800/80 pt-4">
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#fe9a00] shrink-0 mt-0.5" />
+                      <span>Unlimited Ad-Free Manga Vault Access</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#fe9a00] shrink-0 mt-0.5" />
+                      <span>12-Hour Early Access to New Chapters</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#fe9a00] shrink-0 mt-0.5" />
+                      <span>3x Weekly Super Hypes (10 Rollover Cap)</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-purple-300">Up to 35% off</strong> select Store items &amp; $1.99 Booster Packs
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#fe9a00] shrink-0 mt-0.5" />
+                      <span>Unlock PLUS Avatar &amp; Animated Border Frames</span>
+                    </li>
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busyPlanId === 'monthly'}
+                  onClick={() => handleStartSubscriptionCheckout('monthly')}
+                  className="mt-6 w-full py-3.5 rounded-xl bg-zinc-900 hover:bg-white text-white hover:text-black border border-zinc-700 font-black uppercase tracking-widest text-xs transition-all cursor-pointer disabled:opacity-45"
+                >
+                  {busyPlanId === 'monthly' ? (
+                    <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                  ) : (
+                    `Start Monthly ($${promoCfg.monthly_base_price_dollars.toFixed(2)}/mo)`
+                  )}
+                </button>
+              </div>
+
+              {/* CARD 2: STANDARD ANNUAL PLUS ($19.99/yr) */}
+              <div className="bg-zinc-950/95 border-2 border-[#fe9a00]/75 hover:border-[#fe9a00] rounded-3xl p-6 flex flex-col justify-between transition-all shadow-[0_0_28px_rgba(254,154,0,0.14)]">
+                <div className="space-y-5">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full bg-[#fe9a00]/20 border border-[#fe9a00]/50 text-[#fe9a00] text-[9px] font-black uppercase tracking-widest">
+                        Save 16% vs Monthly
+                      </span>
+                      {annualPromoActive && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-400 text-black text-[8.5px] font-black uppercase">
+                          {promoCfg.promo_badge}
+                        </span>
+                      )}
+                    </div>
+
+                    <h2 className="text-xl font-black italic uppercase tracking-wider text-white">
+                      Annual PLUS Pass
+                    </h2>
+
+                    <div className="flex items-baseline gap-2 mt-2">
+                      {annualPromoActive && (
+                        <span className="text-lg font-black italic text-zinc-500 line-through">
+                          ${promoCfg.annual_base_price_dollars.toFixed(2)}
+                        </span>
+                      )}
+                      <span className="text-4xl font-black italic text-white">
+                        ${annualDisplayPrice.toFixed(2)}
+                      </span>
+                      <span className="text-xs font-bold uppercase text-zinc-400">
+                        {annualPromoActive ? 'Year 1' : '/ year'}
+                      </span>
+                    </div>
+                    <p className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider mt-1">
+                      {annualPromoActive
+                        ? `Renews at $${promoCfg.annual_base_price_dollars.toFixed(2)}/yr ($1.67/mo equivalent)`
+                        : 'Just $1.67/month • Billed annually'}
+                    </p>
+                  </div>
+
+                  <ul className="space-y-2.5 text-xs font-bold text-zinc-300 border-t border-zinc-800/80 pt-4">
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#fe9a00] shrink-0 mt-0.5" />
+                      <span>Full Year of Ad-Free Saturday AM+ Vault Access</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#fe9a00] shrink-0 mt-0.5" />
+                      <span>12-Hour Early Chapter Releases &amp; Uncapped Ranks</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-[#fe9a00] shrink-0 mt-0.5" />
+                      <span>3x Weekly Super Hypes (156+ Hypes/Year)</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Check className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-purple-300">Up to 60% off</strong> select Store items &amp; $1.99 Booster Packs
+                      </span>
+                    </li>
+                    {eligibleFor3DayReferralTrial && (
+                      <li className="flex items-start gap-2 text-emerald-300">
+                        <Sparkles className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                        <span>Includes 3-Day Free Referral Trial ($0 today)</span>
+                      </li>
+                    )}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busyPlanId === 'annual'}
+                  onClick={() => handleStartSubscriptionCheckout('annual')}
+                  className="mt-6 w-full py-3.5 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-xs transition-all cursor-pointer shadow-[0_0_20px_rgba(254,154,0,0.3)] disabled:opacity-45"
+                >
+                  {busyPlanId === 'annual' ? (
+                    <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                  ) : eligibleFor3DayReferralTrial && !skipReferralTrial ? (
+                    `Start 3-Day Free Trial (Then $${annualDisplayPrice.toFixed(2)}/yr)`
+                  ) : (
+                    `Get Annual PLUS ($${annualDisplayPrice.toFixed(2)})`
+                  )}
+                </button>
+              </div>
+
+              {/* CARD 3: ANNUAL PLUS + OFFICIAL AM+ STARTER BUNDLE ($24.99 YR 1 -> $19.99/YR) */}
+              <div
+                id="sub-starter-bundle-anchor"
+                className="relative bg-gradient-to-b from-amber-950/45 via-zinc-950 to-black border-2 border-yellow-300 rounded-3xl p-6 flex flex-col justify-between shadow-[0_0_40px_rgba(250,204,21,0.25)]"
+              >
+                <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-3.5 py-1 rounded-full bg-gradient-to-r from-yellow-200 via-yellow-400 to-[#fe9a00] text-black text-[9px] font-black uppercase tracking-widest shadow-lg whitespace-nowrap">
+                  {starterPromoActive
+                    ? `⚡ ${promoCfg.promo_badge} • BEST VALUE`
+                    : '👑 MOST POPULAR • +$5 STARTER LOOT'}
+                </div>
+
+                <div className="space-y-5 pt-1">
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-yellow-300/15 border border-yellow-300/50 text-yellow-200 text-[9px] font-black uppercase tracking-widest">
+                        <Gift className="w-3 h-3 text-yellow-300" /> 1-Yr Pass + Golden Hype Box
+                      </span>
+                      {starterPromoActive && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-400 text-black text-[8.5px] font-black uppercase">
+                          SAVE{' '}
+                          {Math.round(
+                            ((promoCfg.starter_regular_price_dollars - starterDisplayPrice) /
+                              promoCfg.starter_regular_price_dollars) *
+                              100
+                          )}
+                          %
+                        </span>
+                      )}
+                    </div>
+
+                    <h2 className="text-xl font-black italic uppercase tracking-wider text-yellow-200">
+                      {promoCfg.starter_title}
+                    </h2>
+
+                    <div className="flex items-baseline gap-2 mt-2">
+                      {starterPromoActive && (
+                        <span className="text-lg font-black italic text-zinc-500 line-through">
+                          ${promoCfg.starter_regular_price_dollars.toFixed(2)}
+                        </span>
+                      )}
+                      <span className="text-4xl font-black italic text-yellow-300">
+                        ${starterDisplayPrice.toFixed(2)}
+                      </span>
+                      <span className="text-xs font-bold uppercase text-zinc-300">Year 1</span>
+                    </div>
+                    <p className="text-[10px] font-bold text-amber-200/80 uppercase tracking-wider mt-1">
+                      Renews at ${promoCfg.annual_base_price_dollars.toFixed(2)}/yr • Starter Loot is yours forever
+                    </p>
+                  </div>
+
+                  <ul className="space-y-2.5 text-xs font-bold text-zinc-200 border-t border-yellow-400/25 pt-4">
+                    <li className="flex items-start gap-2">
+                      <Crown className="w-4 h-4 text-yellow-300 shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-white">Everything in Annual PLUS</strong> + up to 60% off select Store items
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Sparkles className="w-4 h-4 text-yellow-300 shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-yellow-200">2x Exclusive AM Hype Card Skins</strong> for your 3D Rolodex
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Package className="w-4 h-4 text-yellow-300 shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-yellow-200">1x 4-Card 3D Foil Booster Pack</strong> to rip in Hype Haven
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Gift className="w-4 h-4 text-yellow-300 shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-yellow-200">5x Exclusive Character Avatars</strong>
+                      </span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <Flame className="w-4 h-4 text-yellow-300 fill-yellow-300 shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-yellow-200">+10 Uncapped Vaulted Hypes</strong> (Never Expire)
+                      </span>
+                    </li>
+                  </ul>
+
+                  {eligibleFor3DayReferralTrial && (
+                    <label className="flex items-start gap-2.5 bg-black/80 border border-yellow-400/40 rounded-xl p-2.5 cursor-pointer text-[10px] font-bold text-zinc-300">
+                      <input
+                        type="checkbox"
+                        checked={skipReferralTrial}
+                        onChange={e => setSkipReferralTrial(e.target.checked)}
+                        className="accent-yellow-300 w-3.5 h-3.5 mt-0.5 shrink-0 cursor-pointer"
+                      />
+                      <span>
+                        <strong className="text-yellow-200">
+                          Skip 3-day trial &amp; unseal Starter Hype Box today
+                        </strong>{' '}
+                        (Trial users receive the Starter Hype Box automatically once Year-1 payment clears)
+                      </span>
+                    </label>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busyPlanId === 'starter_bundle'}
+                  onClick={() => handleStartSubscriptionCheckout('starter_bundle')}
+                  className="mt-6 w-full py-4 rounded-xl bg-gradient-to-r from-yellow-200 via-yellow-400 to-[#fe9a00] hover:from-white hover:to-white text-black font-black uppercase tracking-widest text-xs transition-all cursor-pointer shadow-[0_0_25px_rgba(250,204,21,0.45)] disabled:opacity-45"
+                >
+                  {busyPlanId === 'starter_bundle' ? (
+                    <Loader2 className="w-4 h-4 animate-spin mx-auto" />
+                  ) : eligibleFor3DayReferralTrial && !skipReferralTrial ? (
+                    `Start 3-Day Trial (Then $${starterDisplayPrice.toFixed(2)} Yr 1)`
+                  ) : (
+                    `Get Hype Starter ($${starterDisplayPrice.toFixed(2)} Yr 1)`
+                  )}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* COLLAPSIBLE PROMO / GIFT ACCESS CODE DRAWER */}
+        <div className="max-w-xl mx-auto bg-zinc-950/90 border border-zinc-800 rounded-2xl overflow-hidden">
           <button
-            type="submit"
-            disabled={isRedeeming || !promoCode.trim()}
-            className="px-6 py-3 bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-xs rounded-xl transition-colors cursor-pointer disabled:opacity-40 shrink-0"
+            type="button"
+            onClick={() => setIsCodeDrawerOpen(prev => !prev)}
+            className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-zinc-900/70 transition-colors cursor-pointer"
           >
-            {isRedeeming ? 'Redeeming...' : 'Redeem Code'}
+            <span className="flex items-center gap-2 text-[11px] font-black uppercase tracking-widest text-zinc-300">
+              <Key className="w-4 h-4 text-[#fe9a00]" />
+              {isPremium
+                ? 'Have a Gift Bundle or Bonus Access Code?'
+                : 'Have a Promo, Creator Referral, or 1-Year Gift Access Code?'}
+            </span>
+            {isCodeDrawerOpen ? (
+              <ChevronUp className="w-4 h-4 text-zinc-400" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-zinc-400" />
+            )}
           </button>
-        </form>
 
-        {redeemError && (
-          <p className="text-xs text-red-400 font-bold mt-3 flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 shrink-0" /> {redeemError}
-          </p>
-        )}
+          {isCodeDrawerOpen && (
+            <form
+              onSubmit={handleRedeemOrApplyCode}
+              className="px-5 pb-4 pt-1 border-t border-zinc-800/80 flex flex-col sm:flex-row gap-2"
+            >
+              <input
+                type="text"
+                value={codeEntry}
+                onChange={e => setCodeEntry(e.target.value.toUpperCase())}
+                placeholder={
+                  isPremium
+                    ? 'Enter Gift Bundle or Access Code...'
+                    : 'Enter VIP-CREATOR, Promo, or Gift Code...'
+                }
+                className="flex-1 bg-black border border-zinc-700 rounded-xl px-3.5 py-2.5 text-xs font-mono font-black text-[#fe9a00] focus:outline-none focus:border-[#fe9a00]"
+              />
+              <button
+                type="submit"
+                disabled={redeemingCode || !codeEntry.trim()}
+                className="px-5 py-2.5 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[11px] cursor-pointer disabled:opacity-40 shrink-0"
+              >
+                {redeemingCode ? 'Applying...' : 'Apply / Redeem'}
+              </button>
+            </form>
+          )}
+        </div>
 
-        {!currentUser && (
-          <p className="text-[10px] text-zinc-500 font-bold mt-3 flex items-center gap-1.5">
-            <Gift className="w-3.5 h-3.5 text-[#fe9a00] shrink-0" />
-            You&apos;ll be prompted to sign in or create a free account so we can attach your unlocked rewards to your profile.
-          </p>
-        )}
-      </div>
-
-      {/* 3. COLLECTOR SUBSCRIPTIONS / ANNUAL BUNDLES */}
-      {unifiedBundles.length > 0 && (
-        <div
-          id="collector-bundles-section"
-          ref={collectorBundlesRef}
-          className="pt-4 space-y-5 scroll-mt-8"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800 pb-3">
-            <div className="flex items-center gap-2.5">
-              <Gift className="w-5 h-5 text-[#fe9a00]" />
+        {/* SERIES COLLECTOR & STARTER BUNDLES */}
+        {visibleSeriesBundles.length > 0 && (
+          <div className="space-y-4 pt-4 border-t border-zinc-800/80">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
               <div>
-                <h2 className="text-lg sm:text-xl font-black italic uppercase tracking-wider text-white">
-                  Collector <span className="text-[#fe9a00]">Subscriptions</span>
+                <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5" /> Official Creator Series &amp; Starter Editions
+                </span>
+                <h2 className="text-2xl sm:text-3xl font-black italic uppercase tracking-tight text-white">
+                  {isPremium ? 'Your PLUS VIP Series Collector Sets' : 'Series Collector Annual Bundles'}
                 </h2>
-                <p className="text-[11px] text-zinc-300 font-bold">
-                  Only +$4.99 more — get the exact same 1-Yr PLUS sub, but with even more cool stuff!
+                <p className="text-xs font-bold text-zinc-400">
+                  {isPremium
+                    ? viewerBillingTier === 'year'
+                      ? 'Unlock any Series Collector Loadout below at your Annual VIP member price (up to 60% off) without paying for a duplicate pass!'
+                      : 'Unlock any Series Collector Loadout below at your Monthly PLUS member price (up to 35% off) — or upgrade to Annual VIP for up to 60% off!'
+                    : 'Includes a full 1-Year Saturday AM+ PLUS Pass, Exclusive Stamped Hype Cards, 5 Avatars & Direct Creator Revenue Support.'}
                 </p>
               </div>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 gap-6">
-            {unifiedBundles.map(bundle => {
-              const bundleSkins = (bundle.card_skin_ids || [])
-                .map((id: any) => (cardSkins || []).find((s: any) => String(s.id) === String(id)))
-                .filter(Boolean);
-              const avatars: string[] = bundle.avatar_urls || [];
-              const autographs: string[] = bundle.autograph_creators || [];
-              const price = Number(bundle.price_dollars || 24.99);
-              const normalPrice = Number(bundle.original_price_dollars || 35);
-              const hasDiscount = normalPrice > price && normalPrice > 0;
-              const discountPct = hasDiscount
-                ? Math.round(((normalPrice - price) / normalPrice) * 100)
-                : 0;
-              const isOwned = isBundleOwnedByUser(bundle);
+            <div className="grid grid-cols-1 gap-5">
+              {visibleSeriesBundles.map(bundle => {
+                const skinIds: string[] = Array.isArray(bundle.card_skin_ids)
+                  ? bundle.card_skin_ids
+                  : [];
+                const bundleSkins = skinIds
+                  .map(id => (cardSkins || []).find((s: any) => String(s.id) === String(id)))
+                  .filter(Boolean);
+                const isOwned = isBundleOwnedByUser(bundle);
+                const countdownStr = formatOfferCountdown(bundle.available_until, liveNowMs);
+                const supportedCreators = getSupportedCreatorsForBundle(bundle);
 
-              return (
-                <div
-                  key={bundle.id}
-                  className="bg-gradient-to-br from-zinc-950 via-zinc-900/95 to-black border-2 border-[#fe9a00] rounded-3xl p-5 sm:p-7 shadow-[0_0_45px_rgba(254,154,0,0.22)] relative overflow-hidden"
-                >
-                  <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-6">
-                    <div className="flex-1 space-y-4">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 mb-2">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fe9a00] text-black text-[9px] font-black uppercase tracking-widest">
-                            <Sparkles className="w-3 h-3 fill-black" />
-                            {bundle.theme_badge}
-                          </span>
-                          {isOwned ? (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400 text-black text-[9px] font-black uppercase tracking-widest">
-                              ✓ IN YOUR COLLECTION
-                            </span>
-                          ) : (
-                            discountPct > 0 && (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-400 text-black text-[9px] font-black uppercase tracking-widest">
-                                SAVE {discountPct}% OFF
-                              </span>
+                const {
+                  effectivePrice,
+                  strikethroughPrice,
+                  configuredAnnualPlusPrice,
+                  isPlusVipDiscountActive,
+                  isPlusCosmeticUpgradeOnly,
+                  discountPct,
+                  annualSavingsOverMonthly
+                } = resolveProductViewerPricing(bundle, isPremium, viewerBillingTier);
+
+                const countdownNode = countdownStr ? (
+                  <div className="mb-4 rounded-2xl px-4 py-2 bg-gradient-to-r from-amber-950/85 via-black to-amber-950/85 border border-[#fe9a00]/70 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-white flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#fe9a00] animate-pulse" />
+                      ⚡ LAUNCH FLASH SALE ENDS IN:
+                    </span>
+                    <span className="text-xs sm:text-sm font-black italic text-[#fe9a00] tabular-nums">
+                      {countdownStr}
+                    </span>
+                  </div>
+                ) : null;
+
+                const creatorNode =
+                  supportedCreators.length > 0 ? (
+                    <div className="mt-3 bg-gradient-to-r from-emerald-950/45 via-zinc-950 to-black border border-emerald-500/30 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="flex -space-x-1.5 shrink-0">
+                          {supportedCreators.slice(0, 3).map((cr, idx) =>
+                            cr.avatarUrl ? (
+                              <img
+                                key={idx}
+                                src={cr.avatarUrl}
+                                alt={cr.name}
+                                className="w-5 h-5 rounded-full object-cover border border-[#fe9a00]"
+                              />
+                            ) : (
+                              <div
+                                key={idx}
+                                className="w-5 h-5 rounded-full border border-[#fe9a00] bg-zinc-900 text-[#fe9a00] text-[8px] font-black flex items-center justify-center"
+                              >
+                                {cr.name.charAt(0)}
+                              </div>
                             )
                           )}
                         </div>
-                        <h3 className="text-2xl sm:text-3xl font-black italic uppercase tracking-tight text-white">
-                          {bundle.title}
-                        </h3>
-                        {bundle.subtitle && (
-                          <p className="text-xs text-zinc-300 font-bold mt-1 leading-relaxed">
-                            {bundle.subtitle}
-                          </p>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-2">
-                        <span className="px-3 py-1.5 rounded-xl bg-black/80 border border-zinc-800 text-[10px] font-black uppercase tracking-wider text-white flex items-center gap-1.5">
-                          <Crown className="w-3.5 h-3.5 text-[#fe9a00]" /> 1-Year Full App Pass
+                        <span className="text-[9.5px] font-bold uppercase tracking-wider text-zinc-300 truncate">
+                          Directly supports{' '}
+                          <strong className="text-[#fe9a00]">
+                            {supportedCreators.map(c => c.name).join(' & ')}
+                          </strong>
                         </span>
-                        {bundleSkins.length > 0 && (
-                          <span className="px-3 py-1.5 rounded-xl bg-black/80 border border-zinc-800 text-[10px] font-black uppercase tracking-wider text-white flex items-center gap-1.5">
-                            <Layers className="w-3.5 h-3.5 text-[#fe9a00]" /> {bundleSkins.length} Stamped Hype Card{bundleSkins.length > 1 ? 's' : ''}
-                          </span>
-                        )}
-                        {avatars.length > 0 && (
-                          <span className="px-3 py-1.5 rounded-xl bg-black/80 border border-zinc-800 text-[10px] font-black uppercase tracking-wider text-white flex items-center gap-1.5">
-                            <UserCheck className="w-3.5 h-3.5 text-[#fe9a00]" /> {avatars.length} Exclusive Avatars
-                          </span>
-                        )}
-                        {autographs.length > 0 && (
-                          <span className="px-3 py-1.5 rounded-xl bg-black/80 border border-zinc-800 text-[10px] font-black uppercase tracking-wider text-[#fe9a00] flex items-center gap-1.5">
-                            <PenTool className="w-3.5 h-3.5" /> {autographs.join(' & ')}
-                          </span>
-                        )}
-                        {Number(bundle.bonus_hypes) > 0 && (
-                          <span className="px-3 py-1.5 rounded-xl bg-amber-950/80 border border-yellow-300 text-[10px] font-black uppercase tracking-wider text-yellow-200 flex items-center gap-1">
-                            <Flame className="w-3.5 h-3.5 text-yellow-300 fill-yellow-300" /> +{bundle.bonus_hypes} Vaulted Hypes
-                          </span>
-                        )}
                       </div>
+                      <Heart className="w-3 h-3 text-emerald-400 fill-emerald-400 shrink-0" />
+                    </div>
+                  ) : null;
 
-                      {bundleSkins.length > 0 && (
-                        <div
-                          className={`grid gap-3 pt-1 ${
-                            bundleSkins.length === 1 ? 'grid-cols-1 max-w-sm' : 'grid-cols-2'
-                          }`}
-                        >
-                          {bundleSkins.map((sk: any) => renderStampedCardPreview(sk))}
-                        </div>
-                      )}
+                return (
+                  <BundleVisualShowcase
+                    key={bundle.id}
+                    bundle={bundle}
+                    bundleSkins={bundleSkins}
+                    boosterPacksCatalog={boosterPacks}
+                    isOwned={isOwned}
+                    isPlusSubscriber={isPremium}
+                    viewerBillingTier={viewerBillingTier}
+                    effectivePrice={effectivePrice}
+                    strikethroughPrice={strikethroughPrice}
+                    configuredAnnualPlusPrice={configuredAnnualPlusPrice}
+                    isPlusVipDiscountActive={isPlusVipDiscountActive}
+                    isPlusCosmeticUpgradeOnly={isPlusCosmeticUpgradeOnly}
+                    discountPct={discountPct}
+                    annualSavingsOverMonthly={annualSavingsOverMonthly}
+                    isBusy={busyPlanId === `bundle_${bundle.id}`}
+                    countdownBannerNode={countdownNode}
+                    creatorSupportNode={creatorNode}
+                    getSignatureUrlForCreator={getSignatureUrlForCreator}
+                    onInspect={() => setInspectedBundle(bundle)}
+                    onPrimaryAction={e => handleBuySeriesBundle(bundle, e)}
+                    onNavigateToSub={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
 
-                      <div className="flex flex-wrap items-center gap-4 pt-1">
-                        {avatars.length > 0 && (
-                          <div className="flex items-center gap-2.5 bg-black/70 border border-zinc-800 rounded-2xl p-2 pr-3">
-                            <div className="flex -space-x-2">
-                              {avatars.slice(0, 5).map((avUrl, idx) => (
-                                <img
-                                  key={idx}
-                                  src={avUrl}
-                                  alt={`Avatar ${idx + 1}`}
-                                  className="w-10 h-10 rounded-full object-cover border-2 border-[#fe9a00] bg-zinc-900"
-                                />
-                              ))}
-                            </div>
-                            <div>
-                              <span className="text-[8px] font-black uppercase tracking-widest text-[#fe9a00] block">
-                                Profile Avatars
-                              </span>
-                              <span className="text-[10px] font-black uppercase text-white">
-                                {avatars.length} Included
-                              </span>
-                            </div>
-                          </div>
-                        )}
+        {/* TRUST FOOTER */}
+        <div className="text-center text-[10px] font-bold uppercase tracking-widest text-zinc-500 flex flex-wrap items-center justify-center gap-2 pt-2">
+          <ShieldCheck className="w-4 h-4 text-[#fe9a00]" />
+          <span>
+            256-Bit Stripe Encrypted Checkout • Online 1-Click Cancellation • Instant Digital Delivery
+          </span>
+        </div>
+      </div>
 
-                        {autographs.map((cName, idx) => {
-                          const sigUrl = getSignatureUrlForCreator(cName);
-                          if (!sigUrl) return null;
+      {/* 1-CLICK LEGAL CANCELLATION CONFIRMATION MODAL */}
+      {showCancelModal && (
+        <div
+          className="fixed inset-0 z-[9500] bg-black/90 backdrop-blur-xl flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => !cancelingSub && setShowCancelModal(false)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="bg-zinc-950 border-2 border-zinc-700 rounded-3xl p-6 sm:p-7 max-w-md w-full space-y-5 text-white shadow-2xl relative"
+          >
+            <button
+              type="button"
+              disabled={cancelingSub}
+              onClick={() => setShowCancelModal(false)}
+              className="absolute top-4 right-4 p-2 rounded-full bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <div className="flex items-center gap-3 pr-8">
+              <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-400/50 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-6 h-6 text-amber-300" />
+              </div>
+              <div>
+                <span className="text-[9px] font-black uppercase tracking-widest text-amber-300">
+                  Confirm Cancellation
+                </span>
+                <h3 className="text-lg font-black italic uppercase text-white leading-tight">
+                  Cancel Saturday AM+ Auto-Renewal?
+                </h3>
+              </div>
+            </div>
+
+            <div className="bg-black border border-zinc-800 rounded-2xl p-4 space-y-2 text-xs font-bold text-zinc-300 leading-relaxed">
+              {isTrialing ? (
+                <p>
+                  • Your 3-Day Free Trial will end immediately and <strong className="text-white">you will not be billed</strong>.
+                </p>
+              ) : (
+                <p>
+                  • Auto-renewal stops immediately — <strong className="text-white">you will not be billed again</strong>, and you keep full Saturday AM+ PLUS access{formattedBillingDate ? ` through ${formattedBillingDate}` : ' until the end of your current billing cycle'}.
+                </p>
+              )}
+              <p>
+                • All unlocked <strong className="text-[#fe9a00]">3D Trading Cards, Card Skins, Avatars, Autographs &amp; Vaulted Hypes</strong> stay permanently in your Hype Haven.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={cancelingSub}
+                onClick={() => setShowCancelModal(false)}
+                className="flex-1 py-3.5 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-xs cursor-pointer transition-colors"
+              >
+                Keep My PLUS Perks
+              </button>
+              <button
+                type="button"
+                disabled={cancelingSub}
+                onClick={handleConfirmCancelSubscription}
+                className="flex-1 py-3.5 rounded-xl bg-red-950/70 hover:bg-red-600 text-red-200 hover:text-white border border-red-500/50 font-black uppercase tracking-widest text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+              >
+                {cancelingSub ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" /> Canceling...
+                  </>
+                ) : (
+                  'Confirm Cancel'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAP-TO-INSPECT SERIES BUNDLE MODAL */}
+      {inspectedBundle && (
+        <div
+          className="fixed inset-0 z-[9000] bg-black/92 backdrop-blur-xl flex items-start justify-center p-4 pt-20 pb-36 overflow-y-auto animate-fade-in"
+          onClick={() => setInspectedBundle(null)}
+        >
+          <div
+            onClick={e => e.stopPropagation()}
+            className="bg-zinc-950 border-2 border-[#fe9a00] rounded-3xl p-6 max-w-2xl w-full space-y-5 relative shadow-[0_0_60px_rgba(254,154,0,0.3)]"
+          >
+            <button
+              type="button"
+              onClick={() => setInspectedBundle(null)}
+              className="absolute top-4 right-4 p-2 rounded-full bg-black text-zinc-400 hover:text-white border border-zinc-800 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            {(() => {
+              const b = resolveEffectiveStoreProduct(inspectedBundle, liveNowMs);
+              const isOwned = isBundleOwnedByUser(b);
+              const {
+                effectivePrice,
+                strikethroughPrice,
+                isPlusCosmeticUpgradeOnly
+              } = resolveProductViewerPricing(b, isPremium, viewerBillingTier);
+              const avatars: string[] = Array.isArray(b.avatar_urls)
+                ? b.avatar_urls.filter(Boolean)
+                : [];
+              const modalSkinIds: string[] = Array.isArray(b.card_skin_ids)
+                ? b.card_skin_ids
+                : [];
+              const modalSkins = modalSkinIds
+                .map(id => (cardSkins || []).find((s: any) => String(s.id) === String(id)))
+                .filter(Boolean);
+
+              return (
+                <>
+                  <div className="pr-10">
+                    <h3 className="text-2xl font-black italic uppercase text-white">{b.title}</h3>
+                    {b.description && (
+                      <p className="text-xs sm:text-sm font-bold text-zinc-300 mt-1.5 leading-relaxed">
+                        {b.description}
+                      </p>
+                    )}
+                    {isPlusCosmeticUpgradeOnly && !isOwned && (
+                      <p className="text-[11px] font-bold text-purple-200 bg-purple-950/60 border border-purple-400/40 rounded-xl px-3 py-2 mt-3">
+                        ✦ PLUS VIP Upgrade: Unlocks all included Card Skins, Avatars, Autographs &amp; Vaulted Hypes for{' '}
+                        <strong className="text-white">${effectivePrice.toFixed(2)}</strong> without adding a duplicate subscription!
+                      </p>
+                    )}
+                  </div>
+
+                  {modalSkins.length > 0 && (
+                    <div
+                      className={`grid gap-3.5 ${
+                        modalSkins.length === 1
+                          ? 'grid-cols-1 max-w-md mx-auto'
+                          : 'grid-cols-1 sm:grid-cols-2'
+                      }`}
+                    >
+                      {modalSkins.map((sk: any) => renderStampedSkinCard(sk))}
+                    </div>
+                  )}
+
+                  {avatars.length > 0 && (
+                    <div className="bg-black border border-zinc-800 rounded-2xl p-4">
+                      <span className="block text-[9px] font-black uppercase tracking-widest text-zinc-400 text-center mb-3">
+                        Includes {avatars.length} Exclusive Character Avatars
+                      </span>
+                      <div className="flex flex-wrap items-center justify-center gap-3.5">
+                        {avatars.map((u, i) => {
+                          const matchedAv = (vaultAvatars || []).find((a: any) => a.image_url === u);
                           return (
-                            <div
-                              key={idx}
-                              className="flex items-center gap-2 bg-black/70 border border-zinc-800 rounded-2xl p-2 px-3"
-                            >
-                              <div className="w-16 h-8 flex items-center justify-center">
-                                <div
-                                  className="w-full h-full bg-gradient-to-tr from-yellow-300 via-[#fe9a00] to-yellow-600"
-                                  style={{
-                                    WebkitMaskImage: `url('${sigUrl}')`,
-                                    WebkitMaskSize: 'contain',
-                                    WebkitMaskRepeat: 'no-repeat',
-                                    WebkitMaskPosition: 'center',
-                                    maskImage: `url('${sigUrl}')`,
-                                    maskSize: 'contain',
-                                    maskRepeat: 'no-repeat',
-                                    maskPosition: 'center'
-                                  }}
-                                />
-                              </div>
-                              <div>
-                                <span className="text-[7px] font-black uppercase tracking-widest text-[#fe9a00] block">
-                                  Autograph
+                            <div key={i} className="flex flex-col items-center gap-1">
+                              <img
+                                src={u}
+                                alt=""
+                                className="w-16 h-16 rounded-full object-cover border-2 border-[#fe9a00]"
+                              />
+                              {matchedAv?.name && (
+                                <span className="text-[8.5px] font-black uppercase text-zinc-300">
+                                  {matchedAv.name}
                                 </span>
-                                <span className="text-[9px] font-black uppercase text-white">
-                                  {cName}
-                                </span>
-                              </div>
+                              )}
                             </div>
                           );
                         })}
                       </div>
                     </div>
+                  )}
 
-                    <div className="lg:w-64 bg-black/90 border border-zinc-800 rounded-2xl p-5 flex flex-col items-center justify-center text-center shrink-0">
-                      <span className="text-[9px] font-black uppercase tracking-widest text-[#fe9a00]">
-                        Collector Subscription
+                  <div className="flex items-center justify-between gap-4 pt-2 border-t border-zinc-800">
+                    {isOwned ? (
+                      <span className="text-2xl font-black italic uppercase text-emerald-400">
+                        ✓ OWNED
                       </span>
-                      <div className="flex items-baseline gap-2 my-1.5">
-                        {hasDiscount && (
-                          <span className="text-lg font-black italic text-zinc-500 line-through">
-                            ${normalPrice}
+                    ) : (
+                      <div className="flex items-baseline gap-2">
+                        {strikethroughPrice !== null && (
+                          <span className="text-base font-black italic text-zinc-500 line-through">
+                            ${strikethroughPrice.toFixed(2)}
                           </span>
                         )}
-                        <span className="text-4xl font-black italic text-white">${price}</span>
+                        <span className="text-3xl font-black italic text-[#fe9a00]">
+                          ${effectivePrice.toFixed(2)}
+                        </span>
                       </div>
-                      <p className="text-[9px] text-zinc-400 font-bold mb-4 leading-relaxed">
-                        Includes 1-Yr PLUS ($20 value) + all themed cosmetics, autographs &amp; +10 Vaulted Hypes permanently unlocked.
-                      </p>
+                    )}
 
-                      {isOwned ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onNavigate
-                              ? onNavigate({ action: 'profile' })
-                              : (window.location.href = '/?view=profile')
-                          }
-                          className="w-full py-3.5 bg-emerald-500 hover:bg-white text-black font-black uppercase tracking-widest text-[10px] rounded-xl transition-all cursor-pointer"
-                        >
-                          ✓ In Collection • View Profile
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={loadingBundleId === bundle.id}
-                          onClick={() => handleBuyThemedBundle(bundle)}
-                          className="w-full py-3.5 bg-gradient-to-r from-[#fe9a00] via-amber-400 to-[#fe9a00] hover:from-white hover:to-white text-black font-black uppercase tracking-widest text-[11px] rounded-xl transition-all shadow-[0_0_20px_rgba(254,154,0,0.4)] flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          {loadingBundleId === bundle.id ? (
-                            <>
-                              <Loader2 className="w-4 h-4 animate-spin" /> Loading...
-                            </>
-                          ) : (
-                            <>
-                              <Zap className="w-4 h-4 fill-black" /> Unlock Bundle (${price})
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </div>
+                    <button
+                      type="button"
+                      disabled={busyPlanId === `bundle_${b.id}`}
+                      onClick={e => handleBuySeriesBundle(b, e)}
+                      className="px-7 py-3.5 rounded-xl bg-gradient-to-r from-[#fe9a00] via-amber-400 to-yellow-300 hover:from-white hover:to-white text-black font-black uppercase tracking-widest text-xs cursor-pointer"
+                    >
+                      {isOwned
+                        ? '✓ OWNED • View Profile'
+                        : isPlusCosmeticUpgradeOnly
+                        ? `VIP Unlock ($${effectivePrice.toFixed(2)})`
+                        : `Unlock Now ($${effectivePrice.toFixed(2)})`}
+                    </button>
                   </div>
-                </div>
+                </>
               );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* PRE-CHECKOUT COLLECTOR SUBSCRIPTION UPSELL MODAL */}
-      {showBundleUpsellModal && activeUpsellBundle && (
-        <div
-          className="fixed inset-0 z-[9500] bg-black/90 backdrop-blur-xl flex items-center justify-center p-4 animate-fade-in"
-          onClick={() => setShowBundleUpsellModal(false)}
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            className="bg-zinc-950 border-2 border-[#fe9a00] rounded-3xl p-6 sm:p-8 max-w-md w-full flex flex-col items-center text-center shadow-[0_0_50px_rgba(254,154,0,0.3)] relative"
-          >
-            <button
-              type="button"
-              onClick={() => setShowBundleUpsellModal(false)}
-              className="absolute top-4 right-4 p-2 rounded-full bg-black text-zinc-400 hover:text-white border border-zinc-800 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            <div className="w-16 h-16 rounded-full bg-[#fe9a00]/15 border border-[#fe9a00]/50 flex items-center justify-center mb-4 shadow-[0_0_25px_rgba(254,154,0,0.3)]">
-              <Gift className="w-8 h-8 text-[#fe9a00]" />
-            </div>
-
-            <span className="px-3 py-0.5 rounded-full bg-[#fe9a00]/20 border border-[#fe9a00]/40 text-[#fe9a00] text-[9px] font-black uppercase tracking-widest mb-2">
-              Wait! Before You Checkout
-            </span>
-
-            <h3 className="text-2xl font-black italic uppercase tracking-tighter text-white mb-2">
-              Check Out Our Collector Subscriptions!
-            </h3>
-
-            <p className="text-xs sm:text-sm text-zinc-300 font-bold leading-relaxed mb-6">
-              They&apos;re only <span className="text-[#fe9a00] font-black">+$4.99</span> — you get the <span className="text-white font-black">same 1-Yr sub</span>, but with even more cool stuff (Hype Card Skins, Exclusive Avatars, Creator Autographs &amp; +10 Vaulted Hypes)!
-            </p>
-
-            <button
-              type="button"
-              onClick={scrollToCollectorBundles}
-              className="w-full px-6 py-4 rounded-xl bg-gradient-to-r from-[#fe9a00] via-amber-400 to-[#fe9a00] hover:from-white hover:to-white text-black font-black uppercase tracking-wider text-[11px] sm:text-xs shadow-[0_0_25px_rgba(254,154,0,0.4)] mb-2.5 flex items-center justify-center gap-2.5 cursor-pointer"
-            >
-              <Gift className="w-4 h-4 shrink-0" />
-              <span>View Collector Subscriptions (+$4.99)</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isLoadingCheckout}
-              onClick={() => executeBasicSubscriptionCheckout('annual')}
-              className="w-full py-3.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white font-black uppercase tracking-widest text-[11px] transition-colors cursor-pointer"
-            >
-              {hasReferralCode
-                ? 'Continue with Basic 3-Day Free Trial ($20/yr)'
-                : 'Continue with Basic 1-Yr Sub ($20/yr)'}
-            </button>
+            })()}
           </div>
         </div>
       )}
@@ -1880,5 +2022,194 @@ export const Subscription = ({ userTier, onBack, onLoginClick, onNavigate }: any
   );
 };
 
-export const SubscriptionPage = Subscription;
-export default Subscription;
+export const redeemUniversalCode = async (
+  rawCode: string,
+  explicitUserId?: string | null
+): Promise<{
+  success: boolean;
+  message: string;
+  codeType?: 'promo_discount' | 'referral' | 'bundle_grant' | 'premium_code';
+  code?: string;
+}> => {
+  const clean = String(rawCode || '')
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, '-');
+
+  if (!clean) {
+    return { success: false, message: 'Please enter a valid code.' };
+  }
+
+  if (clean.startsWith('VIP-')) {
+    try {
+      localStorage.setItem('am_referral_code', clean);
+      sessionStorage.setItem('am_referral_code', clean);
+    } catch {}
+    return {
+      success: true,
+      codeType: 'referral',
+      code: clean,
+      message: `Creator Referral Code "${clean}" applied!`
+    };
+  }
+
+  const { data: appSet } = await supabase
+    .from('app_settings')
+    .select('subscription_promo_config')
+    .eq('id', 1)
+    .maybeSingle();
+
+  const subPromo = appSet?.subscription_promo_config;
+  const activeStripeCode = String(subPromo?.promo_code || '')
+    .trim()
+    .toUpperCase();
+
+  if (subPromo?.promo_enabled && activeStripeCode && clean === activeStripeCode) {
+    const expMs = subPromo.promo_expires_at ? new Date(subPromo.promo_expires_at).getTime() : null;
+    if (!expMs || isNaN(expMs) || Date.now() <= expMs) {
+      try {
+        sessionStorage.setItem('am_pending_promo_code', clean);
+      } catch {}
+      return {
+        success: true,
+        codeType: 'promo_discount',
+        code: clean,
+        message: `Promo "${clean}" applied! Year-1 discounted to $${Number(
+          subPromo.promo_price_dollars ?? 9.99
+        ).toFixed(2)}.`
+      };
+    }
+  }
+
+  let uid = explicitUserId || null;
+  if (!uid) {
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    uid = user?.id || null;
+  }
+
+  if (!uid) {
+    try {
+      sessionStorage.setItem('am_pending_promo_code', clean);
+    } catch {}
+    return {
+      success: false,
+      code: clean,
+      message: 'Please log in or create a free account to redeem this code.'
+    };
+  }
+
+  const { data: promoRow } = await supabase
+    .from('promo_codes')
+    .select('*')
+    .ilike('code', clean)
+    .maybeSingle();
+
+  if (promoRow) {
+    const used = Number(promoRow.times_used || 0);
+    const max = Number(promoRow.max_uses || 1);
+    const expired = promoRow.expires_at && Date.now() > new Date(promoRow.expires_at).getTime();
+
+    if (used >= max) {
+      return {
+        success: false,
+        code: clean,
+        message: `Code "${clean}" has already reached its maximum claims.`
+      };
+    }
+    if (expired) {
+      return {
+        success: false,
+        code: clean,
+        message: `Code "${clean}" has expired.`
+      };
+    }
+
+    const { data: prof } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', uid)
+      .maybeSingle();
+
+    const bCfg = promoRow.bundle_config || {};
+    const nextSkins = Array.from(
+      new Set([
+        ...(Array.isArray(prof?.unlocked_skins) ? prof.unlocked_skins.map(String) : []),
+        bCfg.card_skin_id ? String(bCfg.card_skin_id) : '',
+        bCfg.card_skin_url ? String(bCfg.card_skin_url) : ''
+      ].filter(Boolean))
+    );
+    const nextAvs = Array.from(
+      new Set([
+        ...(Array.isArray(prof?.unlocked_avatars) ? prof.unlocked_avatars.map(String) : []),
+        ...(Array.isArray(bCfg.avatar_urls) ? bCfg.avatar_urls.filter(Boolean) : [])
+      ])
+    );
+
+    const patch: Record<string, any> = {
+      unlocked_skins: nextSkins,
+      unlocked_avatars: nextAvs,
+      vaulted_hypes: Number(prof?.vaulted_hypes || 0) + Number(bCfg.bonus_hypes || 0)
+    };
+
+    if (bCfg.include_1yr_sub !== false) {
+      patch.is_premium = true;
+      patch.subscription_status = 'active';
+      patch.billing_interval = 'year';
+      patch.subscription_plan = 'annual';
+      const now = new Date();
+      const baseDate =
+        prof?.premium_until && new Date(prof.premium_until) > now
+          ? new Date(prof.premium_until)
+          : now;
+      patch.premium_until = new Date(
+        baseDate.getTime() + 365 * 24 * 60 * 60 * 1000
+      ).toISOString();
+      patch.hypes_remaining = Math.max(3, Number(prof?.hypes_remaining || 3));
+      patch.super_hypes_left = patch.hypes_remaining;
+    }
+
+    await supabase.from('profiles').update(patch).eq('id', uid);
+    await supabase
+      .from('promo_codes')
+      .update({ times_used: used + 1 })
+      .eq('id', promoRow.id);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('profileUpdated'));
+    }
+
+    return {
+      success: true,
+      codeType: 'bundle_grant',
+      code: clean,
+      message: `Redeemed "${clean}"! Your account upgrades & rewards are now active!`
+    };
+  }
+
+  const { data: rpcRes, error: rpcErr } = await supabase.rpc('redeem_premium_code', {
+    input_code: clean
+  });
+
+  if (rpcErr || rpcRes === false || rpcRes?.success === false) {
+    return {
+      success: false,
+      code: clean,
+      message:
+        rpcRes?.message || rpcErr?.message || `Invalid or already-redeemed code "${clean}".`
+    };
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('profileUpdated'));
+  }
+
+  return {
+    success: true,
+    codeType: 'premium_code',
+    code: clean,
+    message: `Code "${clean}" redeemed! 1-Year Saturday AM+ PLUS is now active!`
+  };
+};
+// === END OF Subscription.tsx ===

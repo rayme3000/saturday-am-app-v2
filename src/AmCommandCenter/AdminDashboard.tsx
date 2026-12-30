@@ -3,12 +3,15 @@ import { AnalyticsDashboard } from './AnalyticsDashboard';
 import { HomeEditor } from './HomeEditor';
 import { SeriesEditor } from './SeriesEditor';
 import { ChapterUploader } from './ChapterUploader';
+import { GlobalMangaManager } from './GlobalMangaManager';
 import { ReleaseScheduler } from './ReleaseScheduler';
 import { HouseAdBuilder } from './HouseAdBuilder';
 import { AvatarMaker } from './AvatarMaker';
 import { StickerMaker } from './StickerMaker';
 import { CardSkinMaker } from './CardSkinMaker';
 import { TradingCardMaker } from './TradingCardMaker';
+import { TankobonCoverMaker } from './TankobonCoverMaker';
+import { HypeBoxStudioTab } from './HypeBoxStudioTab';
 import { isStagingEnvironment } from '../stagingFlag';
 import { FrameMaker } from './FrameMaker';
 import { ModerationDashboard } from './ModerationDashboard';
@@ -18,6 +21,7 @@ import { ShopifyAssetGen } from './ShopifyAssetGen';
 import { GraphicAssetLibraryPicker } from '../Components/GraphicAssetLibraryPicker';
 import { LeaderboardPrizeManager } from './LeaderboardPrizeManager';
 import { CreatorPayoutTracker } from './CreatorPayoutTracker';
+import { TutorialMediaManager } from './TutorialMediaManager';
 import { resolveCreatorStripeAccountId } from '../MainViews/CreatorsPage';
 import { supabase } from '../supabase';
 import {
@@ -51,7 +55,9 @@ import {
   UserCheck,
   Lock,
   Layers,
-  Upload
+  Upload,
+  Globe,
+  Film
 } from 'lucide-react';
 import { useSeriesData } from '../userSeriesData';
 
@@ -1479,27 +1485,66 @@ const HypeManager = ({ setIsDirty }: any) => {
   );
 };
 
-// --- UPGRADED CUSTOMER ACCESS CODE & THEMED ANNUAL SUBSCRIPTION BUNDLE BUILDER ---
+// --- EVERGREEN SUBSCRIPTION PROMO, HYPE STARTER BUNDLE & ACCESS CODE MANAGER ---
+const isoToLocalInput = (iso?: string | null): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+};
+
+const localInputToIso = (val: string): string | null => {
+  if (!val || !val.trim()) return null;
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+};
+
+const futureDaysLocalInput = (days: number): string => {
+  const d = new Date(Date.now() + days * 86400 * 1000);
+  d.setHours(23, 59, 0, 0);
+  return isoToLocalInput(d.toISOString());
+};
+
 const PromoCodeManager = () => {
   const { seriesList = [], cardSkins = [], vaultAvatars = [] } = useSeriesData();
   const [batchCodes, setBatchCodes] = useState<any[]>([]);
   const [brandedCodes, setBrandedCodes] = useState<any[]>([]);
-  const [themedBundles, setThemedBundles] = useState<any[]>([]);
+  const [legacyThemedBundles, setLegacyThemedBundles] = useState<any[]>([]);
+  const [hypeBoxes, setHypeBoxes] = useState<any[]>([]);
   const [dbCreators, setDbCreators] = useState<string[]>([]);
 
+  // 1. Dynamic Subscription Promo & Hype Starter Bundle Config State
+  const [promoForm, setPromoForm] = useState({
+    starter_title: 'Hype Starter Bundle',
+    starter_subtitle:
+      '1-Year PLUS Pass + 2x AM Hype Card Skins + 1x Booster Pack + 5x Avatars + 10 Vaulted Hypes',
+    starter_regular_price_dollars: 24.99,
+    annual_base_price_dollars: 20.0,
+    monthly_base_price_dollars: 1.99,
+    starter_hype_box_id: '',
+    promo_enabled: false,
+    promo_target: 'starter_bundle' as 'starter_bundle' | 'annual' | 'both',
+    promo_code: 'SAMVIP',
+    promo_badge: 'SPECIAL LAUNCH OFFER',
+    promo_price_dollars: 9.99,
+    promo_expires_local: futureDaysLocalInput(14),
+    auto_apply_at_checkout: true
+  });
+  const [savingPromoCfg, setSavingPromoCfg] = useState(false);
+  const [promoSavedBanner, setPromoSavedBanner] = useState<string | null>(null);
+
+  // 2. Batch CSV Generator State
   const [batchSize, setBatchSize] = useState<number | ''>('');
   const [batchLoading, setBatchLoading] = useState(false);
   const [batchMessage, setBatchMessage] = useState('');
 
-  // Builder State
-  const [publishToStorefront, setPublishToStorefront] = useState<boolean>(false);
+  // 3. Custom Free Access / Gift Code Builder State (Evergreen)
   const [bundleTitle, setBundleTitle] = useState('');
-  const [bundleSubtitle, setBundleSubtitle] = useState('');
-  const [themeBadge, setThemeBadge] = useState('DIWALI SPECIAL BUNDLE');
-  const [bundlePrice, setBundlePrice] = useState<number>(30);
-
   const [customCode, setCustomCode] = useState('');
-  const [maxUses, setMaxUses] = useState(100);
+  const [maxUses, setMaxUses] = useState(1);
   const [expireDays, setExpireDays] = useState(30);
   const [include1YrSub, setInclude1YrSub] = useState<boolean>(true);
   const [selectedCardSkinId, setSelectedCardSkinId] = useState('');
@@ -1510,43 +1555,82 @@ const PromoCodeManager = () => {
   const [bonusHypes, setBonusHypes] = useState<number>(0);
   const [isCreatingCustom, setIsCreatingCustom] = useState(false);
 
+  // 4. Ledger State
   const [ledgerFilter, setLedgerFilter] = useState<'all' | 'batch' | 'branded'>('all');
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [pendingSold, setPendingSold] = useState<Record<string, boolean>>({});
   const [isSavingLedger, setIsSavingLedger] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const fetchAllAnnualCodes = async () => {
+  const fetchAllAnnualCodes = useCallback(async () => {
     const [
+      { data: appSet },
+      { data: hbRows },
       { data: pData },
       { data: cData },
       { data: creatorsData },
       { data: sigsData },
       { data: tBundles }
     ] = await Promise.all([
+      supabase
+        .from('app_settings')
+        .select('subscription_promo_config')
+        .eq('id', 1)
+        .maybeSingle(),
+      supabase
+        .from('collectable_hype_boxes')
+        .select('id, title, subtitle, fixed_vaulted_hypes, fixed_bundle_items, is_active')
+        .order('created_at', { ascending: false }),
       supabase.rpc('fetch_premium_ledger'),
       supabase.from('promo_codes').select('*').order('created_at', { ascending: false }),
       supabase.from('series_creators').select('name'),
       supabase.from('creator_signatures').select('creator_name'),
       supabase.from('themed_annual_bundles').select('*').order('created_at', { ascending: false })
     ]);
+
+    if (hbRows) setHypeBoxes(hbRows);
+
+    const cfg = appSet?.subscription_promo_config;
+    if (cfg && typeof cfg === 'object') {
+      setPromoForm(prev => ({
+        ...prev,
+        starter_title: cfg.starter_title || 'Hype Starter Bundle',
+        starter_subtitle:
+          cfg.starter_subtitle ||
+          '1-Year PLUS Pass + 2x AM Hype Card Skins + 1x Booster Pack + 5x Avatars + 10 Vaulted Hypes',
+        starter_regular_price_dollars: Number(cfg.starter_regular_price_dollars ?? 24.99),
+        annual_base_price_dollars: 20.0,
+        monthly_base_price_dollars: 1.99,
+        starter_hype_box_id: cfg.starter_hype_box_id || '',
+        promo_enabled: Boolean(cfg.promo_enabled),
+        promo_target: cfg.promo_target || 'starter_bundle',
+        promo_code: cfg.promo_code || 'SAMVIP',
+        promo_badge: cfg.promo_badge || 'SPECIAL LAUNCH OFFER',
+        promo_price_dollars: Number(cfg.promo_price_dollars ?? 9.99),
+        promo_expires_local: cfg.promo_expires_at
+          ? isoToLocalInput(cfg.promo_expires_at)
+          : futureDaysLocalInput(14),
+        auto_apply_at_checkout: cfg.auto_apply_at_checkout !== false
+      }));
+    }
+
     if (pData) setBatchCodes(pData);
     if (cData) {
       setBrandedCodes(cData.filter((r: any) => !isCreatorInviteRow(r)));
     }
     if (tBundles) {
-      setThemedBundles(tBundles);
+      setLegacyThemedBundles(tBundles);
     }
     const names = [
       ...(creatorsData || []).map((r: any) => r.name),
       ...(sigsData || []).map((r: any) => r.creator_name)
     ].filter(Boolean);
     setDbCreators(names);
-  };
+  }, []);
 
   useEffect(() => {
     fetchAllAnnualCodes();
-  }, []);
+  }, [fetchAllAnnualCodes]);
 
   const creatorOptions = useMemo(() => {
     const uniqueMap = new Map<string, string>();
@@ -1563,6 +1647,78 @@ const PromoCodeManager = () => {
     navigator.clipboard.writeText(text);
     setCopiedId(key);
     setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const generateEvergreenPromoCode = () => {
+    const suffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+    setPromoForm(prev => ({ ...prev, promo_code: `SAMVIP-${suffix}` }));
+  };
+
+  const handleSaveSubscriptionPromoConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const expiresIso = localInputToIso(promoForm.promo_expires_local);
+    if (promoForm.promo_enabled && !expiresIso) {
+      return alert('Please choose a valid Promo Expiration Date & Time.');
+    }
+
+    setSavingPromoCfg(true);
+    setPromoSavedBanner(null);
+    try {
+      const cleanCode =
+        promoForm.promo_code.trim().toUpperCase().replace(/\s+/g, '') || 'SAMVIP';
+      const nextConfig = {
+        starter_title: promoForm.starter_title.trim() || 'Hype Starter Bundle',
+        starter_subtitle: promoForm.starter_subtitle.trim(),
+        starter_regular_price_dollars: Math.max(
+          20,
+          Number(promoForm.starter_regular_price_dollars || 24.99)
+        ),
+        annual_base_price_dollars: 20.0,
+        monthly_base_price_dollars: 1.99,
+        starter_hype_box_id: promoForm.starter_hype_box_id || '',
+        promo_enabled: Boolean(promoForm.promo_enabled),
+        promo_target: promoForm.promo_target,
+        promo_code: cleanCode,
+        promo_badge: promoForm.promo_badge.trim().toUpperCase() || 'SPECIAL OFFER',
+        promo_price_dollars: Math.max(
+          1,
+          Math.min(19.99, Number(promoForm.promo_price_dollars || 9.99))
+        ),
+        promo_expires_at: expiresIso,
+        auto_apply_at_checkout: Boolean(promoForm.auto_apply_at_checkout)
+      };
+
+      const { error } = await supabase
+        .from('app_settings')
+        .update({ subscription_promo_config: nextConfig })
+        .eq('id', 1);
+
+      if (error) throw error;
+
+      setPromoSavedBanner(
+        nextConfig.promo_enabled
+          ? `Live! ${
+              nextConfig.promo_target === 'starter_bundle'
+                ? 'Hype Starter Bundle'
+                : nextConfig.promo_target === 'annual'
+                ? 'Annual Pass'
+                : 'Annual & Starter Bundle'
+            } set to $${nextConfig.promo_price_dollars.toFixed(2)} Yr 1 (${
+              nextConfig.auto_apply_at_checkout
+                ? 'Auto-Applied at Checkout'
+                : `Code: ${cleanCode}`
+            }) until ${new Date(expiresIso!).toLocaleString()} — auto-reverts to $${nextConfig.starter_regular_price_dollars.toFixed(
+              2
+            )} / $20.00 afterwards.`
+          : `Saved! Promo is OFF — Standard Annual is $20.00/yr and Hype Starter Bundle is $${nextConfig.starter_regular_price_dollars.toFixed(
+              2
+            )} Yr 1 (renews at $20.00/yr).`
+      );
+    } catch (err: any) {
+      alert('Failed to save Subscription Promo settings: ' + err.message);
+    } finally {
+      setSavingPromoCfg(false);
+    }
   };
 
   const downloadCSV = (codes: { generated_code: string }[]) => {
@@ -1591,7 +1747,7 @@ const PromoCodeManager = () => {
     }
     if (data && data.length > 0) {
       downloadCSV(data);
-      setBatchMessage(`Successfully generated ${data.length} codes! CSV downloaded.`);
+      setBatchMessage(`Generated ${data.length} single-use 1-Yr PLUS codes! CSV downloaded.`);
       setBatchSize('');
       fetchAllAnnualCodes();
     }
@@ -1604,8 +1760,8 @@ const PromoCodeManager = () => {
       ? bundleTitle.split(' ')[0].toUpperCase().replace(/[^A-Z0-9]/g, '')
       : bundleCreatorName
       ? bundleCreatorName.split(' ')[0].toUpperCase().replace(/[^A-Z0-9]/g, '')
-      : 'SATAM';
-    setCustomCode(`${prefix}-BUNDLE-${suffix}`);
+      : 'SAMVIP';
+    setCustomCode(`${prefix}-GIFT-${suffix}`);
   };
 
   const selectedSkinObj = useMemo(
@@ -1617,9 +1773,6 @@ const PromoCodeManager = () => {
     e.preventDefault();
     const clean = customCode.trim().toUpperCase().replace(/\s+/g, '-');
     if (!clean) return alert('Please enter or auto-fill an access code name.');
-    if (publishToStorefront && !bundleTitle.trim()) {
-      return alert('Please enter a Bundle Title (e.g. "MMWOG Diwali Annual Bundle") for the Subscription Page.');
-    }
 
     setIsCreatingCustom(true);
 
@@ -1662,47 +1815,17 @@ const PromoCodeManager = () => {
       error = retry.error;
     }
 
-    if (!error && publishToStorefront) {
-      const { error: tbErr } = await supabase.from('themed_annual_bundles').insert([
-        {
-          title: bundleTitle.trim(),
-          subtitle:
-            bundleSubtitle.trim() ||
-            `Includes 1-Year Saturday AM+ PLUS, ${
-              selectedSkinObj?.name ? `${selectedSkinObj.name} Card Skin, ` : ''
-            }${avatarUrls.length > 0 ? `${avatarUrls.length} Character Avatars, ` : ''}${
-              bundleCreatorName ? `and ${bundleCreatorName}'s Gold Signature Badge!` : 'and exclusive rewards!'
-            }`,
-          theme_badge: themeBadge.trim() || 'LIMITED EDITION BUNDLE',
-          price_dollars: Number(bundlePrice || 30),
-          card_skin_id: selectedCardSkinId || null,
-          card_skin_name: selectedSkinObj?.name || null,
-          card_skin_url: selectedSkinObj?.image_url || null,
-          avatar_urls: avatarUrls,
-          avatar_names: avatarNames,
-          creator_autograph: bundleCreatorName.trim() || null,
-          bonus_hypes: Number(bonusHypes || 0),
-          promo_code: clean,
-          is_active: true
-        }
-      ]);
-      if (tbErr) {
-        console.warn('Note: themed_annual_bundles insert error (run SQL migration):', tbErr.message);
-      }
-    }
-
     setIsCreatingCustom(false);
     if (error) {
-      alert('Error creating custom bundle/code: ' + error.message);
+      alert('Error creating custom access code: ' + error.message);
     } else {
       alert(
-        publishToStorefront
-          ? `SUCCESS! Published "${bundleTitle}" ($${bundlePrice}/yr) to the Subscription Page AND created Access Code "${clean}"!`
-          : `SUCCESS! Custom Bundle Code "${clean}" created (${maxUses} uses, valid ${expireDays} days)!`
+        `SUCCESS! Access Code "${clean}" created (${maxUses} use${
+          maxUses === 1 ? '' : 's'
+        }, valid ${expireDays} days)!`
       );
       setCustomCode('');
       setBundleTitle('');
-      setBundleSubtitle('');
       fetchAllAnnualCodes();
     }
   };
@@ -1716,7 +1839,7 @@ const PromoCodeManager = () => {
   };
 
   const handleDeleteThemedBundle = async (id: string, title: string) => {
-    if (!window.confirm(`Remove "${title}" from the Subscription Page?`)) return;
+    if (!window.confirm(`Remove legacy storefront bundle "${title}"?`)) return;
     await supabase.from('themed_annual_bundles').delete().eq('id', id);
     fetchAllAnnualCodes();
   };
@@ -1753,117 +1876,393 @@ const PromoCodeManager = () => {
     return [...base];
   }, [brandedCodes, ledgerSearch]);
 
+  const promoExpiredNow = useMemo(() => {
+    const iso = localInputToIso(promoForm.promo_expires_local);
+    if (!iso) return false;
+    return Date.now() > new Date(iso).getTime();
+  }, [promoForm.promo_expires_local]);
+
   return (
     <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-6 shadow-lg max-w-5xl animate-fade-in space-y-8">
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-800 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4">
         <div className="flex items-center gap-3">
           <Key className="w-6 h-6 text-[#fe9a00]" />
           <div>
             <h2 className="text-xl font-black uppercase italic tracking-widest text-[#fe9a00]">
-              Customer Access Code & Themed Annual Bundle Builder
+              Subscription Promos, Starter Bundle &amp; Access Codes
             </h2>
             <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest">
-              Build custom 1-Year Subscription Bundles with 1 Card Skin + 3 Avatars + 1 Signature + Bonus Hypes (Redeemable via Code or $30–$35 Storefront)
+              Base Annual stays locked at $20/yr • Configure Hype Starter Bundle ($24.99), Temporary Year-1 Stripe Promos, &amp; Free Gift Codes
             </p>
           </div>
         </div>
       </div>
 
+      {/* =====================================================================
+          SECTION 1: HYPE STARTER BUNDLE & DYNAMIC YEAR-1 STRIPE PROMO CAMPAIGN
+      ===================================================================== */}
       <form
-        onSubmit={handleCreateCustomAnnual}
-        className="bg-black border-2 border-[#fe9a00]/60 p-6 rounded-2xl space-y-6 shadow-[0_0_30px_rgba(254,154,0,0.1)]"
+        onSubmit={handleSaveSubscriptionPromoConfig}
+        className="bg-black border-2 border-yellow-400/70 p-6 rounded-2xl space-y-5 shadow-[0_0_30px_rgba(250,204,21,0.12)]"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-800 pb-4">
-          <h3 className="text-sm font-black text-[#fe9a00] uppercase tracking-widest flex items-center gap-2">
-            <Sparkles className="w-4 h-4" /> Step 1: Code & Storefront Mode
-          </h3>
+          <div>
+            <span className="text-[10px] font-black uppercase tracking-widest text-yellow-300 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5" /> 1. Hype Starter Bundle &amp; Temporary Year-1 Promo Campaign
+            </span>
+            <p className="text-[10px] text-zinc-400 font-bold mt-0.5">
+              Automatically creates a 1-time Year-1 Stripe discount coupon when active and reverts to $24.99 Yr 1 (renewing at $20/yr) when expired.
+            </p>
+          </div>
 
-          <label className="flex items-center gap-2 cursor-pointer bg-zinc-900 border border-[#fe9a00]/50 px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest text-white">
+          <label className="flex items-center gap-2.5 cursor-pointer bg-zinc-900 border border-yellow-400/60 px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest text-white shrink-0">
             <input
               type="checkbox"
-              checked={publishToStorefront}
-              onChange={e => setPublishToStorefront(e.target.checked)}
-              className="accent-[#fe9a00] w-3.5 h-3.5"
+              checked={promoForm.promo_enabled}
+              onChange={e => setPromoForm(prev => ({ ...prev, promo_enabled: e.target.checked }))}
+              className="accent-yellow-300 w-4 h-4 cursor-pointer"
             />
-            <span>Also Feature on Subscription Page ($30–$35 Storefront Bundle)</span>
+            <span>
+              {promoForm.promo_enabled
+                ? promoExpiredNow
+                  ? 'Promo Enabled (Expired — Reverted)'
+                  : '🟢 Year-1 Promo Sale ACTIVE'
+                : '⚪ Promo Off (Regular $24.99 / $20)'}
+            </span>
           </label>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {promoSavedBanner && (
+          <div className="bg-emerald-950/85 border border-emerald-400 rounded-xl p-3.5 text-xs font-bold text-emerald-200 flex items-center gap-2">
+            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{promoSavedBanner}</span>
+          </div>
+        )}
+
+        {/* Hype Starter Bundle Core Linker */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 bg-zinc-950 border border-zinc-800 rounded-xl p-4">
+          <div className="md:col-span-5">
+            <label className="block text-[9.5px] font-black uppercase tracking-wider text-yellow-300 mb-1.5">
+              Linked Hype Starter Box (Delivered Once Paid)
+            </label>
+            <select
+              value={promoForm.starter_hype_box_id}
+              onChange={e =>
+                setPromoForm(prev => ({ ...prev, starter_hype_box_id: e.target.value }))
+              }
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-bold text-white cursor-pointer focus:border-yellow-300"
+            >
+              <option value="">
+                -- Auto-Fallback (2 Skins + 1 Pack + 5 Avatars + 10 Hypes) --
+              </option>
+              {hypeBoxes.map(hb => (
+                <option key={hb.id} value={hb.id}>
+                  🎁 {hb.title}
+                </option>
+              ))}
+            </select>
+            <p className="text-[9px] text-zinc-500 font-bold mt-1">
+              Build or edit this box anytime in Profile &amp; Collectables → Hype Boxes. 3-day trial users receive it automatically once payment clears!
+            </p>
+          </div>
+
+          <div className="md:col-span-4">
+            <label className="block text-[9.5px] font-black uppercase tracking-wider text-zinc-400 mb-1.5">
+              Card #3 Display Title
+            </label>
+            <input
+              type="text"
+              value={promoForm.starter_title}
+              onChange={e => setPromoForm(prev => ({ ...prev, starter_title: e.target.value }))}
+              placeholder="Hype Starter Bundle"
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-bold text-white"
+            />
+          </div>
+
+          <div className="md:col-span-3">
+            <label className="block text-[9.5px] font-black uppercase tracking-wider text-zinc-400 mb-1.5">
+              Regular Starter Yr-1 Price ($)
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min={20}
+              value={promoForm.starter_regular_price_dollars}
+              onChange={e =>
+                setPromoForm(prev => ({
+                  ...prev,
+                  starter_regular_price_dollars: Number(e.target.value) || 24.99
+                }))
+              }
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-sm font-black text-yellow-300"
+            />
+            <span className="text-[8.5px] text-zinc-500 font-bold block mt-1">
+              Renews at $20.00/yr in Year 2
+            </span>
+          </div>
+        </div>
+
+        {/* Dynamic Year-1 Promo Controls */}
+        <div
+          className={`rounded-xl p-4 border space-y-4 transition-opacity ${
+            promoForm.promo_enabled
+              ? 'bg-zinc-950 border-yellow-400/50 opacity-100'
+              : 'bg-zinc-950/50 border-zinc-800 opacity-60'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[9.5px] font-black uppercase tracking-widest text-amber-300">
+              Temporary Year-1 Discount Settings
+            </span>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[8.5px] font-black uppercase text-zinc-500 mr-1">
+                Quick Templates:
+              </span>
+              <button
+                type="button"
+                onClick={() =>
+                  setPromoForm(prev => ({
+                    ...prev,
+                    promo_enabled: true,
+                    promo_target: 'starter_bundle',
+                    promo_badge: 'SPECIAL LAUNCH OFFER',
+                    promo_code: `SAMVIP-${Math.random().toString(36).substring(2, 5).toUpperCase()}`,
+                    promo_price_dollars: 14.99,
+                    promo_expires_local: futureDaysLocalInput(14),
+                    auto_apply_at_checkout: true
+                  }))
+                }
+                className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-yellow-300 text-zinc-300 hover:text-black border border-zinc-700 text-[8.5px] font-black uppercase cursor-pointer"
+              >
+                ⚡ Evergreen $14.99 (14d)
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setPromoForm(prev => ({
+                    ...prev,
+                    promo_enabled: true,
+                    promo_target: 'starter_bundle',
+                    promo_badge: 'FLASH STARTER SALE',
+                    promo_code: 'AMSTARTER999',
+                    promo_price_dollars: 9.99,
+                    promo_expires_local: isoToLocalInput('2027-01-06T04:59:59Z'),
+                    auto_apply_at_checkout: true
+                  }))
+                }
+                className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-yellow-300 text-yellow-200 hover:text-black border border-yellow-400/40 text-[8.5px] font-black uppercase cursor-pointer"
+              >
+                🎆 $9.99 Starter (Ends Jan 5, 11:59p EST)
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label className="block text-[9px] font-black uppercase text-zinc-400 mb-1">
+                Apply Promo To
+              </label>
+              <select
+                value={promoForm.promo_target}
+                onChange={e =>
+                  setPromoForm(prev => ({ ...prev, promo_target: e.target.value as any }))
+                }
+                className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-bold text-white cursor-pointer"
+              >
+                <option value="starter_bundle">Hype Starter Bundle Only ($20 Annual stays $20)</option>
+                <option value="annual">Standard Annual Only ($20 -&gt; Promo)</option>
+                <option value="both">Both Annual &amp; Hype Starter</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[9px] font-black uppercase text-zinc-400 mb-1">
+                Year-1 Promo Price ($ USD)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min={1}
+                max={19.99}
+                value={promoForm.promo_price_dollars}
+                onChange={e =>
+                  setPromoForm(prev => ({
+                    ...prev,
+                    promo_price_dollars: Number(e.target.value) || 9.99
+                  }))
+                }
+                className="w-full bg-zinc-900 border border-yellow-400/60 rounded-xl px-3 py-2.5 text-sm font-black text-emerald-300"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[9px] font-black uppercase text-zinc-400 mb-1">
+                Promo Code
+              </label>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={promoForm.promo_code}
+                  onChange={e =>
+                    setPromoForm(prev => ({
+                      ...prev,
+                      promo_code: e.target.value.toUpperCase()
+                    }))
+                  }
+                  placeholder="SAMVIP"
+                  className="flex-1 min-w-0 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-mono font-black text-yellow-300"
+                />
+                <button
+                  type="button"
+                  onClick={generateEvergreenPromoCode}
+                  className="px-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-[9px] font-black uppercase text-zinc-200 cursor-pointer shrink-0"
+                >
+                  Gen
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[9px] font-black uppercase text-zinc-400 mb-1">
+                Top Banner Badge Text
+              </label>
+              <input
+                type="text"
+                value={promoForm.promo_badge}
+                onChange={e =>
+                  setPromoForm(prev => ({
+                    ...prev,
+                    promo_badge: e.target.value.toUpperCase()
+                  }))
+                }
+                placeholder="SPECIAL LAUNCH OFFER"
+                className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-black text-white"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-[9px] font-black uppercase text-zinc-400">
+                Promo Cutoff:
+              </label>
+              <input
+                type="datetime-local"
+                value={promoForm.promo_expires_local}
+                onChange={e =>
+                  setPromoForm(prev => ({ ...prev, promo_expires_local: e.target.value }))
+                }
+                className="bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white"
+              />
+              {[
+                { label: '+7d', days: 7 },
+                { label: '+14d', days: 14 },
+                { label: '+30d', days: 30 }
+              ].map(btn => (
+                <button
+                  key={btn.label}
+                  type="button"
+                  onClick={() =>
+                    setPromoForm(prev => ({
+                      ...prev,
+                      promo_expires_local: futureDaysLocalInput(btn.days)
+                    }))
+                  }
+                  className="px-2.5 py-1.5 rounded-lg bg-black border border-zinc-800 hover:border-yellow-300 text-[9px] font-black uppercase text-zinc-300 cursor-pointer"
+                >
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+
+            <label className="flex items-center gap-2 cursor-pointer text-[10px] font-black uppercase text-emerald-300">
+              <input
+                type="checkbox"
+                checked={promoForm.auto_apply_at_checkout}
+                onChange={e =>
+                  setPromoForm(prev => ({
+                    ...prev,
+                    auto_apply_at_checkout: e.target.checked
+                  }))
+                }
+                className="accent-emerald-400 w-3.5 h-3.5 cursor-pointer"
+              />
+              <span>Auto-Fill &amp; Apply Discount at Checkout</span>
+            </label>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={savingPromoCfg}
+          className="w-full py-3.5 rounded-xl bg-gradient-to-r from-yellow-300 via-amber-300 to-yellow-400 hover:from-white hover:to-white text-black font-black uppercase tracking-widest text-xs cursor-pointer shadow-[0_0_22px_rgba(250,204,21,0.3)]"
+        >
+          {savingPromoCfg
+            ? 'Saving Starter Bundle & Promo Settings...'
+            : 'Save Hype Starter Bundle & Promo Campaign Settings'}
+        </button>
+      </form>
+
+      {/* =====================================================================
+          SECTION 2: FREE 1-YEAR VIP / GIFT ACCESS CODE GENERATOR (EVERGREEN)
+          (Note: Paid Series Collector Bundles like Zarqa live in In-App Store Manager!)
+      ===================================================================== */}
+      <form
+        onSubmit={handleCreateCustomAnnual}
+        className="bg-black border border-zinc-800 p-6 rounded-2xl space-y-5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800 pb-3">
+          <div>
+            <h3 className="text-sm font-black text-[#fe9a00] uppercase tracking-widest flex items-center gap-2">
+              <Gift className="w-4 h-4" /> 2. Complimentary 1-Year PLUS &amp; Gift Bundle Code Generator
+            </h3>
+            <p className="text-[10px] text-zinc-400 font-bold mt-0.5">
+              Create free 1-click redemption codes for contest winners, press/VIPs, or partner giveaways. (Build paid storefront collector bundles like Zarqa in <strong className="text-white">In-App Store Manager</strong>.)
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <div>
             <label className="block text-zinc-400 font-bold uppercase tracking-widest text-[10px] mb-1.5">
-              Bundle / Campaign Title {publishToStorefront ? '*' : '(Optional)'}
+              Campaign / Gift Label (Optional)
             </label>
             <input
               type="text"
               value={bundleTitle}
               onChange={e => setBundleTitle(e.target.value)}
-              placeholder="e.g. MMWOG Diwali Bundle or Apple Black Pass"
-              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl text-white px-4 py-3 font-bold text-xs focus:outline-none focus:border-[#fe9a00]"
+              placeholder="e.g. Contest VIP Pass"
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl text-white px-3.5 py-3 font-bold text-xs focus:outline-none focus:border-[#fe9a00]"
             />
           </div>
 
-          {publishToStorefront && (
-            <>
-              <div>
-                <label className="block text-zinc-400 font-bold uppercase tracking-widest text-[10px] mb-1.5">
-                  Event / Theme Badge
-                </label>
-                <input
-                  type="text"
-                  value={themeBadge}
-                  onChange={e => setThemeBadge(e.target.value.toUpperCase())}
-                  placeholder="e.g. DIWALI SPECIAL BUNDLE"
-                  className="w-full bg-zinc-900 border border-zinc-700 rounded-xl text-[#fe9a00] px-4 py-3 font-black tracking-widest text-xs focus:outline-none focus:border-[#fe9a00]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-zinc-400 font-bold uppercase tracking-widest text-[10px] mb-1.5">
-                  Storefront Bundle Price ($30–$35)
-                </label>
-                <select
-                  value={bundlePrice}
-                  onChange={e => setBundlePrice(Number(e.target.value))}
-                  className="w-full bg-zinc-900 border border-[#fe9a00] rounded-xl text-[#fe9a00] px-4 py-3 font-black text-sm cursor-pointer"
-                >
-                  <option value={30}>$30.00 / Year Bundle</option>
-                  <option value={32}>$32.00 / Year Bundle</option>
-                  <option value={35}>$35.00 / Year Bundle</option>
-                  <option value={25}>$25.00 / Year Flash Sale</option>
-                </select>
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          <div className="md:col-span-2">
+          <div className="md:col-span-1">
             <label className="block text-zinc-400 font-bold uppercase tracking-widest text-[10px] mb-1.5">
-              Access Code Name *
+              Access Code *
             </label>
-            <div className="flex gap-2">
+            <div className="flex gap-1.5">
               <input
                 type="text"
                 value={customCode}
                 onChange={e => setCustomCode(e.target.value.toUpperCase())}
                 required
-                placeholder="e.g. DIWALI-MMWOG-2026 or AB-VIP"
-                className="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl text-[#fe9a00] px-4 py-3 font-black tracking-widest text-sm focus:outline-none focus:border-[#fe9a00]"
+                placeholder="SAMVIP-GIFT"
+                className="flex-1 min-w-0 bg-zinc-900 border border-zinc-700 rounded-xl text-[#fe9a00] px-3 py-3 font-black tracking-wider text-xs focus:outline-none focus:border-[#fe9a00]"
               />
               <button
                 type="button"
                 onClick={generateBrandedSuggestion}
-                className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-4 rounded-xl font-black text-[10px] uppercase tracking-widest cursor-pointer"
+                className="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 px-3 rounded-xl font-black text-[9px] uppercase cursor-pointer shrink-0"
               >
-                Auto-Fill
+                Auto
               </button>
             </div>
           </div>
 
           <div>
             <label className="block text-zinc-400 font-bold uppercase tracking-widest text-[10px] mb-1.5">
-              Defined Uses (1 = 1-Time) *
+              Max Claims *
             </label>
             <input
               type="number"
@@ -1872,7 +2271,7 @@ const PromoCodeManager = () => {
               value={maxUses}
               onChange={e => setMaxUses(Number(e.target.value))}
               required
-              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl text-white px-4 py-3 font-bold text-sm focus:outline-none focus:border-[#fe9a00]"
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl text-white px-3.5 py-3 font-bold text-xs focus:outline-none focus:border-[#fe9a00]"
             />
           </div>
 
@@ -1887,7 +2286,7 @@ const PromoCodeManager = () => {
               value={expireDays}
               onChange={e => setExpireDays(Number(e.target.value))}
               required
-              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl text-white px-4 py-3 font-bold text-sm focus:outline-none focus:border-[#fe9a00]"
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-xl text-white px-3.5 py-3 font-bold text-xs focus:outline-none focus:border-[#fe9a00]"
             />
           </div>
         </div>
@@ -1895,13 +2294,13 @@ const PromoCodeManager = () => {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[9px] font-black uppercase tracking-widest text-zinc-500 mr-1">
-              Quick Presets:
+              Evergreen Presets:
             </span>
             {[
-              { label: '1-Time Code (1 Use)', uses: 1, days: 30 },
-              { label: '3-Day Flash (5 Uses)', uses: 5, days: 3 },
-              { label: 'Diwali Event (14 Days)', uses: 500, days: 14 },
-              { label: '1 Year (365 Days)', uses: 100, days: 365 }
+              { label: '1-Time VIP Gift (1 Use • 30d)', uses: 1, days: 30 },
+              { label: '48h Social Flash Drop (10 Uses)', uses: 10, days: 2 },
+              { label: '7-Day Launch Promo (50 Uses)', uses: 50, days: 7 },
+              { label: 'Partner Giveaway (100 Uses • 90d)', uses: 100, days: 90 }
             ].map((preset, idx) => (
               <button
                 key={idx}
@@ -1924,198 +2323,140 @@ const PromoCodeManager = () => {
               onChange={e => setInclude1YrSub(e.target.checked)}
               className="accent-emerald-500 w-3.5 h-3.5"
             />
-            <span>Includes 1-Year Full App PLUS Subscription</span>
+            <span>Includes 1-Year Full App PLUS Pass</span>
           </label>
         </div>
 
-        <div className="pt-4 border-t border-zinc-800 space-y-4">
-          <h3 className="text-sm font-black text-[#fe9a00] uppercase tracking-widest flex items-center gap-2">
-            <Gift className="w-4 h-4" /> Step 2: Select Optional Database Items to Bundle
-          </h3>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 space-y-2">
-              <label className="block text-[9px] font-black uppercase tracking-widest text-[#fe9a00]">
-                1. Themed Hype Card Skin
-              </label>
-              <select
-                value={selectedCardSkinId}
-                onChange={e => setSelectedCardSkinId(e.target.value)}
-                className="w-full bg-zinc-900 border border-zinc-700 rounded-lg text-white px-3 py-2.5 font-bold text-xs cursor-pointer focus:outline-none focus:border-[#fe9a00]"
-              >
-                <option value="">-- No Card Skin --</option>
-                {(cardSkins || []).map((sk: any) => (
-                  <option key={sk.id} value={sk.id}>
-                    {sk.name} {sk.series_name ? `(${sk.series_name})` : ''}
-                  </option>
-                ))}
-              </select>
-              {selectedSkinObj?.image_url && (
-                <div className="flex items-center gap-2 pt-1">
-                  <img
-                    src={selectedSkinObj.image_url}
-                    alt={selectedSkinObj.name}
-                    className="w-10 h-14 object-cover rounded border border-[#fe9a00]"
-                  />
-                  <span className="text-[10px] font-bold text-emerald-400">
-                    ✓ Auto-Equips {selectedSkinObj.name}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 space-y-2">
-              <label className="block text-[9px] font-black uppercase tracking-widest text-[#fe9a00]">
-                2. Creator / Event Gold Signature
-              </label>
-              <select
-                value={bundleCreatorName}
-                onChange={e => setBundleCreatorName(e.target.value)}
-                className="w-full bg-zinc-900 border border-zinc-700 rounded-lg text-white px-3 py-2.5 font-bold text-xs cursor-pointer focus:outline-none focus:border-[#fe9a00]"
-              >
-                <option value="">-- No Signature Badge --</option>
-                {creatorOptions.map(cName => (
-                  <option key={cName} value={cName}>
-                    {cName}'s Gold Signature
-                  </option>
-                ))}
-              </select>
-              <p className="text-[9px] text-zinc-500 font-bold">
-                Unlocks in the user's Bingo Book & shines in gold foil on Series pages (+25 Fandom Pts).
-              </p>
-            </div>
-
-            <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 space-y-2">
-              <label className="block text-[9px] font-black uppercase tracking-widest text-[#fe9a00]">
-                3. Extra Bonus Hypes
-              </label>
-              <select
-                value={bonusHypes}
-                onChange={e => setBonusHypes(Number(e.target.value))}
-                className="w-full bg-zinc-900 border border-zinc-700 rounded-lg text-[#fe9a00] px-3 py-2.5 font-black text-xs cursor-pointer focus:outline-none focus:border-[#fe9a00]"
-              >
-                <option value={0}>0 Extra Hypes (Standard 3 Weekly)</option>
-                <option value={1}>+1 Bonus Hype</option>
-                <option value={2}>+2 Bonus Hypes</option>
-                <option value={3}>+3 Bonus Hypes</option>
-                <option value={5}>+5 Bonus Hypes</option>
-                <option value={10}>+10 Bonus Hypes</option>
-              </select>
-              <p className="text-[9px] text-zinc-500 font-bold">
-                Stacks directly on top of the user's current Hype wallet balance!
-              </p>
-            </div>
-          </div>
-
-          <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
-            <label className="block text-[9px] font-black uppercase tracking-widest text-[#fe9a00]">
-              4. Up to 3 Themed Character Profile Avatars (Avatar #1 Auto-Equips on Profile)
+        {/* Optional Bonus Cosmetics Attached to Free Code */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-zinc-800/80">
+          <div>
+            <label className="block text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">
+              Optional Bonus Card Skin
             </label>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {[
-                { label: 'Avatar Slot #1 (Primary)', val: selectedAvatar1, setVal: setSelectedAvatar1 },
-                { label: 'Avatar Slot #2', val: selectedAvatar2, setVal: setSelectedAvatar2 },
-                { label: 'Avatar Slot #3', val: selectedAvatar3, setVal: setSelectedAvatar3 }
-              ].map((slot, idx) => (
-                <div key={idx} className="flex items-center gap-2.5 bg-black border border-zinc-800 rounded-lg p-2">
-                  {slot.val ? (
-                    <img
-                      src={slot.val}
-                      alt={slot.label}
-                      className="w-10 h-10 rounded-full object-cover border-2 border-[#fe9a00] shrink-0"
-                    />
-                  ) : (
-                    <div className="w-10 h-10 rounded-full bg-zinc-900 border border-zinc-700 flex items-center justify-center text-[9px] font-black text-zinc-500 shrink-0">
-                      #{idx + 1}
-                    </div>
-                  )}
-                  <select
-                    value={slot.val}
-                    onChange={e => slot.setVal(e.target.value)}
-                    className="flex-1 min-w-0 bg-zinc-900 border border-zinc-700 rounded px-2.5 py-2 text-xs text-white font-bold cursor-pointer focus:outline-none focus:border-[#fe9a00]"
-                  >
-                    <option value="">-- None --</option>
-                    {(vaultAvatars || []).map((av: any) => (
-                      <option key={av.id || av.image_url} value={av.image_url}>
-                        {av.name || 'Character Avatar'} {av.series_title ? `(${av.series_title})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+            <select
+              value={selectedCardSkinId}
+              onChange={e => setSelectedCardSkinId(e.target.value)}
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg text-white px-3 py-2 font-bold text-xs cursor-pointer"
+            >
+              <option value="">-- No Card Skin --</option>
+              {(cardSkins || []).map((sk: any) => (
+                <option key={sk.id} value={sk.id}>
+                  {sk.name}
+                </option>
               ))}
-            </div>
+            </select>
           </div>
+
+          <div>
+            <label className="block text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">
+              Optional Gold Autograph
+            </label>
+            <select
+              value={bundleCreatorName}
+              onChange={e => setBundleCreatorName(e.target.value)}
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg text-white px-3 py-2 font-bold text-xs cursor-pointer"
+            >
+              <option value="">-- No Autograph --</option>
+              {creatorOptions.map(cName => (
+                <option key={cName} value={cName}>
+                  {cName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[9px] font-black uppercase tracking-widest text-zinc-400 mb-1">
+              Optional Bonus Vaulted Hypes
+            </label>
+            <select
+              value={bonusHypes}
+              onChange={e => setBonusHypes(Number(e.target.value))}
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg text-[#fe9a00] px-3 py-2 font-black text-xs cursor-pointer"
+            >
+              <option value={0}>0 Extra Hypes</option>
+              <option value={3}>+3 Vaulted Hypes</option>
+              <option value={5}>+5 Vaulted Hypes</option>
+              <option value={10}>+10 Vaulted Hypes</option>
+              <option value={25}>+25 Vaulted Hypes</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {[
+            { label: 'Optional Avatar #1', val: selectedAvatar1, setVal: setSelectedAvatar1 },
+            { label: 'Optional Avatar #2', val: selectedAvatar2, setVal: setSelectedAvatar2 },
+            { label: 'Optional Avatar #3', val: selectedAvatar3, setVal: setSelectedAvatar3 }
+          ].map((slot, idx) => (
+            <select
+              key={idx}
+              value={slot.val}
+              onChange={e => slot.setVal(e.target.value)}
+              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white font-bold cursor-pointer"
+            >
+              <option value="">-- {slot.label}: None --</option>
+              {(vaultAvatars || []).map((av: any) => (
+                <option key={av.id || av.image_url} value={av.image_url}>
+                  {av.name || 'Character Avatar'}
+                </option>
+              ))}
+            </select>
+          ))}
         </div>
 
         <button
           type="submit"
           disabled={isCreatingCustom || !customCode.trim()}
-          className="w-full flex items-center justify-center gap-2 bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-xs py-4 rounded-xl cursor-pointer shadow-[0_0_25px_rgba(254,154,0,0.35)] disabled:opacity-40"
+          className="w-full flex items-center justify-center gap-2 bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-xs py-3.5 rounded-xl cursor-pointer disabled:opacity-40"
         >
           {isCreatingCustom
-            ? 'Saving Bundle & Code...'
-            : publishToStorefront
-            ? `+ Publish "${bundleTitle || 'Themed Bundle'}" ($${bundlePrice}/yr) & Create Code "${customCode || '...'}"`
-            : `+ Create Custom Bundle Access Code "${customCode || '...'}" (${maxUses} Uses)`}
+            ? 'Creating Access Code...'
+            : `+ Create Free Access Code "${customCode || '...'}" (${maxUses} Claim${
+                maxUses === 1 ? '' : 's'
+              })`}
         </button>
       </form>
 
-      {themedBundles.length > 0 && (
-        <div className="bg-black border border-[#fe9a00]/40 p-6 rounded-xl space-y-3">
-          <h3 className="text-xs font-black uppercase tracking-widest text-[#fe9a00]">
-            Live Storefront Themed Annual Bundles on Subscription Page ({themedBundles.length})
-          </h3>
-          <div className="space-y-2.5">
-            {themedBundles.map(tb => (
+      {/* Legacy themed_annual_bundles Cleanup / Visibility Card (Only shown if old rows exist in DB) */}
+      {legacyThemedBundles.length > 0 && (
+        <div className="bg-black border border-zinc-800 p-5 rounded-xl space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-black uppercase tracking-widest text-zinc-400">
+              Legacy Storefront Bundles ({legacyThemedBundles.length}) — Manage New Bundles in In-App Store Manager
+            </h3>
+          </div>
+          <div className="space-y-2">
+            {legacyThemedBundles.map(tb => (
               <div
                 key={tb.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-zinc-950 border border-zinc-800 p-3.5 rounded-xl"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-zinc-950 border border-zinc-800 p-3 rounded-xl"
               >
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-black uppercase text-white">{tb.title}</span>
-                    <span className="text-xs font-black text-[#fe9a00]">${tb.price_dollars}/yr</span>
-                    {tb.promo_code && (
-                      <span className="text-[9px] font-mono bg-zinc-900 border border-zinc-700 px-2 py-0.5 rounded text-zinc-300">
-                        Code: {tb.promo_code}
-                      </span>
-                    )}
-                    <span
-                      className={`text-[8px] font-black uppercase px-2 py-0.5 rounded ${
-                        tb.is_active
-                          ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/40'
-                          : 'bg-zinc-800 text-zinc-400'
-                      }`}
-                    >
-                      {tb.is_active ? 'Visible on Sub Page' : 'Hidden'}
-                    </span>
-                  </div>
-                  <p className="text-[10px] text-zinc-400 font-bold mt-1">
-                    {[
-                      tb.card_skin_name ? `Skin: ${tb.card_skin_name}` : null,
-                      Array.isArray(tb.avatar_urls) && tb.avatar_urls.length > 0
-                        ? `${tb.avatar_urls.length} Avatars`
-                        : null,
-                      tb.creator_autograph ? `Sig: ${tb.creator_autograph}` : null,
-                      Number(tb.bonus_hypes) > 0 ? `+${tb.bonus_hypes} Hypes` : null
-                    ]
-                      .filter(Boolean)
-                      .join(' • ')}
-                  </p>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-black uppercase text-white">{tb.title}</span>
+                  <span className="text-xs font-black text-[#fe9a00]">${tb.price_dollars}</span>
+                  <span
+                    className={`text-[8px] font-black uppercase px-2 py-0.5 rounded ${
+                      tb.is_active
+                        ? 'bg-emerald-950 text-emerald-400 border border-emerald-500/40'
+                        : 'bg-zinc-800 text-zinc-400'
+                    }`}
+                  >
+                    {tb.is_active ? 'Visible' : 'Hidden'}
+                  </span>
                 </div>
-
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => handleToggleThemedBundleActive(tb)}
-                    className="px-3 py-1.5 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[9px] font-black uppercase tracking-widest rounded-lg border border-zinc-700 cursor-pointer"
+                    className="px-3 py-1 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-[9px] font-black uppercase rounded-lg border border-zinc-700 cursor-pointer"
                   >
                     {tb.is_active ? 'Hide' : 'Show'}
                   </button>
                   <button
                     type="button"
                     onClick={() => handleDeleteThemedBundle(tb.id, tb.title)}
-                    className="p-2 text-zinc-500 hover:text-red-500 cursor-pointer"
+                    className="p-1.5 text-zinc-500 hover:text-red-500 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -2126,16 +2467,17 @@ const PromoCodeManager = () => {
         </div>
       )}
 
+      {/* SECTION 3: CSV BATCH GENERATOR */}
       <div className="bg-black border border-zinc-800 p-6 rounded-xl flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="flex-1">
           <h3 className="text-xs font-black text-white uppercase tracking-widest flex items-center gap-2 mb-2">
-            <Download className="w-4 h-4 text-[#fe9a00]" /> Batch Generate Single-Use Store Codes (CSV)
+            <Download className="w-4 h-4 text-[#fe9a00]" /> 3. Batch Generate Single-Use Physical / Merch Store Codes (CSV)
           </h3>
           <input
             type="number"
             min="1"
             max="1000"
-            placeholder="Quantity of random 1-use codes (e.g. 50)"
+            placeholder="Quantity of random 1-use 1-Yr PLUS codes (e.g. 50)"
             value={batchSize}
             onChange={e => setBatchSize(e.target.value ? Number(e.target.value) : '')}
             className="w-full bg-zinc-900 border border-zinc-700 p-3 rounded-xl text-white text-xs font-bold"
@@ -2146,19 +2488,20 @@ const PromoCodeManager = () => {
           type="button"
           onClick={handleBatchGenerate}
           disabled={batchLoading || !batchSize}
-          className="px-6 py-3.5 bg-zinc-800 hover:bg-[#fe9a00] text-white hover:text-black rounded-xl font-black uppercase tracking-widest text-xs cursor-pointer shrink-0"
+          className="px-6 py-3.5 bg-zinc-800 hover:bg-[#fe9a00] text-white hover:text-black rounded-xl font-black uppercase tracking-widest text-xs cursor-pointer shrink-0 disabled:opacity-40"
         >
           {batchLoading ? 'Generating...' : 'Generate & Export CSV'}
         </button>
       </div>
 
+      {/* SECTION 4: ACTIVE ACCESS CODES LEDGER */}
       <div className="bg-black p-6 rounded-xl border border-zinc-800">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 mb-4 pb-4 border-b border-zinc-800">
           <div className="relative flex-1">
             <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Search code, bundle title, creator..."
+              placeholder="Search code, campaign label, creator..."
               value={ledgerSearch}
               onChange={e => setLedgerSearch(e.target.value)}
               className="w-full bg-zinc-900 border border-zinc-700 text-white pl-8 pr-3 py-2 rounded-lg text-xs font-bold"
@@ -2181,7 +2524,7 @@ const PromoCodeManager = () => {
                 ledgerFilter === 'branded' ? 'bg-[#fe9a00] text-black' : 'text-zinc-400'
               }`}
             >
-              Custom & Bundles ({brandedCodes.length})
+              Custom Codes ({brandedCodes.length})
             </button>
             <button
               type="button"
@@ -2190,7 +2533,7 @@ const PromoCodeManager = () => {
                 ledgerFilter === 'batch' ? 'bg-[#fe9a00] text-black' : 'text-zinc-400'
               }`}
             >
-              Batch ({batchCodes.length})
+              CSV Batch ({batchCodes.length})
             </button>
           </div>
           {Object.keys(pendingSold).length > 0 && (
@@ -2211,7 +2554,7 @@ const PromoCodeManager = () => {
               const max = Number(c.max_uses || 1);
               const isDepleted = used >= max;
               const isExpired = c.expires_at && new Date() > new Date(c.expires_at);
-              const magicUrl = `https://www.mangahype.com/?promo=${encodeURIComponent(c.code)}`;
+              const magicUrl = `${window.location.origin}/?promo=${encodeURIComponent(c.code)}`;
               const bCfg = c.bundle_config || {};
               const rewardTags = [
                 bCfg.include_1yr_sub !== false ? '1-Yr PLUS' : null,
@@ -2237,7 +2580,7 @@ const PromoCodeManager = () => {
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="bg-[#fe9a00]/20 text-[#fe9a00] text-[8px] font-black uppercase px-2 py-0.5 rounded">
-                        {bCfg.bundle_title || (c.creator_name ? 'Flash Bundle' : 'Custom Bundle Code')}
+                        {bCfg.bundle_title || 'VIP Access Code'}
                       </span>
                       <h4 className="font-mono font-black tracking-widest text-sm text-white">
                         {c.code}
@@ -2291,12 +2634,15 @@ const PromoCodeManager = () => {
                           type="button"
                           onClick={() => copyToClipboard(magicUrl, `magic_${c.id}`)}
                           className="px-3 py-2 bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[9px] rounded-lg flex items-center gap-1.5 cursor-pointer"
-                          title="Copy 1-Click Magic Redemption Link"
                         >
                           {copiedId === `magic_${c.id}` ? (
-                            <><Check className="w-3.5 h-3.5" /> Copied Link</>
+                            <>
+                              <Check className="w-3.5 h-3.5" /> Copied Link
+                            </>
                           ) : (
-                            <><Link2 className="w-3.5 h-3.5" /> Copy Magic Link</>
+                            <>
+                              <Link2 className="w-3.5 h-3.5" /> Copy Magic Link
+                            </>
                           )}
                         </button>
                         <button
@@ -2305,9 +2651,13 @@ const PromoCodeManager = () => {
                           className="px-3 py-2 bg-zinc-800 hover:bg-zinc-700 text-white font-black uppercase tracking-widest text-[9px] rounded-lg flex items-center gap-1.5 cursor-pointer"
                         >
                           {copiedId === `code_${c.id}` ? (
-                            <><Check className="w-3.5 h-3.5 text-emerald-400" /> Copied</>
+                            <>
+                              <Check className="w-3.5 h-3.5 text-emerald-400" /> Copied
+                            </>
                           ) : (
-                            <><Copy className="w-3.5 h-3.5" /> Copy Code</>
+                            <>
+                              <Copy className="w-3.5 h-3.5" /> Copy Code
+                            </>
                           )}
                         </button>
                       </>
@@ -3438,18 +3788,27 @@ const UpsellPopupManager = ({ Dropzone, setIsDirty }: any) => {
   );
 };
 
-// ============================================================================
+// ============================================================================// ============================================================================
 // MAIN ADMIN DASHBOARD SHELL (8 CONSOLIDATED HUBS)
 // ============================================================================
 export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any) => {
   const [activeTab, setActiveTab] = useState('analytics');
-  const [mangaSubTab, setMangaSubTab] = useState<'series' | 'chapters'>('series');
+  const [mangaSubTab, setMangaSubTab] = useState<'series' | 'chapters' | 'global'>('series');
   const [loadoutSubTab, setLoadoutSubTab] = useState<
-    'avatars' | 'frames' | 'stickers' | 'cardskins' | 'tradingcards' | 'signatures' | 'bingocodes'
+    | 'avatars'
+    | 'frames'
+    | 'stickers'
+    | 'cardskins'
+    | 'tradingcards'
+    | 'covers'
+    | 'emotes'
+    | 'hypeboxes'
+    | 'signatures'
+    | 'bingocodes'
   >('avatars');
   const [usersSubTab, setUsersSubTab] = useState<'users' | 'moderation' | 'accesskeys'>('users');
   const [marketingSubTab, setMarketingSubTab] = useState<
-    'store' | 'prizes' | 'shopify_assets' | 'accesskeys' | 'adstudio' | 'upsells' | 'hype' | 'notifications'
+    'store' | 'prizes' | 'shopify_assets' | 'accesskeys' | 'adstudio' | 'upsells' | 'tutorials' | 'hype' | 'notifications'
   >('store');
   const [isDirty, setIsDirty] = useState(false);
   useUnsavedWarning(isDirty);
@@ -3490,10 +3849,12 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
     { id: 'manga', label: 'Manga Manager' },
     { id: 'scheduler', label: 'Release Scheduler', domId: 'release-scheduler-tab-trigger' },
     { id: 'creators', label: 'Creator Manager' },
-    { id: 'loadout', label: 'Profile & Bingo Manager' },
+    { id: 'loadout', label: 'Profile & Collectables Manager' },
     { id: 'users_mod', label: 'Users & Moderation' },
     { id: 'marketing', label: 'Marketing & Economy' }
   ];
+
+  const isStaging = isStagingEnvironment();
 
   return (
     <div className="min-h-screen bg-black text-white p-4 sm:p-8">
@@ -3560,6 +3921,17 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                 >
                   <Upload className="w-3.5 h-3.5" /> Chapter Uploader & Queue
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setMangaSubTab('global')}
+                  className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer ${
+                    mangaSubTab === 'global'
+                      ? 'bg-[#fe9a00] text-black shadow-[0_0_15px_rgba(254,154,0,0.3)]'
+                      : 'bg-black text-amber-300 hover:text-white border border-amber-500/40'
+                  }`}
+                >
+                  <Globe className="w-3.5 h-3.5" /> Global Diverse Manga List
+                </button>
               </div>
 
               {mangaSubTab === 'series' ? (
@@ -3568,12 +3940,14 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                   ThumbnailCropperModal={ThumbnailCropperModal}
                   setIsDirty={setIsDirty}
                 />
-              ) : (
+              ) : mangaSubTab === 'chapters' ? (
                 <ChapterUploader
                   Dropzone={Dropzone}
                   ThumbnailCropperModal={ThumbnailCropperModal}
                   setIsDirty={setIsDirty}
                 />
+              ) : (
+                <GlobalMangaManager Dropzone={Dropzone} setIsDirty={setIsDirty} />
               )}
             </div>
           )}
@@ -3584,17 +3958,17 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
 
           {activeTab === 'loadout' && (
             <div className="space-y-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-zinc-900 border border-zinc-800 p-3 rounded-2xl">
+              <div className="bg-zinc-900 border border-zinc-800 p-4 rounded-2xl space-y-3">
+                {/* ROW 1: EQUIPPABLE PROFILE LOADOUT */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[9px] font-black uppercase tracking-widest text-zinc-500 px-2">
+                  <span className="w-36 shrink-0 text-[9px] font-black uppercase tracking-widest text-zinc-400 px-1">
                     Profile Loadout:
                   </span>
                   {[
                     { id: 'avatars', label: 'Avatars' },
                     { id: 'frames', label: 'Border Frames' },
                     { id: 'stickers', label: 'Club Stickers' },
-                    { id: 'cardskins', label: 'Card Skins' },
-                    ...(isStagingEnvironment() ? [{ id: 'tradingcards', label: '🃏 Trading Cards & Packs' }] : [])
+                    { id: 'cardskins', label: 'Card Skins' }
                   ].map(item => (
                     <button
                       key={item.id}
@@ -3611,8 +3985,37 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                   ))}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[9px] font-black uppercase tracking-widest text-zinc-500 px-2">
+                {/* ROW 2: NON-LOADOUT COLLECTABLES MANAGER (STAGING GATED) */}
+                {isStaging && (
+                  <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-800/80">
+                    <span className="w-36 shrink-0 text-[9px] font-black uppercase tracking-widest text-[#fe9a00] px-1">
+                      Collectables Vault:
+                    </span>
+                    {[
+                      { id: 'tradingcards', label: '🃏 Trading Cards & Packs' },
+                      { id: 'covers', label: '📚 Covers & Spines' },
+                      { id: 'emotes', label: '😎 Emotes' },
+                      { id: 'hypeboxes', label: '🎁 Hype Boxes' }
+                    ].map(item => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setLoadoutSubTab(item.id as any)}
+                        className={`px-3.5 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all cursor-pointer ${
+                          loadoutSubTab === item.id
+                            ? 'bg-[#fe9a00] text-black shadow-[0_0_15px_rgba(254,154,0,0.3)]'
+                            : 'bg-black text-amber-200/80 hover:text-white border border-amber-500/30'
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* ROW 3: BINGO BOOK */}
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-zinc-800/80">
+                  <span className="w-36 shrink-0 text-[9px] font-black uppercase tracking-widest text-zinc-400 px-1">
                     Bingo Book:
                   </span>
                   {[
@@ -3651,9 +4054,33 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                 />
               )}
               {loadoutSubTab === 'cardskins' && <CardSkinMaker />}
-              {isStagingEnvironment() && loadoutSubTab === 'tradingcards' && (
+
+              {isStaging && loadoutSubTab === 'tradingcards' && (
                 <TradingCardMaker Dropzone={Dropzone} setIsDirty={setIsDirty} />
               )}
+
+              {isStaging && loadoutSubTab === 'covers' && (
+                <TankobonCoverMaker Dropzone={Dropzone} setIsDirty={setIsDirty} />
+              )}
+
+              {isStaging && loadoutSubTab === 'hypeboxes' && (
+                <HypeBoxStudioTab Dropzone={Dropzone} setIsDirty={setIsDirty} />
+              )}
+
+              {isStaging && loadoutSubTab === 'emotes' && (
+                <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-10 text-center space-y-3 animate-fade-in">
+                  <span className="inline-block px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[9px] font-black uppercase tracking-widest">
+                    ✨ Staging Collectables Manager
+                  </span>
+                  <h3 className="text-xl font-black italic uppercase tracking-wider text-white">
+                    Community &amp; Reader Emotes Vault
+                  </h3>
+                  <p className="text-xs font-bold text-zinc-400 max-w-md mx-auto leading-relaxed">
+                    Dedicated non-loadout collectable builder slot ready for construction.
+                  </p>
+                </div>
+              )}
+
               {loadoutSubTab === 'signatures' && <MasterSignatureManager Dropzone={Dropzone} />}
               {loadoutSubTab === 'bingocodes' && <BingoCodeManager />}
             </div>
@@ -3693,7 +4120,7 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                       : 'bg-black text-zinc-400 hover:text-white border border-zinc-800'
                   }`}
                 >
-                  <Key className="w-3.5 h-3.5" /> 1-Year Free Codes & Bundles
+                  <Key className="w-3.5 h-3.5" /> Sub Promos & Access Codes
                 </button>
               </div>
 
@@ -3739,17 +4166,7 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                 >
                   <Layers className="w-3.5 h-3.5" /> Banner &amp; Ad Designer
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setMarketingSubTab('accesskeys')}
-                  className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer ${
-                    marketingSubTab === 'accesskeys'
-                      ? 'bg-[#fe9a00] text-black shadow-[0_0_15px_rgba(254,154,0,0.3)]'
-                      : 'bg-black text-zinc-400 hover:text-white border border-zinc-800'
-                  }`}
-                >
-                  <Key className="w-3.5 h-3.5" /> 1-Year Free Codes & Bundles
-                </button>
+                
                 <button
                   type="button"
                   onClick={() => setMarketingSubTab('adstudio')}
@@ -3785,6 +4202,17 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
                 </button>
                 <button
                   type="button"
+                  onClick={() => setMarketingSubTab('tutorials')}
+                  className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer ${
+                    marketingSubTab === 'tutorials'
+                      ? 'bg-[#fe9a00] text-black shadow-[0_0_15px_rgba(254,154,0,0.3)]'
+                      : 'bg-black text-amber-300 hover:text-white border border-amber-500/40'
+                  }`}
+                >
+                  <Film className="w-3.5 h-3.5" /> Tutorials &amp; MP4s
+                </button>
+                <button
+                  type="button"
                   onClick={() => setMarketingSubTab('notifications')}
                   className={`px-4 py-2.5 rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer ${
                     marketingSubTab === 'notifications'
@@ -3797,9 +4225,12 @@ export const AdminDashboard = ({ onBack, Dropzone, ThumbnailCropperModal }: any)
               </div>
 
               {marketingSubTab === 'store' && <StoreManager setIsDirty={setIsDirty} />}
+              {marketingSubTab === 'tutorials' && (
+                <TutorialMediaManager Dropzone={Dropzone} setIsDirty={setIsDirty} />
+              )}
               {marketingSubTab === 'prizes' && (
-           <LeaderboardPrizeManager Dropzone={Dropzone} setIsDirty={setIsDirty} />
-         )}
+                <LeaderboardPrizeManager Dropzone={Dropzone} setIsDirty={setIsDirty} />
+              )}
               {marketingSubTab === 'shopify_assets' && <ShopifyAssetGen />}
               {marketingSubTab === 'accesskeys' && <PromoCodeManager />}
               {marketingSubTab === 'adstudio' && (

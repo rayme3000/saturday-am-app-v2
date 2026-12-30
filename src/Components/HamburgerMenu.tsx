@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../supabase';
 import { FeedbackSupportView } from '../MainViews/FeedbackSupportView';
+import { isStagingEnvironment } from '../stagingFlag';
 
 const AD_STUDIO_ALLOWED_EMAILS = new Set([
   'rayme3000@gmail.com',
@@ -110,10 +111,20 @@ export const HamburgerMenu = memo(
     );
 
     const isRegisteredUser = Boolean(currentUser && userTier !== 'visitor');
+    const showGlobalMangaList = isStagingEnvironment();
 
     const menuItems = [
       { name: 'AM Shop', action: 'shop', prefetch: () => import('../MainViews/Shop').then(mod => mod.Shop) },
       { name: 'Browse Library', action: 'browse', prefetch: () => import('../MainViews/Browse.tsx') },
+      ...(showGlobalMangaList
+        ? [
+            {
+              name: 'Diverse Manga List',
+              action: 'discover',
+              prefetch: () => import('../MainViews/GlobalMangaListView')
+            }
+          ]
+        : []),
       {
         name: 'Creators Roster',
         action: 'creators',
@@ -126,7 +137,6 @@ export const HamburgerMenu = memo(
       },
       { name: 'My Bookshelf', action: 'faves', prefetch: () => import('../MainViews/MyFaves.tsx') },
       { name: 'Subscription', action: 'sub', prefetch: null },
-      { name: 'Bingo Book', action: 'bingobook', prefetch: () => import('../VirtualProfile/BingoBook') },
       { name: 'AM News', action: 'news', prefetch: () => import('../MainViews/AMNewsPage').then(mod => mod.AMNewsPage) },
       { name: 'Leaderboards', action: 'leaderboard', prefetch: () => import('../MainViews/Leaderboard.tsx') },
       { name: 'Characters', action: 'characters', prefetch: null },
@@ -139,7 +149,7 @@ export const HamburgerMenu = memo(
       }
     ];
 
-    const visibleItems = showMore ? menuItems : menuItems.slice(0, 6);
+    const visibleItems = showMore ? menuItems : menuItems.slice(0, 7);
 
     return (
       <div className="fixed inset-0 z-[200] bg-black animate-fade-in flex flex-col">
@@ -336,8 +346,9 @@ export const HamburgerMenu = memo(
               </div>
               <div className="p-6 overflow-y-auto no-scrollbar space-y-4 bg-black rounded-b-2xl text-xs text-zinc-400">
                 <p>
-                  Explore titles in the Vault, collect creator signatures in your Bingo Book, and
-                  support creators with hypes.
+                  Explore diverse shonen manga in the Vault, unseal Hype Boxes, showcase 3D trading
+                  cards, Hype Card skins, and creator autographs in your Hype Haven, and support
+                  creators directly with Hypes.
                 </p>
               </div>
             </div>

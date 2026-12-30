@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { ArrowLeft, ShoppingBag, ExternalLink, PackageX, Sparkles } from 'lucide-react';
 import { supabase, trackTelemetry } from '../supabase';
 import { InAppStoreSection } from './InAppStoreSection';
+import { PageScopedHeroBanner } from '../Components/PageScopedHeroBanner';
 
 const HYPE_FLAME_URL = "https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png";
 const DEFAULT_SHOPIFY_DOMAIN = "shopsaturdayam.com";
@@ -72,7 +73,16 @@ export const Shop = ({ onBack, onLoginClick, onNavigate }: any) => {
         )}
       </div>
 
-      <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      <div id="shop-digital-store-anchor" className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        {/* ===================================================================
+            SHOP-ONLY PROMO BANNER CAROUSEL (NEW TRADING CARDS & STORE DROPS)
+        =================================================================== */}
+        <PageScopedHeroBanner
+          pageScope="shop"
+          onNavigate={onNavigate}
+          className="max-w-6xl mx-auto"
+        />
+
         {/* ===================================================================
             STANDALONE IN-APP DIGITAL STORE (BOOSTERS, CARD SKINS & BUNDLES)
         =================================================================== */}

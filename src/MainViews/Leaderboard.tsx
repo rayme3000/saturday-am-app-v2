@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   Trophy,
   Crown,
   Star,
@@ -16,15 +17,19 @@ import {
   Flame,
   Clock,
   Sparkles,
+  Gift,
   X
 } from 'lucide-react';
 import { useSeriesData } from '../userSeriesData';
 import { supabase, trackTelemetry } from '../supabase';
 import { DecoratedAvatar } from '../Components/DecoratedAvatar';
 import { FeatureTutorialModal, TutorialHelpButton } from '../Components/FeatureTutorialModal';
+import { GoldHypeFlameEmblem } from '../VirtualProfile/HypeBoxProfileBanner';
 
 const getLocalCalendarDateKey = (dateObj = new Date()): string => {
-  return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(dateObj.getDate()).padStart(2, '0')}`;
+  return `${dateObj.getFullYear()}-${String(dateObj.getMonth() + 1).padStart(2, '0')}-${String(
+    dateObj.getDate()
+  ).padStart(2, '0')}`;
 };
 
 const leaderboardTutorialSlides = [
@@ -32,7 +37,7 @@ const leaderboardTutorialSlides = [
     id: 'leaderboard-1',
     title: 'Global Rankings',
     description:
-      'Compete 100% free in the Monthly Fandom Prize Pool by completing chapters, dropping weekly Hypes (equal 5-Hype/50-pt cap for all tiers), logging in daily, commenting, and sharing! Paid tips & store purchases boost All-Time Profile Fandom Score, never Monthly Contest standings.',
+      'Compete free in the Monthly Fandom Prize Pool by completing chapters, dropping weekly Hypes (equal 5-Hype/50-pt cap for all tiers), logging in daily, commenting, and sharing! Paid tips & store purchases boost All-Time Profile Fandom Score, not Monthly Contest standings.',
     mediaUrl:
       'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/Tutorial%20Videos/Leaderboard.mp4'
   }
@@ -334,14 +339,20 @@ export const SAT_AM_SHOP_LOGO_URL =
 export const GOLD_HYPE_ICON_URL =
   'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png';
 
+const STOCK_BACKDROP_WIDE_URL =
+  'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20wide.png';
+
+const HYPE_ICON_FULL_URL =
+  'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png';
+
 export const STORE_DISCOUNT_PRESETS = [
+  '20% OFF SHOP CODE',
+  '10% OFF SHOP CODE',
   '$50 OFF SHOP CODE',
   '$25 OFF SHOP CODE',
   '$10 OFF SHOP CODE',
-  '10% OFF SHOP CODE',
   '$5 OFF SHOP CODE',
   '50% OFF SHOP CODE',
-  '25% OFF SHOP CODE',
   '15% OFF SHOP CODE'
 ];
 
@@ -351,9 +362,8 @@ export const DEFAULT_GRAND_PRIZE_ITEMS: GrandPrizeStackItem[] = [
     tag: 'PHYSICAL MERCH',
     title: 'Physical Item from Saturday AM Shop',
     description:
-      'Official physical item from the Saturday AM Shop (Winner must cover their own shipping).',
-    imageUrl:
-      'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/logos/saturdayam%20LOGO%20cleaned%20ToBeVectored%20foot.png',
+      'Official physical item from the Saturday AM Shop (Winner covers shipping).',
+    imageUrl: SAT_AM_SHOP_LOGO_URL,
     linkedStoreProductId: '',
     itemType: 'physical',
     shippingNote: true,
@@ -362,11 +372,10 @@ export const DEFAULT_GRAND_PRIZE_ITEMS: GrandPrizeStackItem[] = [
   },
   {
     id: 'gp-2',
-    tag: '2X SKINS + 5X AVATARS',
-    title: 'Hype Card Skin Bundle (2x Card Skins, 5x Avatars)',
-    description: 'Includes 2 exclusive Hype Card Skins and 5 Character Profile Avatars.',
-    imageUrl:
-      'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+    tag: '100% ULTRA RARE BOX',
+    title: 'Hype Box (Guaranteed Ultra Rare Card)',
+    description: 'Golden Contest Hype Box containing a Guaranteed Ultra Rare 3D Card!',
+    imageUrl: HYPE_ICON_FULL_URL,
     linkedStoreProductId: '',
     itemType: 'digital',
     shippingNote: false,
@@ -381,8 +390,7 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
   seasonTitle: 'Top 5 Super Fan Drop',
   seasonSubtitle:
     'No purchase necessary! Complete chapters, login daily, comment, and drop Hypes (equal 50-pt monthly Hype cap for all tiers) to finish in the Top 5 Super Fans!',
-  heroBannerUrl:
-    'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20wide.png',
+  heroBannerUrl: '',
   heroPosX: 50,
   heroPosY: 50,
   heroZoom: 100,
@@ -398,19 +406,18 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
     {
       place: 1,
       rankLabel: '#1 SUPER FAN',
-      title: '1–2x Physical Items + Hype Card Skin Bundle (2x Skins, 5x Avatars)',
-      storeDiscountLabel: '$50 OFF SHOP CODE',
-      goldHypesBonus: 5,
+      title: 'Physical Merch + 1x Booster Pack + Ultra Rare Hype Box',
+      storeDiscountLabel: '20% OFF SHOP CODE',
+      goldHypesBonus: 0,
       description:
-        '1–2x Physical Items (Winner covers shipping), Hype Card Skin Bundle (2x Card Skins, 5x Avatars), $50 Off Saturday AM Shop Coupon Code, and +5 Vaulted Hypes!',
+        'Physical Merch (Winner covers shipping), 1x Booster Pack, Guaranteed Ultra Rare Hype Box, and 20% Off Saturday AM Store Voucher!',
       perks: [
-        '1–2x Physical Items (Winner must cover their own shipping)',
-        'Hype Card Skin Bundle (Includes 2x Card Skins, 5x Avatars)',
-        '$50 Off Saturday AM Shop Coupon Code',
-        '+5 Vaulted Hypes'
+        'Physical Merch (Winner covers shipping)',
+        '1x 3D Booster Pack',
+        'Hype Box (Guaranteed Ultra Rare Card)',
+        '20% Off Saturday AM Shop Code'
       ],
-      imageUrl:
-        'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/logos/saturdayam%20LOGO%20cleaned%20ToBeVectored%20foot.png',
+      imageUrl: SAT_AM_SHOP_LOGO_URL,
       linkedStoreProductId: '',
       avatarUrls: [],
       prizeItems: DEFAULT_GRAND_PRIZE_ITEMS
@@ -418,40 +425,27 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
     {
       place: 2,
       rankLabel: '#2 SUPER FAN',
-      title: '1x Hype Card Skin + 5x Avatars + $25 Off Shop Code + +3 Vaulted Hypes',
-      storeDiscountLabel: '$25 OFF SHOP CODE',
-      goldHypesBonus: 3,
+      title: '1x Physical Merch + 1x Booster Pack + Ultra Rare Hype Box',
+      storeDiscountLabel: '20% OFF SHOP CODE',
+      goldHypesBonus: 0,
       description:
-        'Includes 1x Hype Card Skin, 5x Avatars, $25 Off Saturday AM Shop Coupon Code, and +3 Vaulted Hypes!',
+        'Includes Physical Merch, 1x Booster Pack, Guaranteed Ultra Rare Hype Box, and 20% Off Store Voucher!',
       perks: [
-        'A Hype Card Skin',
-        '5x Avatars',
-        '$25 Off Saturday AM Shop Coupon Code',
-        '+3 Vaulted Hypes'
+        'Physical Merch (Winner covers shipping)',
+        '1x 3D Booster Pack',
+        'Hype Box (Guaranteed Ultra Rare Card)',
+        '20% Off Saturday AM Shop Code'
       ],
-      imageUrl:
-        'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+      imageUrl: HYPE_ICON_FULL_URL,
       linkedStoreProductId: '',
       secondaryStoreProductId: '',
       avatarUrls: [],
       prizeItems: [
         {
           id: 't2-1',
-          tag: 'CARD SKIN',
-          title: '1x Hype Card Skin',
-          imageUrl:
-            'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
-          linkedStoreProductId: '',
-          itemType: 'digital',
-          showShopLogo: false,
-          shopLogoCorner: 'top-right'
-        },
-        {
-          id: 't2-2',
-          tag: '5X AVATARS',
-          title: '5x Character Avatars',
-          imageUrl:
-            'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+          tag: '100% ULTRA RARE BOX',
+          title: 'Hype Box (Guaranteed Ultra Rare Card)',
+          imageUrl: HYPE_ICON_FULL_URL,
           linkedStoreProductId: '',
           itemType: 'digital',
           showShopLogo: false,
@@ -462,27 +456,21 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
     {
       place: 3,
       rankLabel: '#3 SUPER FAN',
-      title: '5x Avatars + $10 Off Shop Code + +2 Vaulted Hypes',
-      storeDiscountLabel: '$10 OFF SHOP CODE',
-      goldHypesBonus: 2,
+      title: 'Hype Box (Random Vault Item) + 10% Off Shop Code',
+      storeDiscountLabel: '10% OFF SHOP CODE',
+      goldHypesBonus: 0,
       description:
-        'Includes 5x Avatars, $10 Off Saturday AM Shop Coupon Code, and +2 Vaulted Hypes!',
-      perks: [
-        '5x Avatars',
-        '$10 Off Saturday AM Shop Coupon Code',
-        '+2 Vaulted Hypes'
-      ],
-      imageUrl:
-        'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+        'Includes 1x Contest Hype Box (Random Vault Item) and 10% Off Store Voucher!',
+      perks: ['Hype Box (Random Vault Item)', '10% Off Saturday AM Shop Code'],
+      imageUrl: HYPE_ICON_FULL_URL,
       linkedStoreProductId: '',
       avatarUrls: [],
       prizeItems: [
         {
           id: 't3-1',
-          tag: '5X AVATARS',
-          title: '5x Character Avatars',
-          imageUrl:
-            'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+          tag: 'CONTEST HYPE BOX',
+          title: 'Hype Box (Random Vault Item)',
+          imageUrl: HYPE_ICON_FULL_URL,
           linkedStoreProductId: '',
           itemType: 'digital',
           showShopLogo: false,
@@ -493,27 +481,20 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
     {
       place: 4,
       rankLabel: '#4 SUPER FAN',
-      title: '1x Avatar + 10% Off Shop Code + +1 Vaulted Hype',
-      storeDiscountLabel: '10% OFF SHOP CODE',
-      goldHypesBonus: 1,
-      description:
-        'Includes 1x Avatar, 10% Off Saturday AM Shop Coupon Code, and +1 Vaulted Hype!',
-      perks: [
-        '1x Avatar',
-        '10% Off Saturday AM Shop Coupon Code',
-        '+1 Vaulted Hypes'
-      ],
-      imageUrl:
-        'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+      title: 'Hype Box (Random Vault Item)',
+      storeDiscountLabel: '',
+      goldHypesBonus: 0,
+      description: 'Includes 1x Contest Hype Box (Random Vault Item)!',
+      perks: ['Hype Box (Random Vault Item)'],
+      imageUrl: HYPE_ICON_FULL_URL,
       linkedStoreProductId: '',
       avatarUrls: [],
       prizeItems: [
         {
           id: 't4-1',
-          tag: 'AVATAR',
-          title: '1x Character Avatar',
-          imageUrl:
-            'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+          tag: 'CONTEST HYPE BOX',
+          title: 'Hype Box (Random Vault Item)',
+          imageUrl: HYPE_ICON_FULL_URL,
           linkedStoreProductId: '',
           itemType: 'digital',
           showShopLogo: false,
@@ -524,27 +505,20 @@ export const DEFAULT_LEADERBOARD_PRIZES_CONFIG: LeaderboardPrizesConfig = {
     {
       place: 5,
       rankLabel: '#5 SUPER FAN',
-      title: '1x Avatar + 10% Off Shop Code + +1 Vaulted Hype',
-      storeDiscountLabel: '10% OFF SHOP CODE',
-      goldHypesBonus: 1,
-      description:
-        'Includes 1x Avatar, 10% Off Saturday AM Shop Coupon Code, and +1 Vaulted Hype!',
-      perks: [
-        '1x Avatar',
-        '10% Off Saturday AM Shop Coupon Code',
-        '+1 Vaulted Hypes'
-      ],
-      imageUrl:
-        'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+      title: 'Hype Box (Random Vault Item)',
+      storeDiscountLabel: '',
+      goldHypesBonus: 0,
+      description: 'Includes 1x Contest Hype Box (Random Vault Item)!',
+      perks: ['Hype Box (Random Vault Item)'],
+      imageUrl: HYPE_ICON_FULL_URL,
       linkedStoreProductId: '',
       avatarUrls: [],
       prizeItems: [
         {
           id: 't5-1',
-          tag: 'AVATAR',
-          title: '1x Character Avatar',
-          imageUrl:
-            'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+          tag: 'CONTEST HYPE BOX',
+          title: 'Hype Box (Random Vault Item)',
+          imageUrl: HYPE_ICON_FULL_URL,
           linkedStoreProductId: '',
           itemType: 'digital',
           showShopLogo: false,
@@ -573,9 +547,7 @@ export const normalizeGrandPrizeItems = (
         tag: item.tag || (resolvedType === 'physical' ? 'PHYSICAL MERCH' : 'PRIZE'),
         title: item.title || `Prize Item #${idx + 1}`,
         description: item.description || '',
-        imageUrl:
-          item.imageUrl ||
-          'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+        imageUrl: item.imageUrl || HYPE_ICON_FULL_URL,
         avatarUrls: Array.isArray(item.avatarUrls) ? item.avatarUrls : undefined,
         linkedStoreProductId: item.linkedStoreProductId || '',
         itemType: resolvedType,
@@ -623,9 +595,7 @@ export const normalizeFivePrizeTiers = (
           tag: it.tag || (resolvedType === 'physical' ? 'PHYSICAL MERCH' : 'PRIZE'),
           title: it.title || `Prize #${idx + 1}`,
           description: it.description || '',
-          imageUrl:
-            it.imageUrl ||
-            'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png',
+          imageUrl: it.imageUrl || HYPE_ICON_FULL_URL,
           avatarUrls: Array.isArray(it.avatarUrls) ? it.avatarUrls : undefined,
           linkedStoreProductId: it.linkedStoreProductId || '',
           itemType: resolvedType,
@@ -641,7 +611,7 @@ export const normalizeFivePrizeTiers = (
       resolvedPrizeItems = [
         {
           id: `t${place}-1`,
-          tag: place === 2 ? 'DIGITAL PRIZE' : 'AVATAR / PRIZE',
+          tag: place === 2 ? 'DIGITAL PRIZE' : 'CONTEST HYPE BOX',
           title: found.title || fallback.title,
           description: found.description || '',
           imageUrl: found.imageUrl || fallback.imageUrl,
@@ -652,19 +622,6 @@ export const normalizeFivePrizeTiers = (
           shopLogoCorner: 'top-right'
         }
       ];
-      if (found.secondaryStoreProductId) {
-        resolvedPrizeItems.push({
-          id: `t${place}-2`,
-          tag: 'BONUS PRIZE',
-          title: '5x Character Avatars',
-          imageUrl: found.imageUrl || fallback.imageUrl,
-          linkedStoreProductId: found.secondaryStoreProductId,
-          itemType: 'digital',
-          shippingNote: false,
-          showShopLogo: false,
-          shopLogoCorner: 'top-right'
-        });
-      }
     } else {
       resolvedPrizeItems = fallback.prizeItems || [];
     }
@@ -681,15 +638,19 @@ export const normalizeFivePrizeTiers = (
   });
 };
 
-export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
+export default function Leaderboard({ onBack, currentUser, onNavigate, userTier }: any) {
   const { seriesList = [] } = useSeriesData();
   const [activeTab, setActiveTab] = useState<'fans' | 'monthly' | 'weekly'>('fans');
   const [isLoading, setIsLoading] = useState(true);
   const [forceTutorial, setForceTutorial] = useState(false);
 
+  const isPlusSubscriber = userTier === 'premium' || Boolean(currentUser?.is_premium);
+
   const [superFans, setSuperFans] = useState<any[]>([]);
   const [big3, setBig3] = useState<any[]>([]);
   const [big3Creators, setBig3Creators] = useState<any[]>([]);
+  const [big3Collectors, setBig3Collectors] = useState<any[]>([]);
+  const [collectorTotalSlots, setCollectorTotalSlots] = useState<number>(50);
   const [userRank, setUserRank] = useState<any>(null);
   const [currentMonthLabel, setCurrentMonthLabel] = useState<string>('');
   const [resetTargetMs, setResetTargetMs] = useState<number>(() => getCurrentMonthWindow().endMs);
@@ -735,20 +696,27 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
 
   useEffect(() => {
     if (!showPastWinnersModal) return;
-    supabase.from('contest_archives').select('month_key, month_label, season_title, hero_banner_url, winners, finalized_at').order('finalized_at', { ascending: false }).limit(12).then(({ data }) => {
-      if (Array.isArray(data) && data.length > 0) {
-        setArchivedWinnersHistory(data.map((row: any) => ({
-          monthKey: row.month_key,
-          monthLabel: row.month_label,
-          seasonTitle: row.season_title || 'Top 5 Super Fans',
-          heroBannerUrl: row.hero_banner_url || '',
-          finalizedAt: row.finalized_at,
-          winners: Array.isArray(row.winners) ? row.winners : []
-        })));
-      }
-    });
+    supabase
+      .from('contest_archives')
+      .select('month_key, month_label, season_title, hero_banner_url, winners, finalized_at')
+      .order('finalized_at', { ascending: false })
+      .limit(12)
+      .then(({ data }) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setArchivedWinnersHistory(
+            data.map((row: any) => ({
+              monthKey: row.month_key,
+              monthLabel: row.month_label,
+              seasonTitle: row.season_title || 'Top 5 Super Fans',
+              heroBannerUrl: row.hero_banner_url || '',
+              finalizedAt: row.finalized_at,
+              winners: Array.isArray(row.winners) ? row.winners : []
+            }))
+          );
+        }
+      });
   }, [showPastWinnersModal]);
-  const [leaderboardSlides, setLeaderboardSlides] = useState<any[]>([]);
+
   const [storeAvatarLookup, setStoreAvatarLookup] = useState<Record<string, string[]>>({});
 
   useEffect(() => {
@@ -784,32 +752,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
     });
   }, []);
 
-  useEffect(() => {
-    supabase
-      .from('hero_slides')
-      .select('*')
-      .order('id', { ascending: true })
-      .then(({ data }) => {
-        if (data) {
-          const now = Date.now();
-          const lbOnly = data.filter((s: any) => {
-            if (!String(s.link_type || '').startsWith('leaderboard::')) return false;
-            if (s.starts_at) {
-              const st = new Date(s.starts_at).getTime();
-              if (!isNaN(st) && now < st) return false;
-            }
-            if (s.ends_at) {
-              const en = new Date(s.ends_at).getTime();
-              if (!isNaN(en) && now > en) return false;
-            }
-            return true;
-          });
-          setLeaderboardSlides(lbOnly);
-        }
-      });
-  }, []);
-
-  useEffect(() => {
+  const refreshContestConfig = useCallback(() => {
     supabase
       .from('app_settings')
       .select('leaderboard_prizes_config')
@@ -832,12 +775,16 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
           setPrizesConfig(normalized);
           try {
             localStorage.setItem('am_leaderboard_prizes_config', JSON.stringify(normalized));
-          } catch {
-            // ignore
-          }
+          } catch {}
         }
       });
   }, []);
+
+  useEffect(() => {
+    refreshContestConfig();
+    window.addEventListener('vaultUpdated', refreshContestConfig);
+    return () => window.removeEventListener('vaultUpdated', refreshContestConfig);
+  }, [refreshContestConfig]);
 
   const activeMonthKey = getCurrentMonthWindow().monthKey;
   const activeContestView: ContestMonthSliceConfig = (() => {
@@ -863,15 +810,14 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
         nowMs < new Date(scheduled!.publishAt).getTime()
       );
 
-    // Check if a past contest was finalized AFTER the root config was last published,
-    // while no explicit contest is live for the current month (e.g. Nov finalized -> Dec cooking!)
     const pastList: PastWinnersMonthEntry[] = Array.isArray(prizesConfig?.pastWinnersHistory)
       ? prizesConfig.pastWinnersHistory
       : [];
     const currentMonthAlreadyFinalized = pastList.some(h => h.monthKey === activeMonthKey);
     const latestFinalizedEntry = pastList.reduce((latest: PastWinnersMonthEntry | null, entry) => {
       if (!latest) return entry;
-      return new Date(entry.finalizedAt || 0).getTime() > new Date(latest.finalizedAt || 0).getTime()
+      return new Date(entry.finalizedAt || 0).getTime() >
+        new Date(latest.finalizedAt || 0).getTime()
         ? entry
         : latest;
     }, null);
@@ -883,7 +829,6 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
       ? new Date(prizesConfig.publishedAt).getTime()
       : 0;
 
-    // Root fallback belongs to an older finalized month unless admin published a new root contest AFTER finalizing!
     const closedOutByFinalization =
       currentMonthAlreadyFinalized ||
       (!isPendingRelLive &&
@@ -932,11 +877,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
       contestTheme: resolvedTheme,
       seasonTitle: src.seasonTitle || prizesConfig.seasonTitle,
       seasonSubtitle: src.seasonSubtitle || prizesConfig.seasonSubtitle,
-      heroBannerUrl: isCookingPrizes
-        ? ''
-        : src.heroBannerUrl ||
-          prizesConfig.heroBannerUrl ||
-          DEFAULT_LEADERBOARD_PRIZES_CONFIG.heroBannerUrl,
+      heroBannerUrl: '',
       heroPosX: Number(src.heroPosX ?? prizesConfig.heroPosX ?? 50),
       heroPosY: Number(src.heroPosY ?? prizesConfig.heroPosY ?? 50),
       heroZoom: Number(src.heroZoom ?? prizesConfig.heroZoom ?? 100),
@@ -946,11 +887,8 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
         'left-bottom') as BannerGradientDirection,
       gradientOpacity: Number(src.gradientOpacity ?? prizesConfig.gradientOpacity ?? 75),
       runnerUpButtonText:
-        src.runnerUpButtonText ||
-        prizesConfig.runnerUpButtonText ||
-        'See All Prizes',
-      mobileButtonText:
-        src.mobileButtonText || prizesConfig.mobileButtonText || 'See All Prizes',
+        src.runnerUpButtonText || prizesConfig.runnerUpButtonText || 'See All Prizes',
+      mobileButtonText: src.mobileButtonText || prizesConfig.mobileButtonText || 'See All Prizes',
       grandPrizeHeader:
         src.grandPrizeHeader ||
         prizesConfig.grandPrizeHeader ||
@@ -1119,10 +1057,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
             .from('creator_likes')
             .select('user_id, creator_id, created_at')
             .gte('created_at', monthStartIso),
-          supabase
-            .from('creator_tips')
-            .select('*')
-            .gte('created_at', monthStartIso),
+          supabase.from('creator_tips').select('*').gte('created_at', monthStartIso),
           supabase
             .from('telemetry_events')
             .select('user_id, session_id, event_type, metadata, created_at')
@@ -1153,9 +1088,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
           activeLoginDaysByUser.get(uid)!.add(dayStr);
         };
 
-        // Zero-Pay-to-Win Compliance: Paid Creator Tips boost All-Time Profile Fandom Score only (0 Monthly Contest pts)
-        // Zero-Pay-to-Win: Tips boost All-Time Score only (0 Monthly Contest pts)
-(monthlyTipsRes.data || []).forEach((t: any) => {
+        (monthlyTipsRes.data || []).forEach((t: any) => {
           const tipUid = t.donor_user_id || t.user_id;
           registerUserLoginDay(tipUid, t.created_at);
         });
@@ -1170,13 +1103,14 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
           registerUserLoginDay(r.user_id, r.created_at);
         });
 
-        // Equal Free-Play Hype Cap: Max 5 Hypes (50 pts) per month count toward Monthly Contest so Free & PLUS compete equally
-        const monthlyContestHypeCountByUser = new Map<string, number>();
         const monthlyHypeCapMap = new Map<string, number>();
         (monthlyHypesRes.data || []).forEach((h: any) => {
           const u = String(h.user_id || '').trim();
           const n = monthlyHypeCapMap.get(u) || 0;
-          if (n < 5) { monthlyHypeCapMap.set(u, n + 1); addMonthlyPoints(u, 10); }
+          if (n < 5) {
+            monthlyHypeCapMap.set(u, n + 1);
+            addMonthlyPoints(u, 10);
+          }
           registerUserLoginDay(h.user_id, h.created_at);
         });
 
@@ -1575,8 +1509,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
           const rankedChars = allCharsData
             .map((c: any) => {
               const sTitle =
-                seriesList.find((s: any) => s.slug === c.series_slug)?.title ||
-                'Unknown Series';
+                seriesList.find((s: any) => s.slug === c.series_slug)?.title || 'Unknown Series';
               return {
                 ...c,
                 series_title: sTitle,
@@ -1697,6 +1630,21 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
 
           setBig3Creators(rankedBig3Creators.slice(0, 3));
         }
+
+        // Auto-Gated Top 3 Vault Card Collectors (Hidden until fans reach >= 50% Binder Mastery)
+        try {
+          const { data: collectorRpcData } = await supabase.rpc('get_top_card_collectors', {
+            p_min_pct: 50
+          });
+          if (collectorRpcData && Array.isArray(collectorRpcData.collectors)) {
+            setCollectorTotalSlots(Number(collectorRpcData.total_slots || 50));
+            setBig3Collectors(collectorRpcData.collectors.slice(0, 3));
+          } else {
+            setBig3Collectors([]);
+          }
+        } catch {
+          setBig3Collectors([]);
+        }
       } catch (error) {
         console.error('Error fetching leaderboard:', error);
       } finally {
@@ -1776,7 +1724,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                   src={
                     type === 'creator'
                       ? item.avatar_url ||
-                        `https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/assets/creator-avatar.jpg`
+                        'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/assets/creator-avatar.jpg'
                       : type === 'character'
                       ? item.headshot_url || 'https://via.placeholder.com/150'
                       : item.thumbnail_url ||
@@ -1829,7 +1777,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
   );
 
   return (
-    <div className="min-h-screen bg-transparent text-white relative pb-32 overflow-x-hidden">
+    <div className="min-h-screen bg-transparent text-white relative pb-48 sm:pb-52 overflow-x-hidden">
       <FeatureTutorialModal
         tutorialId="leaderboards_guide"
         slides={leaderboardTutorialSlides}
@@ -1909,7 +1857,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
 
       <div className="fixed inset-0 z-[-1] bg-black pointer-events-none">
         <img
-          src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20wide.png"
+          src={STOCK_BACKDROP_WIDE_URL}
           alt="Manga Collage"
           className="w-full h-full object-cover opacity-50"
         />
@@ -1951,7 +1899,17 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
             </span>
           </div>
 
-          <div className="pointer-events-auto shrink-0 flex items-center mr-14 sm:mr-0 z-10">
+          <div className="pointer-events-auto shrink-0 flex items-center gap-2 z-10">
+            {!isPlusSubscriber && onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate({ action: 'sub' })}
+                className="px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full bg-gradient-to-r from-yellow-300 via-[#fe9a00] to-amber-300 hover:from-white hover:to-white text-black text-[9px] sm:text-[10px] font-black uppercase tracking-widest flex items-center gap-1 shadow-[0_0_15px_rgba(254,154,0,0.45)] cursor-pointer transition-all"
+              >
+                <Crown className="w-3 h-3 fill-black shrink-0" />
+                <span>Get PLUS</span>
+              </button>
+            )}
             <TutorialHelpButton
               onClick={(e: any) => {
                 e.stopPropagation();
@@ -1995,7 +1953,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
         </div>
       </div>
 
-      {/* UNIFIED ALL PRIZES MODAL (SUPPORTS UNLIMITED PRIZES PER RANK #1–#5) */}
+      {/* UNIFIED ALL PRIZES MODAL */}
       {showAllPrizesModal && (() => {
         const modalTiers = activeContestView.tiers;
 
@@ -2050,6 +2008,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
           const isPureLogo = item.imageUrl === SAT_AM_SHOP_LOGO_URL;
           const linkKey = String(item.linkedStoreProductId || '');
           const isPhysical = item.itemType === 'physical' || linkKey.startsWith('shopify_');
+          const isHypeBox = linkKey.startsWith('hype_box_') || item.imageUrl === HYPE_ICON_FULL_URL;
 
           const upperTag = String(item.tag || '').toUpperCase();
           const lowerTitle = String(item.title || '').trim().toLowerCase();
@@ -2072,7 +2031,9 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
           return (
             <div
               key={item.id || idx}
-              className="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden flex flex-col"
+              className={`bg-zinc-950 border rounded-xl overflow-hidden flex flex-col ${
+                isHypeBox ? 'border-yellow-400/70' : 'border-zinc-800'
+              }`}
             >
               <div
                 className={`relative w-full aspect-[7/5] overflow-hidden flex items-center justify-center ${
@@ -2104,6 +2065,31 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                       </div>
                     )}
                   </div>
+                ) : isHypeBox ? (
+                  <div className="w-full h-full bg-gradient-to-br from-amber-950/50 via-[#080705] to-black flex flex-col items-center justify-center p-3">
+                    <div
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(125deg, #ca8a04 0%, #facc15 25%, #fef9c3 50%, #eab308 75%, #a16207 100%)'
+                      }}
+                      className="relative w-16 h-16 rounded-2xl p-[2px] shadow-[0_0_24px_rgba(250,204,21,0.48)] shrink-0"
+                    >
+                      <div className="w-full h-full rounded-[14px] bg-[#080705] flex items-center justify-center relative overflow-hidden">
+                        {item.imageUrl && item.imageUrl !== HYPE_ICON_FULL_URL && (
+                          <img
+                            src={item.imageUrl}
+                            alt=""
+                            className="absolute inset-0 w-full h-full object-cover opacity-35"
+                          />
+                        )}
+                        <div className="absolute left-0 top-1/2 -translate-y-1/2 w-3 h-[2px] rounded-r-full bg-gradient-to-r from-amber-400 to-yellow-200 shadow-[0_0_6px_#facc15]" />
+                        <div className="absolute right-0 top-1/2 -translate-y-1/2 w-3 h-[2px] rounded-l-full bg-gradient-to-l from-amber-400 to-yellow-200 shadow-[0_0_6px_#facc15]" />
+                        <div className="relative z-10 -translate-y-0.5">
+                          <GoldHypeFlameEmblem sizeClass="w-9 h-9" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 ) : (
                   <img
                     src={item.imageUrl}
@@ -2111,7 +2097,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                     className={`w-full h-full ${
                       isPureLogo
                         ? 'object-contain p-4 bg-gradient-to-br from-zinc-900 via-black to-amber-950/40'
-                        : isPhysical
+                        : isPhysical || linkKey.startsWith('booster_pack_')
                         ? 'object-contain p-2'
                         : 'object-cover'
                     }`}
@@ -2194,83 +2180,85 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                   </p>
                 </div>
               ) : (
-              <div className="space-y-4 mb-6">
-                {modalTiers.filter(t => t.place <= 4).map(tier => {
-                  const isFirst = tier.place === 1;
-                  const isSecond = tier.place === 2;
-                  const displayRankLabel =
-                    tier.place === 4 ? '#4 & #5 SUPER FANS (BOTH WIN)' : tier.rankLabel;
-                  const tierItems =
-                    isFirst &&
-                    (!Array.isArray(tier.prizeItems) || tier.prizeItems.length === 0)
-                      ? normalizeGrandPrizeItems(activeContestView.grandPrizeItems)
-                      : tier.prizeItems || [];
+                <div className="space-y-4 mb-6">
+                  {modalTiers
+                    .filter(t => t.place <= 4)
+                    .map(tier => {
+                      const isFirst = tier.place === 1;
+                      const isSecond = tier.place === 2;
+                      const displayRankLabel =
+                        tier.place === 4 ? '#4 & #5 SUPER FANS (BOTH WIN)' : tier.rankLabel;
+                      const tierItems =
+                        isFirst &&
+                        (!Array.isArray(tier.prizeItems) || tier.prizeItems.length === 0)
+                          ? normalizeGrandPrizeItems(activeContestView.grandPrizeItems)
+                          : tier.prizeItems || [];
 
-                  return (
-                    <div
-                      key={tier.place}
-                      className={`rounded-2xl p-4 border ${
-                        isFirst
-                          ? 'bg-gradient-to-b from-amber-950/35 via-black to-black border-2 border-[#fe9a00]'
-                          : isSecond
-                          ? 'bg-gradient-to-b from-zinc-900 via-zinc-950 to-black border-zinc-300/60'
-                          : tier.place === 3
-                          ? 'bg-gradient-to-b from-amber-950/25 via-zinc-950 to-black border-amber-500/50'
-                          : 'bg-zinc-900/80 border-zinc-800'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                        <span
-                          className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest inline-flex items-center gap-1.5 ${
+                      return (
+                        <div
+                          key={tier.place}
+                          className={`rounded-2xl p-4 border ${
                             isFirst
-                              ? 'bg-[#fe9a00] text-black shadow'
+                              ? 'bg-gradient-to-b from-amber-950/35 via-black to-black border-2 border-[#fe9a00]'
                               : isSecond
-                              ? 'bg-zinc-200 text-black'
+                              ? 'bg-gradient-to-b from-zinc-900 via-zinc-950 to-black border-zinc-300/60'
                               : tier.place === 3
-                              ? 'bg-[#fe9a00] text-black'
-                              : 'bg-zinc-800 text-[#fe9a00]'
+                              ? 'bg-gradient-to-b from-amber-950/25 via-zinc-950 to-black border-amber-500/50'
+                              : 'bg-zinc-900/80 border-zinc-800'
                           }`}
                         >
-                          {isFirst && <Crown className="w-3.5 h-3.5 fill-black" />}
-                          {displayRankLabel}
-                        </span>
-
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          {renderShopDiscountPill(tier.storeDiscountLabel)}
-                          {renderGoldHypesPill(tier.goldHypesBonus)}
-                        </div>
-                      </div>
-
-                      {tierItems.length > 0 && (
-                        <div
-                          className={`grid grid-cols-1 ${
-                            tierItems.length === 1
-                              ? 'sm:grid-cols-2'
-                              : tierItems.length === 2
-                              ? 'sm:grid-cols-2'
-                              : 'sm:grid-cols-3'
-                          } gap-3 mb-3`}
-                        >
-                          {tierItems.map((item, idx) => renderPrizeItemCard(item, idx))}
-                        </div>
-                      )}
-
-                      {Array.isArray(tier.perks) && tier.perks.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-zinc-800/80">
-                          {tier.perks.map((perk, pIdx) => (
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                             <span
-                              key={pIdx}
-                              className="px-2.5 py-1 rounded-lg bg-zinc-900/90 border border-zinc-700 text-[9px] font-black uppercase tracking-wider text-zinc-200"
+                              className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest inline-flex items-center gap-1.5 ${
+                                isFirst
+                                  ? 'bg-[#fe9a00] text-black shadow'
+                                  : isSecond
+                                  ? 'bg-zinc-200 text-black'
+                                  : tier.place === 3
+                                  ? 'bg-[#fe9a00] text-black'
+                                  : 'bg-zinc-800 text-[#fe9a00]'
+                              }`}
                             >
-                              ✓ {perk}
+                              {isFirst && <Crown className="w-3.5 h-3.5 fill-black" />}
+                              {displayRankLabel}
                             </span>
-                          ))}
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {renderShopDiscountPill(tier.storeDiscountLabel)}
+                              {renderGoldHypesPill(tier.goldHypesBonus)}
+                            </div>
+                          </div>
+
+                          {tierItems.length > 0 && (
+                            <div
+                              className={`grid grid-cols-1 ${
+                                tierItems.length === 1
+                                  ? 'sm:grid-cols-2'
+                                  : tierItems.length === 2
+                                  ? 'sm:grid-cols-2'
+                                  : 'sm:grid-cols-3'
+                              } gap-3 mb-3`}
+                            >
+                              {tierItems.map((item, idx) => renderPrizeItemCard(item, idx))}
+                            </div>
+                          )}
+
+                          {Array.isArray(tier.perks) && tier.perks.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-zinc-800/80">
+                              {tier.perks.map((perk, pIdx) => (
+                                <span
+                                  key={pIdx}
+                                  className="px-2.5 py-1 rounded-lg bg-zinc-900/90 border border-zinc-700 text-[9px] font-black uppercase tracking-wider text-zinc-200"
+                                >
+                                  ✓ {perk}
+                                </span>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                      );
+                    })}
+                </div>
               )}
 
               <button
@@ -2285,15 +2273,23 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
         );
       })()}
 
-      {/* PAST WINNERS HALL OF FAME MODAL (LAST 6 MONTHS) */}
+      {/* PAST WINNERS HALL OF FAME MODAL */}
       {showPastWinnersModal && (() => {
         const mergedMap = new Map<string, PastWinnersMonthEntry>();
-        archivedWinnersHistory.forEach(item => { if (item?.monthKey) mergedMap.set(item.monthKey, item); });
-        (Array.isArray(prizesConfig?.pastWinnersHistory) ? prizesConfig.pastWinnersHistory : []).forEach(item => {
+        archivedWinnersHistory.forEach(item => {
+          if (item?.monthKey) mergedMap.set(item.monthKey, item);
+        });
+        (Array.isArray(prizesConfig?.pastWinnersHistory)
+          ? prizesConfig.pastWinnersHistory
+          : []
+        ).forEach(item => {
           if (item?.monthKey && !mergedMap.has(item.monthKey)) mergedMap.set(item.monthKey, item);
         });
         const pastHistory: PastWinnersMonthEntry[] = Array.from(mergedMap.values())
-          .sort((a, b) => new Date(b.finalizedAt || 0).getTime() - new Date(a.finalizedAt || 0).getTime())
+          .sort(
+            (a, b) =>
+              new Date(b.finalizedAt || 0).getTime() - new Date(a.finalizedAt || 0).getTime()
+          )
           .slice(0, 12);
 
         return (
@@ -2362,10 +2358,19 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                         {(monthEntry.winners || []).map(w => (
                           <div
                             key={`${monthEntry.monthKey}_${w.rank}`}
-                            className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border ${
+                            onClick={() => {
+                              setShowPastWinnersModal(false);
+                              onNavigate?.({
+                                action: 'public-profile',
+                                userId: w.user_id,
+                                username: w.username
+                              });
+                            }}
+                            title={`View ${w.username}'s Hype Haven`}
+                            className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border transition-all cursor-pointer hover:scale-[1.01] ${
                               w.rank === 1
-                                ? 'bg-gradient-to-r from-amber-950/45 via-zinc-900 to-black border-[#fe9a00]'
-                                : 'bg-zinc-900/70 border-zinc-800'
+                                ? 'bg-gradient-to-r from-amber-950/45 via-zinc-900 to-black border-[#fe9a00] hover:border-white'
+                                : 'bg-zinc-900/70 border-zinc-800 hover:border-[#fe9a00]/70'
                             }`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
@@ -2389,7 +2394,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                                 iconSize="w-4 h-4"
                               />
                               <div className="min-w-0">
-                                <span className="text-xs font-black uppercase text-white block truncate">
+                                <span className="text-xs font-black uppercase text-white block truncate hover:underline">
                                   {w.username}
                                 </span>
                                 <span className="text-[9px] font-bold text-zinc-400 block truncate">
@@ -2421,89 +2426,222 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
         );
       })()}
 
-      {/* ===================================================================
-          TOP FANS HERO BANNER (BUILT IN BANNER & CONTEST STUDIO) + CONTEST BAR
-      =================================================================== */}
+      {/* UNIFIED BANNERLESS CHAMPIONSHIP HEADER BAR */}
       {activeTab === 'fans' && (() => {
-        const activeSlide = leaderboardSlides[0] || null;
-        const resolvedContestBannerUrl =
-          activeContestView.heroBannerUrl ||
-          activeSlide?.desktop_url ||
-          activeSlide?.mobile_url ||
-          '';
+        const rank1Tier =
+          activeContestView.tiers.find(t => t.place === 1) || activeContestView.tiers[0];
+        const rank2Tier = activeContestView.tiers.find(t => t.place === 2);
+        const rank3Tier = activeContestView.tiers.find(t => t.place === 3);
+        const rank4Tier = activeContestView.tiers.find(t => t.place === 4);
 
         return (
           <div className="max-w-4xl mx-auto px-4 sm:px-6 mt-6 mb-8 space-y-4 animate-fade-in">
-            {activeContestView.cookingPrizesMode ? (
-              <div
-                onClick={() => setShowAllPrizesModal(true)}
-                className="w-full rounded-3xl bg-gradient-to-r from-zinc-950 via-amber-950/35 to-zinc-950 border-2 border-[#fe9a00]/70 p-6 sm:p-8 text-center shadow-[0_20px_50px_rgba(0,0,0,0.85)] cursor-pointer hover:border-[#fe9a00] transition-all space-y-2"
-              >
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#fe9a00]/15 border border-[#fe9a00]/50 text-[#fe9a00] text-[9px] font-black uppercase tracking-widest">
-                  <Flame className="w-3.5 h-3.5 fill-[#fe9a00]" /> {currentMonthLabel || 'Monthly'} Super Fan Contest
+            <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-zinc-950 via-black to-amber-950/30 border-2 border-[#fe9a00]/80 p-5 sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.85),0_0_30px_rgba(254,154,0,0.14)] space-y-4">
+              {/* Row 1: Season Badge & Title on Left • Live Countdown Timer on Right */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-white/10 pb-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#fe9a00]/15 border border-[#fe9a00]/50 text-[#fe9a00] text-[9px] font-black uppercase tracking-widest">
+                    <Flame className="w-3 h-3 fill-[#fe9a00]" />
+                    <span>{currentMonthLabel || 'Monthly'} Super Fan Prize Pool</span>
+                  </div>
+                  <h2 className="text-lg sm:text-2xl font-black italic uppercase tracking-tight text-white">
+                    {activeContestView.cookingPrizesMode
+                      ? "We're Cooking This Month's Prizes — Keep Hyping!"
+                      : activeContestView.seasonTitle || 'Top 5 Super Fan Contest'}
+                  </h2>
                 </div>
-                <h3 className="text-lg sm:text-2xl font-black italic uppercase tracking-tight text-white">
-                  We&apos;re cooking this month&apos;s prizes. Stay tuned and keep hyping!
-                </h3>
-                <p className="text-[11px] sm:text-xs font-bold text-zinc-300 max-w-xl mx-auto">
-                  100% Free-Play Contest: Completed chapters, Hypes (up to 5/mo), comments &amp; daily logins are counting toward the Top 5 right now!
+
+                <div className="inline-flex items-center justify-center gap-2 bg-black border border-[#fe9a00]/60 rounded-full px-5 py-2 shadow-[0_0_20px_rgba(254,154,0,0.15)] self-start md:self-auto shrink-0">
+                  <Clock className="w-4 h-4 text-[#fe9a00] animate-pulse shrink-0" />
+                  <span className="text-[9.5px] font-black uppercase tracking-widest text-zinc-400">
+                    Ends In
+                  </span>
+                  <span className="text-base sm:text-xl font-black italic text-[#fe9a00] tracking-tight tabular-nums">
+                    {countdown.days}d : {countdown.hours}h : {countdown.mins}m : {countdown.secs}s
+                  </span>
+                </div>
+              </div>
+
+              {/* Row 2: Auto-Generated Loot Summary Strip (Zero Monthly Banner Art Needed!) */}
+              {activeContestView.cookingPrizesMode ? (
+                <p className="text-xs font-bold text-zinc-300 leading-relaxed">
+                  Free-Play Contest: Every chapter you complete (+10 pts), free Hype you drop (up to 5/mo), comment, and daily login counts toward the Top 5 right now!
                 </p>
-              </div>
-            ) : resolvedContestBannerUrl ? (
-              <div
-                onClick={() => setShowAllPrizesModal(true)}
-                title="Click to See All Top 5 Monthly Prizes"
-                className="w-full relative overflow-hidden rounded-3xl aspect-[1.58] bg-zinc-950 border-2 border-[#fe9a00]/60 hover:border-[#fe9a00] shadow-[0_20px_50px_rgba(0,0,0,0.85)] cursor-pointer transition-all group"
-              >
-                <img
-                  src={resolvedContestBannerUrl}
-                  alt="Monthly Contest Banner"
-                  className="w-full h-full object-cover group-hover:scale-[1.01] transition-transform duration-300"
-                />
-              </div>
-            ) : null}
-
-            <div className="bg-zinc-950/95 border border-zinc-800/90 rounded-2xl p-5 sm:p-6 shadow-2xl flex flex-col items-center text-center gap-4">
-              <div className="flex flex-wrap items-center justify-center gap-2.5 w-full">
-                <button
-                  type="button"
+              ) : (
+                <div
                   onClick={() => setShowAllPrizesModal(true)}
-                  className="px-5 py-2.5 rounded-full bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10px] sm:text-xs shadow-[0_0_20px_rgba(254,154,0,0.4)] transition-all cursor-pointer flex items-center gap-1.5"
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 cursor-pointer"
                 >
-                  <Trophy className="w-3.5 h-3.5" /> See All Prizes (#1 – #5)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowPastWinnersModal(true)}
-                  className="px-4 py-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-[#fe9a00] border border-zinc-700 font-black uppercase tracking-widest text-[10px] sm:text-xs transition-all cursor-pointer flex items-center gap-1.5"
-                >
-                  <Crown className="w-3.5 h-3.5 text-[#fe9a00]" /> See Past Winners
-                </button>
-              </div>
-              <div className="inline-flex items-center justify-center gap-2.5 bg-black border border-[#fe9a00]/60 rounded-full px-6 py-2.5 shadow-[0_0_25px_rgba(254,154,0,0.12)]">
-                <Clock className="w-4 h-4 sm:w-5 sm:h-5 text-[#fe9a00] animate-pulse shrink-0" />
-                <span className="text-[10px] sm:text-xs font-black uppercase tracking-widest text-zinc-400">
-                  Ends In
-                </span>
-                <span className="text-lg sm:text-2xl font-black italic text-[#fe9a00] tracking-tight tabular-nums">
-                  {countdown.days}d : {countdown.hours}h : {countdown.mins}m : {countdown.secs}s
-                </span>
+                  {rank1Tier && (
+                    <div className="rounded-2xl bg-gradient-to-br from-amber-950/55 via-zinc-950 to-black border border-[#fe9a00] p-3 hover:border-yellow-300 transition-colors space-y-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="inline-flex items-center gap-1 text-[9.5px] font-black uppercase text-yellow-300">
+                          <Crown className="w-3 h-3 fill-yellow-300" /> #1 Champion
+                        </span>
+                        {rank1Tier.storeDiscountLabel && (
+                          <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-[#fe9a00] text-black">
+                            {rank1Tier.storeDiscountLabel.replace(' SHOP CODE', '')}
+                          </span>
+                        )}
+                      </div>
+                      {Array.isArray(rank1Tier.prizeItems) && rank1Tier.prizeItems.length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          {rank1Tier.prizeItems.slice(0, 3).map((it, idx) => {
+                            const isMiniBox =
+                              String(it.linkedStoreProductId || '').startsWith('hype_box_') ||
+                              it.imageUrl === HYPE_ICON_FULL_URL;
+                            const isPhysThumb = it.itemType === 'physical';
+                            return (
+                              <div
+                                key={idx}
+                                className={`w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0 ${
+                                  isMiniBox
+                                    ? 'bg-[#080705] border border-yellow-400/80 shadow-[0_0_10px_rgba(250,204,21,0.35)]'
+                                    : isPhysThumb
+                                    ? 'bg-white/95 border border-zinc-700'
+                                    : 'bg-zinc-900 border border-zinc-700'
+                                }`}
+                              >
+                                {isMiniBox ? (
+                                  <GoldHypeFlameEmblem sizeClass="w-5 h-5" />
+                                ) : (
+                                  <img
+                                    src={it.imageUrl}
+                                    alt=""
+                                    className="w-full h-full object-contain p-0.5"
+                                  />
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <p className="text-[11px] font-bold text-white line-clamp-2 leading-snug">
+                        {rank1Tier.title}
+                      </p>
+                    </div>
+                  )}
+
+                  {rank2Tier && (
+                    <div className="rounded-2xl bg-zinc-900/75 border border-zinc-700 hover:border-[#fe9a00]/60 p-3 transition-colors space-y-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[9.5px] font-black uppercase text-zinc-200">
+                          🥈 #2 Super Fan
+                        </span>
+                        {rank2Tier.storeDiscountLabel && (
+                          <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-800 text-[#fe9a00] border border-[#fe9a00]/40">
+                            {rank2Tier.storeDiscountLabel.replace(' SHOP CODE', '')}
+                          </span>
+                        )}
+                      </div>
+                      {Array.isArray(rank2Tier.prizeItems) && rank2Tier.prizeItems.length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          {rank2Tier.prizeItems.slice(0, 3).map((it, idx) => {
+                            const isMiniBox =
+                              String(it.linkedStoreProductId || '').startsWith('hype_box_') ||
+                              it.imageUrl === HYPE_ICON_FULL_URL;
+                            const isPhysThumb = it.itemType === 'physical';
+                            return (
+                              <div
+                                key={idx}
+                                className={`w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center shrink-0 ${
+                                  isMiniBox
+                                    ? 'bg-[#080705] border border-yellow-400/80 shadow-[0_0_10px_rgba(250,204,21,0.35)]'
+                                    : isPhysThumb
+                                    ? 'bg-white/95 border border-zinc-700'
+                                    : 'bg-zinc-900 border border-zinc-700'
+                                }`}
+                              >
+                                {isMiniBox ? (
+                                  <GoldHypeFlameEmblem sizeClass="w-5 h-5" />
+                                ) : (
+                                  <img
+                                    src={it.imageUrl}
+                                    alt=""
+                                    className="w-full h-full object-contain p-0.5"
+                                  />
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      <p className="text-[11px] font-bold text-zinc-200 line-clamp-2 leading-snug">
+                        {rank2Tier.title}
+                      </p>
+                    </div>
+                  )}
+
+                  {rank3Tier && (
+                    <div className="rounded-2xl bg-zinc-900/75 border border-zinc-800 hover:border-[#fe9a00]/60 p-3 transition-colors flex flex-col justify-between">
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="inline-flex items-center gap-1 text-[9.5px] font-black uppercase text-amber-400">
+                          <Gift className="w-3 h-3" /> #3 Super Fan
+                        </span>
+                        {rank3Tier.storeDiscountLabel && (
+                          <span className="text-[8px] font-black uppercase px-1.5 py-0.5 rounded bg-zinc-800 text-[#fe9a00] border border-[#fe9a00]/40">
+                            {rank3Tier.storeDiscountLabel.replace(' SHOP CODE', '')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] font-bold text-zinc-300 line-clamp-2 leading-snug">
+                        {rank3Tier.title}
+                      </p>
+                    </div>
+                  )}
+
+                  {rank4Tier && (
+                    <div className="rounded-2xl bg-zinc-900/75 border border-zinc-800 hover:border-[#fe9a00]/60 p-3 transition-colors flex flex-col justify-between">
+                      <div className="flex items-center justify-between gap-1 mb-1">
+                        <span className="inline-flex items-center gap-1 text-[9.5px] font-black uppercase text-[#fe9a00]">
+                          <Gift className="w-3 h-3" /> #4 &amp; #5 Super Fans
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-bold text-zinc-300 line-clamp-2 leading-snug">
+                        {rank4Tier.title}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Row 3: Action Buttons + Earn Points Pills */}
+              <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAllPrizesModal(true)}
+                    className="px-5 py-2.5 rounded-full bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10px] sm:text-xs shadow-[0_0_20px_rgba(254,154,0,0.4)] transition-all cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Trophy className="w-3.5 h-3.5" /> See All Prizes (#1 – #5)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowPastWinnersModal(true)}
+                    className="px-4 py-2.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-200 hover:text-[#fe9a00] border border-zinc-700 font-black uppercase tracking-widest text-[10px] sm:text-xs transition-all cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Crown className="w-3.5 h-3.5 text-[#fe9a00]" /> Past Winners
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-[8.5px] font-black uppercase tracking-wider text-zinc-300">
+                  <span className="text-[#fe9a00] italic mr-0.5">Earn Pts:</span>
+                  <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10 italic">
+                    Reads (+10)
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10 italic">
+                    Hypes (+10)
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10 italic">
+                    Login (+5)
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-white/5 border border-white/10 italic">
+                    Comments (+3)
+                  </span>
+                </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-2 text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-zinc-300">
-                <span className="text-[#fe9a00] italic mr-0.5">Earn Pts:</span>
-
-                <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-200 italic">
-                  Hypes &amp; Reads
-                </span>
-                <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-200 italic">
-                  Daily Login
-                </span>
-                <span className="px-3 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-200 italic">
-                  Comments
-                </span>
-              </div>
-              <p className="text-[9px] text-zinc-500 font-medium tracking-wide">
+              <div className="text-[9px] text-zinc-500 font-medium tracking-wide">
                 No purchase necessary. Void where prohibited.{' '}
                 <button
                   type="button"
@@ -2512,8 +2650,33 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                 >
                   Official Rules &amp; AMOE
                 </button>
-              </p>
+              </div>
             </div>
+
+            {!isPlusSubscriber && onNavigate && (
+              <div
+                onClick={() => onNavigate({ action: 'sub' })}
+                className="rounded-2xl border border-[#fe9a00]/70 bg-gradient-to-r from-amber-950/55 via-zinc-950 to-black p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[0_0_24px_rgba(254,154,0,0.16)] hover:border-yellow-300 transition-all cursor-pointer group"
+              >
+                <div className="flex items-start sm:items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-[#fe9a00]/20 border border-[#fe9a00]/60 flex items-center justify-center shrink-0">
+                    <Crown className="w-4 h-4 text-[#fe9a00]" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-widest text-yellow-300 block">
+                      Saturday AM+ Super Fan Perks
+                    </span>
+                    <p className="text-xs font-bold text-zinc-200">
+                      Binge unlimited Vault chapters (<strong className="text-white">+10 pts/ch</strong>), drop <strong className="text-[#fe9a00]">3x Weekly Super Hypes</strong> on your favorite Series &amp; Creators, and rip <strong className="text-yellow-300">$1.99 Foil Packs</strong>!
+                    </p>
+                  </div>
+                </div>
+                <span className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-yellow-300 via-[#fe9a00] to-amber-300 group-hover:from-white group-hover:to-white text-black text-[10px] font-black uppercase tracking-widest inline-flex items-center justify-center gap-1.5 shrink-0">
+                  <span>Unlock PLUS</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </span>
+              </div>
+            )}
           </div>
         );
       })()}
@@ -2521,7 +2684,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
       <div className="max-w-4xl mx-auto px-4 sm:px-6 mt-6 relative z-10">
         {isLoading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-4">
-            <div className="w-12 h-12 border-4 border-zinc-800 border-t-[#fe9a00] rounded-full animate-spin"></div>
+            <div className="w-12 h-12 border-4 border-zinc-800 border-t-[#fe9a00] rounded-full animate-spin" />
             <span className="text-[10px] text-[#fe9a00] font-black uppercase tracking-widest animate-pulse">
               Calculating Scores...
             </span>
@@ -2535,7 +2698,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                     <Zap className="w-5 h-5 text-[#fe9a00]" /> Top 10 Supporters
                   </h2>
                   <span className="text-[9px] text-zinc-500 font-bold tracking-widest uppercase pointer-events-none">
-                    Top 5 Win Monthly Prizes
+                    Tap Any Fan to View Hype Haven
                   </span>
                 </div>
 
@@ -2553,10 +2716,18 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                           </div>
                         )}
                         <div
-                          className={`flex items-center gap-4 backdrop-blur-md p-4 rounded-xl border shadow-lg transition-colors pointer-events-none ${
+                          onClick={() =>
+                            onNavigate?.({
+                              action: 'public-profile',
+                              userId: fan.id,
+                              username: fan.username
+                            })
+                          }
+                          title={`View ${fan.username}'s Hype Haven`}
+                          className={`group flex items-center gap-4 backdrop-blur-md p-4 rounded-xl border shadow-lg transition-all cursor-pointer hover:scale-[1.01] ${
                             fan.isMostHypeTop5
-                              ? 'bg-gradient-to-r from-zinc-900 via-zinc-900/95 to-amber-950/35 border-[#fe9a00] shadow-[0_0_20px_rgba(254,154,0,0.15)]'
-                              : 'bg-zinc-900/80 border-zinc-800'
+                              ? 'bg-gradient-to-r from-zinc-900 via-zinc-900/95 to-amber-950/35 border-[#fe9a00] hover:border-white shadow-[0_0_20px_rgba(254,154,0,0.15)]'
+                              : 'bg-zinc-900/80 border-zinc-800 hover:border-[#fe9a00]/70'
                           }`}
                         >
                           <div className="w-8 flex justify-center">
@@ -2578,7 +2749,7 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                           />
                           <div className="flex flex-col flex-1 truncate">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-black text-white uppercase tracking-wider truncate text-sm sm:text-base">
+                              <span className="font-black text-white group-hover:text-[#fe9a00] group-hover:underline uppercase tracking-wider truncate text-sm sm:text-base transition-colors">
                                 {fan.username}
                               </span>
                               {fan.is_premium && (
@@ -2625,7 +2796,11 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                 </div>
 
                 {currentUser && userRank && (
-                  <div className="mt-8 pt-6 border-t border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#fe9a00]/10 border border-[#fe9a00]/30 rounded-xl p-4 sm:p-6 backdrop-blur-md">
+                  <div
+                    onClick={() => onNavigate?.({ action: 'profile' })}
+                    title="Open My Profile & Hype Haven"
+                    className="mt-8 pt-6 border-t border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4 bg-[#fe9a00]/10 border border-[#fe9a00]/30 hover:border-[#fe9a00] rounded-xl p-4 sm:p-6 backdrop-blur-md cursor-pointer transition-colors"
+                  >
                     <div className="flex items-center gap-4">
                       <DecoratedAvatar
                         avatarUrl={currentUser.avatar_url}
@@ -2834,6 +3009,110 @@ export default function Leaderboard({ onBack, currentUser, onNavigate }: any) {
                     </div>
                   )}
                 </div>
+
+                {/* AUTO-GATED TOP 3 CARD COLLECTORS (HIDDEN UNTIL FANS REACH >= 50% BINDER MASTERY!) */}
+                {big3Collectors.length > 0 && (
+                  <div className="flex flex-col items-center mt-16 pt-16 border-t border-zinc-800/50 animate-fade-in">
+                    <span className="px-3 py-1 rounded-full bg-[#fe9a00]/15 border border-[#fe9a00]/50 text-[#fe9a00] text-[9px] font-black uppercase tracking-widest mb-2">
+                      50%+ Vault Mastery Unlocked
+                    </span>
+                    <h2 className="text-3xl font-black italic uppercase tracking-tighter text-white flex items-center gap-2 mb-2 drop-shadow-lg text-center">
+                      <Sparkles className="w-6 h-6 text-yellow-400" /> The Big 3 Collectors
+                    </h2>
+                    <p className="text-[10px] text-zinc-400 font-bold uppercase tracking-widest mb-10 text-center max-w-md">
+                      Top Hype Haven Binder Collectors ({collectorTotalSlots}-Slot Vault • Ranked by Unique Cards &amp; Ultra Rares)
+                    </p>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 w-full max-w-3xl px-2">
+                      {big3Collectors.map((col: any, idx: number) => {
+                        const rankNum = idx + 1;
+                        const isFirst = rankNum === 1;
+                        const pct = Math.min(100, Math.round(Number(col.completion_pct || 0)));
+
+                        return (
+                          <div
+                            key={col.user_id}
+                            onClick={() => {
+                              try {
+                                sessionStorage.setItem('am_open_haven_tab', 'cards');
+                                sessionStorage.setItem('am_scroll_to_hype_haven', '1');
+                              } catch {}
+                              onNavigate?.({
+                                action: 'public-profile',
+                                userId: col.user_id,
+                                username: col.username
+                              });
+                            }}
+                            className={`group relative rounded-3xl p-5 flex flex-col items-center text-center justify-between gap-4 border-2 transition-all duration-300 cursor-pointer hover:-translate-y-1.5 ${
+                              isFirst
+                                ? 'bg-gradient-to-b from-amber-950/60 via-zinc-950 to-black border-yellow-400 shadow-[0_16px_45px_rgba(234,179,8,0.28)]'
+                                : rankNum === 2
+                                ? 'bg-gradient-to-b from-zinc-900 via-zinc-950 to-black border-zinc-400/80 hover:border-white shadow-xl'
+                                : 'bg-gradient-to-b from-amber-950/25 via-zinc-950 to-black border-amber-700/80 hover:border-[#fe9a00] shadow-xl'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between w-full">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black uppercase tracking-widest ${
+                                  isFirst
+                                    ? 'bg-yellow-400 text-black'
+                                    : rankNum === 2
+                                    ? 'bg-zinc-300 text-black'
+                                    : 'bg-amber-600 text-black'
+                                }`}
+                              >
+                                {isFirst ? (
+                                  <Crown className="w-3 h-3 fill-black" />
+                                ) : (
+                                  <Star className="w-3 h-3 fill-black" />
+                                )}
+                                #{rankNum} Collector
+                              </span>
+
+                              {Number(col.ultra_owned || 0) > 0 && (
+                                <span className="px-2 py-0.5 rounded-md bg-black/80 border border-yellow-400/50 text-yellow-300 text-[8.5px] font-mono font-black uppercase">
+                                  {col.ultra_owned} Ultra{Number(col.ultra_owned) === 1 ? '' : 's'}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-col items-center gap-2.5">
+                              <DecoratedAvatar
+                                avatarUrl={col.avatar_url}
+                                frameId={col.frame_id || 'none'}
+                                size={isFirst ? 'w-20 h-20' : 'w-16 h-16'}
+                                iconSize="w-7 h-7"
+                              />
+                              <h3 className="text-base font-black italic uppercase tracking-wider text-white group-hover:text-[#fe9a00] transition-colors truncate max-w-[190px]">
+                                {col.username}
+                              </h3>
+                            </div>
+
+                            <div className="w-full bg-black/80 border border-zinc-800 rounded-2xl p-3 space-y-1.5">
+                              <div className="flex items-center justify-between text-[9.5px] font-mono font-black uppercase">
+                                <span className="text-zinc-400">Binder Mastery</span>
+                                <span className="text-[#fe9a00]">
+                                  {col.unique_owned}/{col.total_slots} ({pct}%)
+                                </span>
+                              </div>
+                              <div className="w-full h-2 bg-zinc-900 rounded-full overflow-hidden">
+                                <div
+                                  style={{ width: `${pct}%` }}
+                                  className="h-full bg-gradient-to-r from-[#fe9a00] via-amber-300 to-yellow-200 transition-all duration-500"
+                                />
+                              </div>
+                            </div>
+
+                            <span className="w-full py-2.5 px-4 rounded-xl bg-[#fe9a00] group-hover:bg-white text-black font-black uppercase tracking-widest text-[9.5px] inline-flex items-center justify-center gap-1.5 shadow-[0_0_18px_rgba(254,154,0,0.35)] transition-colors">
+                              <span>View Hype Haven</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

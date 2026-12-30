@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BookOpen,
@@ -16,7 +16,14 @@ import {
   Square,
   AlertTriangle,
   RefreshCw,
-  Calendar
+  Calendar,
+  Zap,
+  EyeOff,
+  Eye,
+  Bell,
+  Clock,
+  Sparkles,
+  Check
 } from 'lucide-react';
 import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
@@ -25,7 +32,8 @@ import {
   STORAGE_TRACKS_KEY,
   CANONICAL_SERIES_TRACK_DEFAULTS,
   getMatchingDropDatesForTrack,
-  toNineAmEstIso
+  toNineAmEstIso,
+  formatDateInput
 } from './ReleaseScheduler';
 import type { TrackAssignment } from './ReleaseScheduler';
 
@@ -51,6 +59,41 @@ const navigateToReleaseSchedulerTab = () => {
   }
 };
 
+const formatEstTimeFromIso = (iso?: string | null): string => {
+  if (!iso) return '09:00';
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/New_York',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).formatToParts(new Date(iso));
+    const h = parts.find(p => p.type === 'hour')?.value || '09';
+    const m = parts.find(p => p.type === 'minute')?.value || '00';
+    return `${h === '24' ? '00' : h}:${m}`;
+  } catch {
+    return '09:00';
+  }
+};
+
+const formatReadableEst = (iso?: string | null): string => {
+  if (!iso) return 'Unscheduled';
+  try {
+    return new Date(iso).toLocaleString('en-US', {
+      timeZone: 'America/New_York',
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit'
+    }) + ' EST';
+  } catch {
+    return new Date(iso).toLocaleDateString();
+  }
+};
+
+type ReleaseMode = 'auto_track' | 'custom_date' | 'live_now' | 'hidden_draft';
+
 export const ChapterUploader = ({
   Dropzone,
   ThumbnailCropperModal,
@@ -62,7 +105,13 @@ export const ChapterUploader = ({
   const [targetSeries, setTargetSeries] = useState('');
   const [targetChapter, setTargetChapter] = useState('new');
   const [existingChapters, setExistingChapters] = useState<any[]>([]);
+  const [cloudTracks, setCloudTracks] = useState<TrackAssignment[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [quickActionId, setQuickActionId] = useState<string | null>(null);
+  const [inlineDateEditId, setInlineDateEditId] = useState<string | null>(null);
+  const [inlineDateVal, setInlineDateVal] = useState<string>('2027-01-01');
+  const [inlineTimeVal, setInlineTimeVal] = useState<string>('09:00');
+
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const loadedChapterIdRef = useRef<string>('new');
@@ -87,6 +136,13 @@ export const ChapterUploader = ({
   const [hotspotDraft, setHotspotDraft] = useState<{ x: number; y: number; id?: any } | null>(null);
   const [hotspotForm, setHotspotForm] = useState({ content: '' });
 
+  // Unified Release & Scheduling State right inside Chapter Uploader!
+  const [releaseMode, setReleaseMode] = useState<ReleaseMode>('auto_track');
+  const [customReleaseDate, setCustomReleaseDate] = useState<string>('2027-01-01');
+  const [customReleaseTime, setCustomReleaseTime] = useState<string>('09:00');
+  const [queuePushAlert, setQueuePushAlert] = useState<boolean>(true);
+  const [customAlertHeadline, setCustomAlertHeadline] = useState<string>('');
+
   const [formData, setFormData] = useState({
     chapterNumber: '',
     title: '',
@@ -97,8 +153,26 @@ export const ChapterUploader = ({
     pages: [] as string[]
   });
 
+  // Load synced cloud tracks so Uploader always knows the exact Mon/Wed/Sat track even across browsers
+  useEffect(() => {
+    supabase
+      .from('app_settings')
+      .select('leaderboard_prizes_config')
+      .eq('id', 1)
+      .maybeSingle()
+      .then(({ data }) => {
+        const saved = data?.leaderboard_prizes_config?.releaseTracksV1;
+        if (Array.isArray(saved) && saved.length > 0) {
+          setCloudTracks(saved);
+        }
+      });
+  }, []);
+
   const getAssignedTrackForSeries = (slug: string): TrackAssignment | null => {
     if (!slug) return null;
+    const fromCloud = cloudTracks.find(t => t.seriesSlug === slug && !t.paused);
+    if (fromCloud) return fromCloud;
+
     try {
       const raw = localStorage.getItem(STORAGE_TRACKS_KEY);
       if (raw) {
@@ -131,6 +205,72 @@ export const ChapterUploader = ({
     return new Date(ch.publish_at).getTime() <= Date.now();
   };
 
+  const computeNextScheduledIsoForNewChapter = (): string => {
+    const assignedTrack = getAssignedTrackForSeries(targetSeries);
+    const now = Date.now();
+    const targetDow =
+      assignedTrack?.dayType === 'MONDAY'
+        ? 1
+        : assignedTrack?.dayType === 'WEDNESDAY'
+        ? 3
+        : assignedTrack?.dayType === 'SATURDAY'
+        ? 6
+        : null;
+
+    // Only chain off future chapters that actually sit on the rotation day (ignoring one-off holiday drops!)
+    const futureRotationChaps = existingChapters
+      .filter((c: any) => {
+        if (!c.is_published || !c.publish_at) return false;
+        const ms = new Date(c.publish_at).getTime();
+        if (ms <= now) return false;
+        if (targetDow === null) return true;
+        const dStr = formatDateInput(new Date(c.publish_at));
+        const [yy, mm, dd] = dStr.split('-').map(Number);
+        const dow = new Date(yy, mm - 1, dd, 12, 0, 0).getDay();
+        return dow === targetDow;
+      })
+      .sort((a: any, b: any) => new Date(a.publish_at).getTime() - new Date(b.publish_at).getTime());
+
+    if (futureRotationChaps.length > 0) {
+      const latestDate = new Date(futureRotationChaps[futureRotationChaps.length - 1].publish_at);
+      const stepDays =
+        assignedTrack?.cadence === 'odd_weeks' ||
+        assignedTrack?.cadence === 'even_weeks' ||
+        assignedTrack?.cadence === 'launch_then_even'
+          ? 14
+          : assignedTrack?.cadence?.startsWith('monthly')
+          ? 28
+          : 7;
+      latestDate.setDate(latestDate.getDate() + stepDays);
+      return latestDate.toISOString();
+    }
+
+    if (assignedTrack) {
+      const validDates = getMatchingDropDatesForTrack(
+        assignedTrack.dayType,
+        assignedTrack.cadence,
+        assignedTrack.startWeekOffset || 1,
+        2
+      );
+      if (validDates[0]) return toNineAmEstIso(validDates[0].dateStr, '09:00');
+    }
+
+    const nextSat = getMatchingDropDatesForTrack('SATURDAY', 'weekly', 1, 1)[0];
+    return toNineAmEstIso(nextSat.dateStr, '09:00');
+  };
+
+  const nextAutoRotationIso = useMemo(
+    () => (targetSeries ? computeNextScheduledIsoForNewChapter() : ''),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [targetSeries, existingChapters, cloudTracks]
+  );
+
+  const activeSeriesTrack = useMemo(
+    () => getAssignedTrackForSeries(targetSeries),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [targetSeries, cloudTracks]
+  );
+
   useEffect(() => {
     const fetchChapters = async () => {
       if (!targetSeries) {
@@ -144,11 +284,7 @@ export const ChapterUploader = ({
         .order('chapter_number', { ascending: false });
       if (data) {
         setExistingChapters(data);
-        // Auto-select single-chapter series (like One-Shots) on initial series selection
-        if (
-          data.length === 1 &&
-          autoSelectedSeriesRef.current !== targetSeries
-        ) {
+        if (data.length === 1 && autoSelectedSeriesRef.current !== targetSeries) {
           autoSelectedSeriesRef.current = targetSeries;
           loadedChapterIdRef.current = '';
           setTargetChapter(String(data[0].id));
@@ -179,10 +315,28 @@ export const ChapterUploader = ({
         pages: []
       });
       setHotspots([]);
+      setReleaseMode('auto_track');
+      setCustomAlertHeadline('');
     } else {
       const selected = existingChapters.find(c => String(c.id) === String(targetChapter));
       if (selected && loadedChapterIdRef.current !== String(targetChapter)) {
         loadedChapterIdRef.current = String(targetChapter);
+
+        // Reflect the chapter's actual current DB publish status in the Release Timing bar!
+        if (!selected.is_published) {
+          setReleaseMode('hidden_draft');
+        } else if (selected.publish_at && new Date(selected.publish_at).getTime() > Date.now()) {
+          setReleaseMode('custom_date');
+          setCustomReleaseDate(formatDateInput(new Date(selected.publish_at)));
+          setCustomReleaseTime(formatEstTimeFromIso(selected.publish_at));
+        } else {
+          setReleaseMode('live_now');
+          if (selected.publish_at) {
+            setCustomReleaseDate(formatDateInput(new Date(selected.publish_at)));
+            setCustomReleaseTime(formatEstTimeFromIso(selected.publish_at));
+          }
+        }
+
         const fetchPagesAndHotspots = async () => {
           const { data: pagesData } = await supabase
             .from('pages')
@@ -219,41 +373,141 @@ export const ChapterUploader = ({
     autoSelectedSeriesRef.current = '';
     loadedChapterIdRef.current = 'new';
     setTargetChapter('new');
+    setInlineDateEditId(null);
   }, [targetSeries]);
 
-  const computeNextScheduledIsoForNewChapter = (): string => {
-    const assignedTrack = getAssignedTrackForSeries(targetSeries);
-    const now = Date.now();
-    const futureScheduled = existingChapters
-      .filter((c: any) => c.publish_at && new Date(c.publish_at).getTime() > now)
-      .sort((a: any, b: any) => new Date(a.publish_at).getTime() - new Date(b.publish_at).getTime());
-
-    if (futureScheduled.length > 0) {
-      const latestDate = new Date(futureScheduled[futureScheduled.length - 1].publish_at);
-      const stepDays =
-        assignedTrack?.cadence === 'odd_weeks' ||
-        assignedTrack?.cadence === 'even_weeks' ||
-        assignedTrack?.cadence === 'launch_then_even'
-          ? 14
-          : assignedTrack?.cadence?.startsWith('monthly')
-          ? 28
-          : 7;
-      latestDate.setDate(latestDate.getDate() + stepDays);
-      return latestDate.toISOString();
+  const syncChapterNotification = async (
+    chapterId: any,
+    chapterNum: any,
+    thumbUrl: string | null,
+    isPublished: boolean,
+    publishIso: string | null,
+    sendAlert: boolean,
+    headlineOverride?: string
+  ) => {
+    const matchedSeries = seriesList.find((s: any) => s.slug === targetSeries);
+    if (!isPublished) {
+      await supabase.from('app_notifications').delete().eq('source_key', `chapter_${chapterId}`);
+      return;
     }
+    if (!sendAlert || !matchedSeries || matchedSeries.is_hidden) return;
 
-    if (assignedTrack) {
-      const validDates = getMatchingDropDatesForTrack(
-        assignedTrack.dayType,
-        assignedTrack.cadence,
-        assignedTrack.startWeekOffset || 1,
-        2
+    const effectiveIso = publishIso || new Date().toISOString();
+    await supabase.from('app_notifications').upsert(
+      [
+        {
+          title: headlineOverride?.trim() || 'New Chapter Drop!',
+          message: `${matchedSeries.title} Chapter ${chapterNum} is now live!`,
+          thumbnail_url: thumbUrl || matchedSeries.cover_url || null,
+          link_target: matchedSeries.slug,
+          publish_at: effectiveIso,
+          created_at: effectiveIso,
+          source_key: `chapter_${chapterId}`
+        }
+      ],
+      { onConflict: 'source_key' }
+    );
+  };
+
+  // 1-Click Quick Actions right on the Sidebar Chapter Cards (Cold Drop, Hide/Show, or Change Date!)
+  const handleQuickColdDropChapter = async (ch: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const matchedSeries = seriesList.find((s: any) => s.slug === targetSeries);
+    if (
+      !window.confirm(
+        `Cold Drop "${matchedSeries?.title || targetSeries}" Chapter ${ch.chapter_number} LIVE right now?`
+      )
+    ) {
+      return;
+    }
+    setQuickActionId(String(ch.id));
+    try {
+      const nowIso = new Date().toISOString();
+      const { error } = await supabase
+        .from('chapters')
+        .update({ is_published: true, publish_at: nowIso })
+        .eq('id', ch.id);
+      if (error) throw error;
+
+      await syncChapterNotification(
+        ch.id,
+        ch.chapter_number,
+        ch.thumbnail_url,
+        true,
+        nowIso,
+        queuePushAlert,
+        'Surprise Chapter Drop!'
       );
-      if (validDates[0]) return toNineAmEstIso(validDates[0].dateStr, '09:00');
-    }
 
-    const nextSat = getMatchingDropDatesForTrack('SATURDAY', 'weekly', 1, 1)[0];
-    return toNineAmEstIso(nextSat.dateStr, '09:00');
+      setRefreshKey(prev => prev + 1);
+      window.dispatchEvent(new Event('vaultUpdated'));
+      window.dispatchEvent(new Event('seriesUpdated'));
+    } catch (err: any) {
+      alert('Failed to push chapter live: ' + err.message);
+    } finally {
+      setQuickActionId(null);
+    }
+  };
+
+  const handleQuickToggleHideChapter = async (ch: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setQuickActionId(String(ch.id));
+    try {
+      const nextPub = !ch.is_published;
+      const { error } = await supabase
+        .from('chapters')
+        .update({ is_published: nextPub })
+        .eq('id', ch.id);
+      if (error) throw error;
+
+      if (!nextPub) {
+        await supabase.from('app_notifications').delete().eq('source_key', `chapter_${ch.id}`);
+      }
+      setRefreshKey(prev => prev + 1);
+      window.dispatchEvent(new Event('vaultUpdated'));
+      window.dispatchEvent(new Event('seriesUpdated'));
+    } catch (err: any) {
+      alert('Failed to toggle visibility: ' + err.message);
+    } finally {
+      setQuickActionId(null);
+    }
+  };
+
+  const handleQuickSaveInlineDate = async (ch: any, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!inlineDateVal) return;
+    setQuickActionId(String(ch.id));
+    try {
+      const nextIso = toNineAmEstIso(inlineDateVal, inlineTimeVal || '09:00');
+      const { error } = await supabase
+        .from('chapters')
+        .update({ is_published: true, publish_at: nextIso })
+        .eq('id', ch.id);
+      if (error) throw error;
+
+      await syncChapterNotification(
+        ch.id,
+        ch.chapter_number,
+        ch.thumbnail_url,
+        true,
+        nextIso,
+        queuePushAlert
+      );
+
+      setInlineDateEditId(null);
+      if (String(targetChapter) === String(ch.id)) {
+        setReleaseMode(new Date(nextIso).getTime() > Date.now() ? 'custom_date' : 'live_now');
+        setCustomReleaseDate(inlineDateVal);
+        setCustomReleaseTime(inlineTimeVal || '09:00');
+      }
+      setRefreshKey(prev => prev + 1);
+      window.dispatchEvent(new Event('vaultUpdated'));
+      window.dispatchEvent(new Event('seriesUpdated'));
+    } catch (err: any) {
+      alert('Failed to reschedule chapter: ' + err.message);
+    } finally {
+      setQuickActionId(null);
+    }
   };
 
   const openHotspotEditor = (index: number, mode: 'info' | 'share') => {
@@ -488,10 +742,56 @@ export const ChapterUploader = ({
     if (onDirty) onDirty();
   };
 
+  const resolveChosenPublishState = (existingChapterObj?: any): {
+    isPublished: boolean;
+    publishAt: string | null;
+    summaryText: string;
+  } => {
+    if (releaseMode === 'hidden_draft') {
+      return {
+        isPublished: false,
+        publishAt: existingChapterObj?.publish_at ?? null,
+        summaryText: 'saved as a Hidden Draft (invisible to readers until published)'
+      };
+    }
+    if (releaseMode === 'live_now') {
+      // If editing an already-live chapter, keep its original past timestamp so we don't accidentally bump sort history unless it wasn't live yet
+      const wasAlreadyLive = existingChapterObj && isChapterCurrentlyLive(existingChapterObj);
+      const liveIso = wasAlreadyLive
+        ? existingChapterObj.publish_at || new Date().toISOString()
+        : new Date().toISOString();
+      return {
+        isPublished: true,
+        publishAt: liveIso,
+        summaryText: 'LIVE right now!'
+      };
+    }
+    if (releaseMode === 'custom_date') {
+      const customIso = toNineAmEstIso(customReleaseDate, customReleaseTime || '09:00');
+      return {
+        isPublished: true,
+        publishAt: customIso,
+        summaryText: `scheduled for ${formatReadableEst(customIso)} (normal rotation untouched)`
+      };
+    }
+    // 'auto_track'
+    const autoIso = nextAutoRotationIso || computeNextScheduledIsoForNewChapter();
+    return {
+      isPublished: true,
+      publishAt: autoIso,
+      summaryText: `queued on ${
+        activeSeriesTrack?.dayType || 'weekly'
+      } rotation (${formatReadableEst(autoIso)})`
+    };
+  };
+
   const handleSaveToVault = async () => {
     if (!targetSeries) return alert('Please select a series first.');
     if (!formData.chapterNumber) return alert('Please enter a chapter number.');
     if (formData.pages.length === 0) return alert('Please upload at least one page.');
+    if (releaseMode === 'custom_date' && !customReleaseDate) {
+      return alert('Please choose a release date for your Specific Date drop.');
+    }
 
     if (brokenPageIndices.length > 0) {
       const brokenLabel = brokenPageIndices.map(i => `PG ${i + 1}`).join(', ');
@@ -511,15 +811,19 @@ export const ChapterUploader = ({
       const actualId = existingChapterObj ? existingChapterObj.id : targetChapter;
 
       const cleanPages = formData.pages.map(u => String(u || '').trim()).filter(Boolean);
+      const effectiveThumb = formData.thumbnailUrl || cleanPages[0];
+      const pubDecision = resolveChosenPublishState(existingChapterObj);
 
       const baseChapterPayload: any = {
         series_slug: targetSeries,
         chapter_number: Number(formData.chapterNumber),
         title: formData.title ? formData.title.trim() : `Chapter ${formData.chapterNumber}`,
-        thumbnail_url: formData.thumbnailUrl || cleanPages[0],
+        thumbnail_url: effectiveThumb,
         thumbnail_scale: Number(formData.thumbnailScale) || 100,
         thumbnail_position: formData.thumbnailPosition || '50% 50%',
-        page_count: cleanPages.length
+        page_count: cleanPages.length,
+        is_published: pubDecision.isPublished,
+        publish_at: pubDecision.publishAt
       };
 
       const chapterPayload: any = {
@@ -528,8 +832,6 @@ export const ChapterUploader = ({
       };
 
       if (targetChapter === 'new') {
-        chapterPayload.is_published = true;
-        chapterPayload.publish_at = computeNextScheduledIsoForNewChapter();
         let { data: newChapter, error: chapterError } = await supabase
           .from('chapters')
           .insert([chapterPayload])
@@ -537,12 +839,11 @@ export const ChapterUploader = ({
           .single();
 
         if (chapterError && String(chapterError.message || '').includes('reading_direction')) {
-          const fallbackInsert = {
-            ...baseChapterPayload,
-            is_published: true,
-            publish_at: chapterPayload.publish_at
-          };
-          const retry = await supabase.from('chapters').insert([fallbackInsert]).select().single();
+          const retry = await supabase
+            .from('chapters')
+            .insert([baseChapterPayload])
+            .select()
+            .single();
           newChapter = retry.data;
           chapterError = retry.error;
         }
@@ -557,12 +858,7 @@ export const ChapterUploader = ({
         const { error: pagesError } = await supabase.from('pages').insert(pagePayload);
         if (pagesError) throw pagesError;
       } else {
-        // Strictly preserve existing publish status and scheduled release date!
         currentChapterId = actualId;
-        if (existingChapterObj) {
-          chapterPayload.is_published = existingChapterObj.is_published ?? true;
-          chapterPayload.publish_at = existingChapterObj.publish_at ?? null;
-        }
         let { data: updatedRows, error: chapterError } = await supabase
           .from('chapters')
           .update(chapterPayload)
@@ -570,12 +866,11 @@ export const ChapterUploader = ({
           .select();
 
         if (chapterError && String(chapterError.message || '').includes('reading_direction')) {
-          const fallbackUpdate = {
-            ...baseChapterPayload,
-            is_published: chapterPayload.is_published,
-            publish_at: chapterPayload.publish_at
-          };
-          const retry = await supabase.from('chapters').update(fallbackUpdate).eq('id', actualId).select();
+          const retry = await supabase
+            .from('chapters')
+            .update(baseChapterPayload)
+            .eq('id', actualId)
+            .select();
           updatedRows = retry.data;
           chapterError = retry.error;
         }
@@ -617,13 +912,24 @@ export const ChapterUploader = ({
         }
       }
 
+      // Queue or clear push notification automatically based on chosen timing!
+      const wasAlreadyLiveBeforeEdit =
+        targetChapter !== 'new' && existingChapterObj && isChapterCurrentlyLive(existingChapterObj);
+      if (!wasAlreadyLiveBeforeEdit || !pubDecision.isPublished) {
+        await syncChapterNotification(
+          currentChapterId,
+          formData.chapterNumber,
+          effectiveThumb,
+          pubDecision.isPublished,
+          pubDecision.publishAt,
+          queuePushAlert,
+          customAlertHeadline
+        );
+      }
+
       window.dispatchEvent(new Event('vaultUpdated'));
       window.dispatchEvent(new Event('seriesUpdated'));
-      alert(
-        targetChapter === 'new'
-          ? `SUCCESS! Chapter ${formData.chapterNumber} uploaded and added to the release queue. Manage release dates anytime in Release Scheduler.`
-          : `SUCCESS! Chapter ${formData.chapterNumber} pages & details updated.`
-      );
+      alert(`SUCCESS! Chapter ${formData.chapterNumber} ${pubDecision.summaryText}`);
       loadedChapterIdRef.current = String(currentChapterId);
       setTargetChapter(currentChapterId);
       setRefreshKey(prev => prev + 1);
@@ -928,7 +1234,7 @@ export const ChapterUploader = ({
       <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-xl shadow-md flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="flex-1">
           <label className="block text-[10px] font-bold text-[#fe9a00] uppercase mb-2 tracking-widest">
-            Select Series to Upload or Edit Chapters
+            Select Series to Upload, Cold-Drop, or Schedule Chapters
           </label>
           <select
             value={targetSeries}
@@ -949,7 +1255,7 @@ export const ChapterUploader = ({
           onClick={navigateToReleaseSchedulerTab}
           className="px-4 py-3 bg-black border border-zinc-700 hover:border-[#fe9a00] text-zinc-300 hover:text-[#fe9a00] rounded font-bold uppercase text-[10px] tracking-widest transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
         >
-          <Calendar className="w-3.5 h-3.5" /> Publishing &amp; Schedule{' '}
+          <Calendar className="w-3.5 h-3.5" /> Weekly Rotation Board{' '}
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
@@ -958,12 +1264,21 @@ export const ChapterUploader = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-zinc-900 border border-zinc-800 p-6 rounded-xl shadow-md flex flex-col justify-between">
             <div className="space-y-6">
-              <div className="flex justify-between items-center border-b border-zinc-800 pb-4">
-                <h3 className="font-bold text-[#fe9a00] uppercase tracking-widest text-xs">
-                  {targetChapter === 'new'
-                    ? 'New Chapter Upload'
-                    : `Editing Chapter ${formData.chapterNumber}`}
-                </h3>
+              <div className="flex flex-wrap justify-between items-center gap-2 border-b border-zinc-800 pb-4">
+                <div>
+                  <h3 className="font-bold text-[#fe9a00] uppercase tracking-widest text-xs">
+                    {targetChapter === 'new'
+                      ? 'New Chapter Upload & Release Setup'
+                      : `Editing Chapter ${formData.chapterNumber}`}
+                  </h3>
+                  {activeSeriesTrack && (
+                    <p className="text-[10px] font-bold text-zinc-400 mt-0.5">
+                      Normal Series Rotation:{' '}
+                      <strong className="text-white">{activeSeriesTrack.dayType}S</strong> (9:00 AM EST)
+                    </p>
+                  )}
+                </div>
+
                 {targetChapter !== 'new' && (
                   <button
                     type="button"
@@ -1029,7 +1344,6 @@ export const ChapterUploader = ({
                           ? 'bg-[#fe9a00] text-black shadow'
                           : 'text-zinc-400 hover:text-white'
                       }`}
-                      title="Standard Left-to-Right reading direction"
                     >
                       <span>L → R</span>
                       <ArrowRight className="w-3 h-3" />
@@ -1046,7 +1360,6 @@ export const ChapterUploader = ({
                           ? 'bg-[#fe9a00] text-black shadow'
                           : 'text-zinc-400 hover:text-white'
                       }`}
-                      title="Japanese Manga Style Right-to-Left reading direction"
                     >
                       <ArrowLeft className="w-3 h-3" />
                       <span>R ← L (JP)</span>
@@ -1426,7 +1739,6 @@ export const ChapterUploader = ({
                                       movePage(i, 'left');
                                     }}
                                     className="p-1 bg-black/80 rounded text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
-                                    title="Move Page Left"
                                   >
                                     <ChevronLeft className="w-4 h-4" />
                                   </button>
@@ -1437,7 +1749,6 @@ export const ChapterUploader = ({
                                       movePage(i, 'right');
                                     }}
                                     className="p-1 bg-black/80 rounded text-zinc-300 hover:text-[#fe9a00] cursor-pointer"
-                                    title="Move Page Right"
                                   >
                                     <ChevronRight className="w-4 h-4" />
                                   </button>
@@ -1463,43 +1774,255 @@ export const ChapterUploader = ({
                   />
                 </div>
               </div>
+
+              {/* ===============================================================
+                  UNIFIED RELEASE TIMING BAR (RIGHT INSIDE CHAPTER UPLOADER!)
+                  Handles Rotation Queue, Off-Day Drops (New Year's!), Cold Drops, & Hidden Drafts
+              =============================================================== */}
+              <div className="bg-black border-2 border-[#fe9a00]/45 rounded-2xl p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10.5px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5" /> When Should This Chapter Drop?
+                    </span>
+                    <p className="text-[10px] font-bold text-zinc-400 mt-0.5">
+                      Pick a normal rotation slot, any special off-day date (like New Year&apos;s Day), an instant Cold Drop, or a Hidden Draft.
+                    </p>
+                  </div>
+
+                  {releaseMode !== 'hidden_draft' && (
+                    <label className="flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 px-3 py-1.5 rounded-xl text-[9.5px] font-black uppercase text-amber-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={queuePushAlert}
+                        onChange={e => setQueuePushAlert(e.target.checked)}
+                        className="accent-[#fe9a00]"
+                      />
+                      <Bell className="w-3 h-3 text-[#fe9a00]" />
+                      <span>Auto-Send Push Alert</span>
+                    </label>
+                  )}
+                </div>
+
+                {/* 4 Clear Release Mode Cards */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setReleaseMode('auto_track')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      releaseMode === 'auto_track'
+                        ? 'bg-[#fe9a00] text-black border-white shadow-lg'
+                        : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                    }`}
+                  >
+                    <div className="text-[10px] font-black uppercase flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 shrink-0" /> 1. Normal Rotation
+                    </div>
+                    <div
+                      className={`text-[9px] font-bold mt-1 leading-snug ${
+                        releaseMode === 'auto_track' ? 'text-black/85' : 'text-zinc-400'
+                      }`}
+                    >
+                      {formatReadableEst(nextAutoRotationIso)}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setReleaseMode('custom_date')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      releaseMode === 'custom_date'
+                        ? 'bg-[#fe9a00] text-black border-white shadow-lg'
+                        : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                    }`}
+                  >
+                    <div className="text-[10px] font-black uppercase flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" /> 2. Specific Date / Event
+                    </div>
+                    <div
+                      className={`text-[9px] font-bold mt-1 leading-snug ${
+                        releaseMode === 'custom_date' ? 'text-black/85' : 'text-zinc-400'
+                      }`}
+                    >
+                      Any day (e.g. New Year&apos;s) • Keeps rotation intact
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setReleaseMode('live_now')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      releaseMode === 'live_now'
+                        ? 'bg-emerald-400 text-black border-white shadow-lg'
+                        : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                    }`}
+                  >
+                    <div className="text-[10px] font-black uppercase flex items-center gap-1.5">
+                      <Zap className="w-3.5 h-3.5 shrink-0 fill-current" /> 3. Cold Drop Live Now
+                    </div>
+                    <div
+                      className={`text-[9px] font-bold mt-1 leading-snug ${
+                        releaseMode === 'live_now' ? 'text-black/85' : 'text-zinc-400'
+                      }`}
+                    >
+                      Publishes immediately upon clicking Save
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setReleaseMode('hidden_draft')}
+                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      releaseMode === 'hidden_draft'
+                        ? 'bg-zinc-200 text-black border-white shadow-lg'
+                        : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                    }`}
+                  >
+                    <div className="text-[10px] font-black uppercase flex items-center gap-1.5">
+                      <EyeOff className="w-3.5 h-3.5 shrink-0" /> 4. Hidden Draft
+                    </div>
+                    <div
+                      className={`text-[9px] font-bold mt-1 leading-snug ${
+                        releaseMode === 'hidden_draft' ? 'text-black/85' : 'text-zinc-400'
+                      }`}
+                    >
+                      Save pages safely without scheduling yet
+                    </div>
+                  </button>
+                </div>
+
+                {/* Specific Date / Event Controls (With 1-Click New Year's Day Preset!) */}
+                {releaseMode === 'custom_date' && (
+                  <div className="bg-zinc-950 border border-[#fe9a00]/50 rounded-xl p-3.5 space-y-3 animate-fade-in">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[9.5px] font-black uppercase text-amber-300">
+                        Pick Exact Drop Date &amp; Time (Eastern Time • Does NOT alter weekly rotation)
+                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCustomReleaseDate('2027-01-01');
+                            setCustomReleaseTime('09:00');
+                            setCustomAlertHeadline("🎆 New Year's Day Special Drop!");
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#fe9a00]/20 hover:bg-[#fe9a00] text-amber-200 hover:text-black border border-[#fe9a00]/60 text-[9px] font-black uppercase cursor-pointer"
+                        >
+                          🎆 Jan 1 (New Year&apos;s Day • 9 AM EST)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCustomReleaseDate('2027-01-01');
+                            setCustomReleaseTime('00:01');
+                            setCustomAlertHeadline('🎆 Midnight New Year Drop!');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-white text-zinc-300 hover:text-black border border-zinc-700 text-[9px] font-black uppercase cursor-pointer"
+                        >
+                          🕛 Jan 1 Midnight EST
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const tmrw = new Date(Date.now() + 86400000);
+                            setCustomReleaseDate(formatDateInput(tmrw));
+                            setCustomReleaseTime('09:00');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-white text-zinc-300 hover:text-black border border-zinc-700 text-[9px] font-black uppercase cursor-pointer"
+                        >
+                          Tomorrow 9 AM
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                          Release Date *
+                        </label>
+                        <input
+                          type="date"
+                          value={customReleaseDate}
+                          onChange={e => setCustomReleaseDate(e.target.value)}
+                          className="w-full bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs font-bold text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                          Time (EST) *
+                        </label>
+                        <input
+                          type="time"
+                          value={customReleaseTime}
+                          onChange={e => setCustomReleaseTime(e.target.value)}
+                          className="w-full bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs font-bold text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[8.5px] font-black uppercase text-zinc-400 mb-1">
+                          Optional Push Headline
+                        </label>
+                        <input
+                          type="text"
+                          value={customAlertHeadline}
+                          onChange={e => setCustomAlertHeadline(e.target.value)}
+                          placeholder="New Chapter Drop!"
+                          className="w-full bg-black border border-zinc-700 rounded-lg px-3 py-2 text-xs font-bold text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
-            <div className="mt-8 pt-6 border-t border-zinc-800">
+            <div className="mt-6 pt-4 border-t border-zinc-800">
               <button
                 type="button"
                 onClick={handleSaveToVault}
                 disabled={isSaving || !formData.chapterNumber || formData.pages.length === 0}
-                className="w-full bg-[#fe9a00] text-black font-black uppercase tracking-widest py-4 rounded-xl cursor-pointer hover:bg-white transition-all disabled:opacity-50"
+                className={`w-full font-black uppercase tracking-widest py-4 rounded-xl cursor-pointer transition-all disabled:opacity-50 text-xs sm:text-sm ${
+                  releaseMode === 'live_now'
+                    ? 'bg-emerald-400 hover:bg-white text-black shadow-[0_0_24px_rgba(52,211,153,0.4)]'
+                    : 'bg-[#fe9a00] hover:bg-white text-black shadow-[0_0_24px_rgba(254,154,0,0.3)]'
+                }`}
               >
                 {isSaving
                   ? 'Saving Chapter...'
-                  : targetChapter === 'new'
-                  ? '+ Upload Chapter'
-                  : 'Save Chapter Pages & Details'}
+                  : releaseMode === 'live_now'
+                  ? `⚡ ${targetChapter === 'new' ? 'Upload & Cold-Drop' : 'Save & Push'} Chapter ${formData.chapterNumber} LIVE NOW`
+                  : releaseMode === 'custom_date'
+                  ? `🎯 ${targetChapter === 'new' ? 'Upload & Schedule' : 'Save & Schedule'} Ch. ${formData.chapterNumber} for ${customReleaseDate}`
+                  : releaseMode === 'hidden_draft'
+                  ? `🔒 Save Chapter ${formData.chapterNumber} as Hidden Draft`
+                  : `📅 ${targetChapter === 'new' ? 'Upload & Queue' : 'Save & Queue'} Ch. ${formData.chapterNumber} (${formatReadableEst(nextAutoRotationIso)})`}
               </button>
             </div>
           </div>
 
-          <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-xl shadow-md flex flex-col max-h-[800px]">
-            <div className="flex flex-col justify-center items-center mb-5 pb-5 border-b border-zinc-800 text-center gap-2">
+          {/* RIGHT SIDEBAR: UPLOADED CHAPTERS WITH 1-CLICK COLD DROP, DATE PICKER & HIDE */}
+          <div className="bg-zinc-900 border border-zinc-800 p-6 rounded-xl shadow-md flex flex-col max-h-[920px]">
+            <div className="flex flex-col justify-center items-center mb-5 pb-4 border-b border-zinc-800 text-center gap-1.5">
               <h3 className="font-bold text-[#fe9a00] uppercase tracking-widest text-xs">
                 Uploaded Chapters ({existingChapters.length})
               </h3>
               <p className="text-[10px] font-bold text-zinc-400 leading-relaxed px-2">
-                Click any chapter below to edit its pages, thumbnail, or hotspots. Use Release Scheduler to publish, unpublish, or adjust dates.
+                Click any chapter to edit pages, or use the quick buttons on any row to <strong className="text-emerald-300">Cold Drop Live</strong>, <strong className="text-amber-300">Change Date</strong>, or <strong className="text-zinc-200">Hide</strong> right here.
               </p>
             </div>
 
-            <div className="flex-1 overflow-y-auto pr-2 space-y-2.5 custom-scrollbar">
+            <div className="flex-1 overflow-y-auto pr-1.5 space-y-2.5 custom-scrollbar">
               {existingChapters.map(ch => {
                 const isPulled = !ch.is_published;
                 const isLive = isChapterCurrentlyLive(ch);
+                const isBusy = quickActionId === String(ch.id);
+                const isEditingDate = inlineDateEditId === String(ch.id);
                 const isRtl =
                   ch.reading_direction === 'rtl' ||
                   (!ch.reading_direction && isDefaultRtlSeries(targetSeries));
                 const scheduledDateLabel = ch.publish_at
                   ? new Date(ch.publish_at).toLocaleDateString('en-US', {
+                      timeZone: 'America/New_York',
                       month: 'short',
                       day: 'numeric'
                     })
@@ -1514,62 +2037,169 @@ export const ChapterUploader = ({
                       if (setIsDirty) setIsDirty(false);
                       if (onClean) onClean();
                     }}
-                    className={`rounded-xl p-3 flex items-center gap-3 group cursor-pointer transition-colors border ${
+                    className={`rounded-xl p-3 space-y-2.5 group cursor-pointer transition-colors border ${
                       String(targetChapter) === String(ch.id)
                         ? 'bg-zinc-800 border-[#fe9a00]'
                         : 'bg-black border-zinc-800 hover:border-zinc-700'
                     }`}
                   >
-                    <div className="w-12 h-12 rounded-lg bg-zinc-800 overflow-hidden shrink-0">
-                      <img
-                        src={
-                          ch.thumbnail_url
-                            ? normalizeMangaPageUrl(ch.thumbnail_url)
-                            : 'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/assets/placeholder-thumb.jpg'
-                        }
-                        className={`w-full h-full object-cover ${isPulled ? 'grayscale opacity-40' : ''}`}
-                        alt="Thumb"
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center justify-between gap-1.5 mb-0.5">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-black text-white uppercase tracking-wider">
-                            CH. {ch.chapter_number}
-                          </span>
-                          {isRtl && (
-                            <span className="text-[8px] font-black uppercase bg-amber-950 text-[#fe9a00] border border-[#fe9a00]/40 px-1.5 py-0.5 rounded">
-                              R ← L
-                            </span>
-                          )}
-                        </div>
-                        <span
-                          className={`text-[8px] px-2 py-0.5 rounded font-black tracking-wider uppercase ${
-                            isPulled
-                              ? 'bg-red-500/20 text-red-400 border border-red-500/40'
-                              : isLive
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-[#fe9a00]/20 text-[#fe9a00] border border-[#fe9a00]/40'
-                          }`}
-                        >
-                          {isPulled ? 'Hidden' : isLive ? 'Live' : scheduledDateLabel}
-                        </span>
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-lg bg-zinc-800 overflow-hidden shrink-0">
+                        <img
+                          src={
+                            ch.thumbnail_url
+                              ? normalizeMangaPageUrl(ch.thumbnail_url)
+                              : 'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/assets/placeholder-thumb.jpg'
+                          }
+                          className={`w-full h-full object-cover ${isPulled ? 'grayscale opacity-40' : ''}`}
+                          alt="Thumb"
+                        />
                       </div>
-                      <h4 className="text-[11px] text-zinc-400 font-bold truncate">
-                        {ch.title || `Chapter ${ch.chapter_number}`}
-                      </h4>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 mb-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-black text-white uppercase tracking-wider">
+                              CH. {ch.chapter_number}
+                            </span>
+                            {isRtl && (
+                              <span className="text-[8px] font-black uppercase bg-amber-950 text-[#fe9a00] border border-[#fe9a00]/40 px-1.5 py-0.5 rounded">
+                                R ← L
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`text-[8px] px-2 py-0.5 rounded font-black tracking-wider uppercase ${
+                              isPulled
+                                ? 'bg-red-500/20 text-red-400 border border-red-500/40'
+                                : isLive
+                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                : 'bg-[#fe9a00]/20 text-[#fe9a00] border border-[#fe9a00]/40'
+                            }`}
+                          >
+                            {isPulled ? 'Hidden Draft' : isLive ? 'Live' : `Drops ${scheduledDateLabel}`}
+                          </span>
+                        </div>
+                        <h4 className="text-[11px] text-zinc-400 font-bold truncate">
+                          {ch.title || `Chapter ${ch.chapter_number}`}
+                        </h4>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={e => {
+                          e.stopPropagation();
+                          handleDeleteChapter(ch.id, ch.chapter_number);
+                        }}
+                        className="text-zinc-500 hover:text-red-500 p-1.5 cursor-pointer shrink-0"
+                        title="Permanently Delete Chapter"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={e => {
-                        e.stopPropagation();
-                        handleDeleteChapter(ch.id, ch.chapter_number);
-                      }}
-                      className="text-zinc-500 hover:text-red-500 p-1.5 cursor-pointer shrink-0"
-                      title="Permanently Delete Chapter"
+
+                    {/* Quick Inline Action Strip: Cold Drop / Set Date / Hide */}
+                    <div
+                      onClick={e => e.stopPropagation()}
+                      className="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-zinc-800/80"
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                      {!isLive && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={e => handleQuickColdDropChapter(ch, e)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-400 text-emerald-300 hover:text-black border border-emerald-500/40 text-[8.5px] font-black uppercase flex items-center gap-1 cursor-pointer"
+                        >
+                          <Zap className="w-2.5 h-2.5 fill-current" /> Drop Live Now
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={e => {
+                          e.stopPropagation();
+                          if (isEditingDate) {
+                            setInlineDateEditId(null);
+                          } else {
+                            setInlineDateEditId(String(ch.id));
+                            setInlineDateVal(
+                              ch.publish_at
+                                ? formatDateInput(new Date(ch.publish_at))
+                                : '2027-01-01'
+                            );
+                            setInlineTimeVal(formatEstTimeFromIso(ch.publish_at));
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-[#fe9a00] text-amber-300 hover:text-black border border-zinc-700 text-[8.5px] font-black uppercase flex items-center gap-1 cursor-pointer"
+                      >
+                        <Clock className="w-2.5 h-2.5" />
+                        {isEditingDate ? 'Cancel' : 'Set Date'}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={e => handleQuickToggleHideChapter(ch, e)}
+                        className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 text-[8.5px] font-black uppercase flex items-center gap-1 cursor-pointer ml-auto"
+                      >
+                        {isPulled ? (
+                          <>
+                            <Eye className="w-2.5 h-2.5 text-emerald-400" /> Unhide
+                          </>
+                        ) : (
+                          <>
+                            <EyeOff className="w-2.5 h-2.5 text-red-400" /> Hide
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Expandable 1-Click Date Override (Includes New Year's Day Button!) */}
+                    {isEditingDate && (
+                      <div
+                        onClick={e => e.stopPropagation()}
+                        className="bg-zinc-950 border border-[#fe9a00]/60 rounded-xl p-2.5 space-y-2 animate-fade-in"
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[8px] font-black uppercase text-amber-300">
+                            Reschedule Ch. {ch.chapter_number} (EST)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInlineDateVal('2027-01-01');
+                              setInlineTimeVal('09:00');
+                            }}
+                            className="px-2 py-0.5 rounded bg-[#fe9a00]/20 hover:bg-[#fe9a00] text-amber-200 hover:text-black text-[8px] font-black uppercase cursor-pointer"
+                          >
+                            🎆 Jan 1 (New Year&apos;s)
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="date"
+                            value={inlineDateVal}
+                            onChange={e => setInlineDateVal(e.target.value)}
+                            className="flex-1 bg-black border border-zinc-700 rounded px-2 py-1 text-[10px] font-bold text-white"
+                          />
+                          <input
+                            type="time"
+                            value={inlineTimeVal}
+                            onChange={e => setInlineTimeVal(e.target.value)}
+                            className="w-20 bg-black border border-zinc-700 rounded px-1.5 py-1 text-[10px] font-bold text-white"
+                          />
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={e => handleQuickSaveInlineDate(ch, e)}
+                            className="px-2.5 py-1 rounded bg-[#fe9a00] hover:bg-white text-black text-[9px] font-black uppercase flex items-center gap-1 cursor-pointer"
+                          >
+                            <Check className="w-3 h-3" /> Save
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

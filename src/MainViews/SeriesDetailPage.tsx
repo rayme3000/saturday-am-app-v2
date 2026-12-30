@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { supabase, trackTelemetry, getOrCreatePersistentVisitorId } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
-import { doCreatorNamesMatch } from '../VirtualProfile/BingoBook';
+import { doCreatorNamesMatch } from '../VirtualProfile/HypeHavenBinder';
 import {
   isCompletedRunSeries,
   isActiveOneShotWednesday,
@@ -1894,6 +1894,7 @@ export const SeriesDetailPage = ({
             {...({
               seriesSlug: localSeries?.slug,
               currentUser: currentUserId ? { id: currentUserId, tier: userTier } : null,
+              onNavigate,
               onRequireAuth: () =>
                 setUpsellConfig({
                   type: 'visitor',

@@ -7,6 +7,11 @@ const STATIC_ASSET_REGEX =
   /\.(?:js|mjs|css|map|json|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|eot|mp4|webm|mov|txt|xml|webmanifest)$/i;
 
 const VIEW_SEO_MAP: Record<string, { title: string; desc: string; path: string }> = {
+  discover: {
+    title: 'Global Diverse Manga List — Best International & Indie Manga | Saturday AM',
+    desc: 'Discover and upvote award-winning manga from Germany, Italy, France, Brazil, Nigeria, and around the world on the Saturday AM Global Diverse Manga List.',
+    path: '/discover'
+  },
   browse: {
     title: 'Browse Diverse Manga Series & One-Shots | Saturday AM',
     desc: 'Browse the complete Saturday AM manga vault. Read shonen action, fantasy, sci-fi, and exclusive One-Shot Wednesdays online.',
@@ -66,6 +71,15 @@ const normalizeVipCode = (name: string): string =>
     .replace(/\([^)]*\)/g, '')
     .replace(/[^a-zA-Z0-9]/g, '')
     .toUpperCase()}`;
+
+const toInstagramUrl = (raw?: string | null): string | null => {
+  if (!raw) return null;
+  const clean = String(raw).trim();
+  if (!clean) return null;
+  if (clean.startsWith('http://') || clean.startsWith('https://')) return clean;
+  const handle = clean.replace(/^@/, '').replace(/\/+$/, '');
+  return handle ? `https://www.instagram.com/${handle}/` : null;
+};
 
 function injectSeoIntoHtml(
   html: string,
@@ -148,7 +162,6 @@ export async function onRequest(context: any) {
   const url = new URL(request.url);
   const pathname = url.pathname;
 
-  // Immediately pass through all static files, service workers, sitemaps, and dedicated endpoints
   if (
     STATIC_ASSET_REGEX.test(pathname) ||
     pathname.startsWith('/assets/') ||
@@ -163,9 +176,22 @@ export async function onRequest(context: any) {
     return next();
   }
 
-  // Detect target route (supports both clean paths like /series/hammer and legacy ?series=hammer)
+  const discoverCountryMatch = pathname.match(/^\/discover\/country\/([^/?#]+)/i);
+  const discoverSlugMatch =
+    !discoverCountryMatch && pathname.match(/^\/discover\/([^/?#]+)/i);
+  const publicUserMatch = pathname.match(/^\/u\/([^/?#]+)/i);
   const seriesPathMatch = pathname.match(/^\/series\/([^/?#]+)/i);
   const cleanPathViewMatch = pathname.match(/^\/([a-z0-9-]+)\/?$/i);
+
+  const discoverCountry = discoverCountryMatch
+    ? decodeURIComponent(discoverCountryMatch[1]).trim().toLowerCase()
+    : '';
+  const discoverSlug = discoverSlugMatch
+    ? decodeURIComponent(discoverSlugMatch[1]).trim().toLowerCase()
+    : '';
+  const publicUsername = publicUserMatch
+    ? decodeURIComponent(publicUserMatch[1]).trim()
+    : '';
 
   const seriesSlug = (
     url.searchParams.get('series') ||
@@ -192,8 +218,10 @@ export async function onRequest(context: any) {
     .trim()
     .toLowerCase();
 
-  // If plain homepage visit with no series, creator, view, or VIP referral param, serve fast untouched HTML
   if (
+    !discoverCountry &&
+    !discoverSlug &&
+    !publicUsername &&
     (!seriesSlug || seriesSlug === 'app') &&
     !creatorQuery &&
     !VIEW_SEO_MAP[rawView] &&
@@ -202,7 +230,6 @@ export async function onRequest(context: any) {
     return next();
   }
 
-  // Fetch the underlying SPA index.html response from Cloudflare Pages
   let baseResponse = await next();
   if (baseResponse.status === 404 && !STATIC_ASSET_REGEX.test(pathname)) {
     baseResponse = await env.ASSETS.fetch(new URL('/', request.url));
@@ -227,7 +254,189 @@ export async function onRequest(context: any) {
   try {
     const html = await baseResponse.text();
 
-    // 1. INDIVIDUAL MANGA SERIES DEEP LINK (/series/<slug> or /?series=<slug>)
+    // 1. GLOBAL DIVERSE MANGA ENTRY (/discover/<slug>) — PRIMARY SEO & CREATOR OUTREACH MAGNET
+    if (discoverSlug && discoverSlug !== 'country') {
+      let row: any = null;
+      if (headers) {
+        const res = await fetch(
+          `${supabaseUrl}/rest/v1/global_manga_list?slug=ilike.${encodeURIComponent(
+            discoverSlug
+          )}&is_active=eq.true&select=*&limit=1`,
+          { headers }
+        );
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows[0]) row = rows[0];
+        }
+      }
+
+      const resolvedSlug = row?.slug || discoverSlug;
+      const mTitle =
+        row?.title ||
+        resolvedSlug
+          .split('-')
+          .map((w: string) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ');
+      const mCreator = row?.creator_name || 'International Manga Creator';
+      const mCountry = row?.country_name || 'Global';
+      const mPublisher = row?.publisher_platform || 'Independent';
+      const mAwards = row?.awards ? ` (${row.awards})` : '';
+      const mSynopsis =
+        row?.synopsis ||
+        `Discover ${mTitle} by ${mCreator} (${mCountry} • ${mPublisher})${mAwards} on the Saturday AM Global Diverse Manga List. Upvote and discuss this acclaimed international manga series!`;
+      const mImage = row?.cover_url || row?.banner_url || DEFAULT_OG_IMAGE;
+      const canonicalUrl = `${SITE_ORIGIN}/discover/${encodeURIComponent(resolvedSlug)}`;
+      const igUrl = toInstagramUrl(row?.creator_instagram);
+
+      const seoTitle = `${mTitle} Manga by ${mCreator} (${mCountry}) | Saturday AM Global Manga List`;
+      const authorSchema: Record<string, any> = {
+        '@type': 'Person',
+        name: mCreator,
+        nationality: mCountry
+      };
+      if (igUrl) authorSchema.sameAs = [igUrl];
+
+      const rewritten = injectSeoIntoHtml(html, {
+        title: seoTitle,
+        description: mSynopsis,
+        canonicalUrl,
+        ogUrl: canonicalUrl,
+        ogImage: mImage,
+        ogType: 'book',
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'ComicSeries',
+          name: mTitle,
+          ...(row?.alt_title ? { alternateName: row.alt_title } : {}),
+          url: canonicalUrl,
+          image: mImage,
+          countryOfOrigin: { '@type': 'Country', name: mCountry },
+          genre: Array.isArray(row?.genres) ? row.genres : ['Manga'],
+          description: mSynopsis,
+          ...(row?.awards ? { award: row.awards } : {}),
+          publisher: { '@type': 'Organization', name: mPublisher },
+          author: authorSchema,
+          isPartOf: {
+            '@type': 'CollectionPage',
+            name: 'Saturday AM Global Diverse Manga List',
+            url: `${SITE_ORIGIN}/discover`
+          }
+        },
+        noscriptHtml: `<main>
+          <h1>${escapeHtml(mTitle)} — ${escapeHtml(mCountry)} Manga by ${escapeHtml(mCreator)}</h1>
+          ${row?.alt_title ? `<p>Original Title: ${escapeHtml(row.alt_title)}</p>` : ''}
+          <p><strong>Country of Origin:</strong> ${escapeHtml(mCountry)} | <strong>Publisher:</strong> ${escapeHtml(mPublisher)} | <strong>Status:</strong> ${escapeHtml(row?.status || 'Ongoing')}</p>
+          ${row?.awards ? `<p><strong>Awards &amp; Accolades:</strong> ${escapeHtml(row.awards)}</p>` : ''}
+          <p>${escapeHtml(mSynopsis)}</p>
+          ${row?.background_notes ? `<p>${escapeHtml(row.background_notes)}</p>` : ''}
+          <p><a href="${SITE_ORIGIN}/discover/country/${encodeURIComponent(mCountry.toLowerCase().replace(/\s+/g, '-'))}">Explore More Manga Made in ${escapeHtml(mCountry)}</a> • <a href="${SITE_ORIGIN}/discover">Saturday AM Global Diverse Manga List</a></p>
+        </main>`
+      });
+
+      const outHeaders = new Headers(baseResponse.headers);
+      outHeaders.set('Content-Type', 'text/html; charset=UTF-8');
+      return new Response(rewritten, { status: 200, headers: outHeaders });
+    }
+
+    // 2. COUNTRY SPOTLIGHT HUB (/discover/country/<country>, e.g. /discover/country/germany)
+    if (discoverCountry) {
+      const prettyCountry = discoverCountry
+        .split('-')
+        .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ');
+      let countryRows: any[] = [];
+      if (headers) {
+        const res = await fetch(
+          `${supabaseUrl}/rest/v1/global_manga_list?country_name=ilike.${encodeURIComponent(
+            prettyCountry
+          )}&is_active=eq.true&select=slug,title,creator_name,cover_url,awards&order=is_featured.desc,title.asc`,
+          { headers }
+        );
+        if (res.ok) {
+          const parsed = await res.json();
+          if (Array.isArray(parsed)) countryRows = parsed;
+        }
+      }
+
+      const canonicalUrl = `${SITE_ORIGIN}/discover/country/${encodeURIComponent(discoverCountry)}`;
+      const sampleNames = countryRows
+        .slice(0, 4)
+        .map(r => `${r.title} (${r.creator_name})`)
+        .join(', ');
+      const desc = sampleNames
+        ? `Explore acclaimed manga made in ${prettyCountry} including ${sampleNames} on the Saturday AM Global Diverse Manga List. Upvote titles you want licensed in English!`
+        : `Discover and upvote award-winning manga creators and series from ${prettyCountry} on the Saturday AM Global Diverse Manga List.`;
+      const heroImg = countryRows.find(r => r.cover_url)?.cover_url || DEFAULT_OG_IMAGE;
+
+      const listLinks = countryRows
+        .map(
+          r =>
+            `<li><a href="${SITE_ORIGIN}/discover/${encodeURIComponent(r.slug)}">${escapeHtml(
+              r.title
+            )} by ${escapeHtml(r.creator_name)}</a></li>`
+        )
+        .join('');
+
+      const rewritten = injectSeoIntoHtml(html, {
+        title: `Best Manga Made in ${prettyCountry} — Creators & Series | Saturday AM`,
+        description: desc,
+        canonicalUrl,
+        ogImage: heroImg,
+        jsonLd: {
+          '@context': 'https://schema.org',
+          '@type': 'ItemList',
+          name: `Manga Made in ${prettyCountry} — Saturday AM Global Diverse Manga List`,
+          description: desc,
+          url: canonicalUrl,
+          numberOfItems: countryRows.length,
+          itemListElement: countryRows.map((r, idx) => ({
+            '@type': 'ListItem',
+            position: idx + 1,
+            url: `${SITE_ORIGIN}/discover/${encodeURIComponent(r.slug)}`,
+            name: `${r.title} by ${r.creator_name}`
+          }))
+        },
+        noscriptHtml: `<main><h1>Best Manga Made in ${escapeHtml(
+          prettyCountry
+        )}</h1><p>${escapeHtml(desc)}</p><ul>${listLinks}</ul></main>`
+      });
+
+      const outHeaders = new Headers(baseResponse.headers);
+      outHeaders.set('Content-Type', 'text/html; charset=UTF-8');
+      return new Response(rewritten, { status: 200, headers: outHeaders });
+    }
+
+    // 3. PUBLIC HYPE HAVEN USER PROFILE (/u/<username>)
+    if (publicUsername) {
+      let profImg = DEFAULT_OG_IMAGE;
+      if (headers) {
+        const res = await fetch(
+          `${supabaseUrl}/rest/v1/profiles?username=ilike.${encodeURIComponent(
+            publicUsername
+          )}&select=username,avatar_url,card_skin&limit=1`,
+          { headers }
+        );
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows[0]) {
+            profImg = rows[0].card_skin || rows[0].avatar_url || DEFAULT_OG_IMAGE;
+          }
+        }
+      }
+      const canonicalUrl = `${SITE_ORIGIN}/u/${encodeURIComponent(publicUsername)}`;
+      const rewritten = injectSeoIntoHtml(html, {
+        title: `${publicUsername}'s Hype Haven & Collection | Saturday AM`,
+        description: `Check out ${publicUsername}'s Hype Haven collectibles, 3D Trading Cards, Creator Autographs, and Hype Card Skins on Saturday AM Manga Hype!`,
+        canonicalUrl,
+        ogImage: profImg,
+        ogType: 'profile'
+      });
+      const outHeaders = new Headers(baseResponse.headers);
+      outHeaders.set('Content-Type', 'text/html; charset=UTF-8');
+      return new Response(rewritten, { status: 200, headers: outHeaders });
+    }
+
+    // 4. INDIVIDUAL SATURDAY AM IN-APP SERIES (/series/<slug> or /?series=<slug>)
     if (seriesSlug && seriesSlug !== 'app') {
       let seriesRow: any = null;
       if (headers) {
@@ -289,7 +498,7 @@ export async function onRequest(context: any) {
       return new Response(rewritten, { status: 200, headers: outHeaders });
     }
 
-    // 2. CREATOR PROFILE DEEP LINK (/creators?creator=<Name> or /?creator=<Name>)
+    // 5. CREATOR PROFILE DEEP LINK (/creators?creator=<Name>)
     if (creatorQuery) {
       let creatorBio = `Explore manga series, character art, and updates by ${creatorQuery} on Saturday AM Manga Hype.`;
       let creatorImg = DEFAULT_OG_IMAGE;
@@ -336,7 +545,7 @@ export async function onRequest(context: any) {
       return new Response(rewritten, { status: 200, headers: outHeaders });
     }
 
-    // 3. CREATOR VIP REFERRAL SHARE LINK (/?ref=VIP-...) -> Rich Social Card + Clean Root Canonical
+    // 6. CREATOR VIP REFERRAL SHARE LINK (/?ref=VIP-...)
     if (refParam.startsWith('VIP-') && !VIEW_SEO_MAP[rawView]) {
       let matchedCreatorName = refParam.replace(/^VIP-/, '');
       let matchedImage = DEFAULT_OG_IMAGE;
@@ -377,9 +586,34 @@ export async function onRequest(context: any) {
       return new Response(rewritten, { status: 200, headers: outHeaders });
     }
 
-    // 4. CORE HUB ROUTES (/browse, /creators, /characters, /leaderboard, /news, /shop, /sub)
+    // 7. CORE HUB ROUTES (/discover, /browse, /creators, /characters, /leaderboard, /news, /shop, /sub)
     const hubMeta = VIEW_SEO_MAP[rawView];
     if (hubMeta) {
+      let extraNoscript = '';
+      if (rawView === 'discover' && headers) {
+        try {
+          const gRes = await fetch(
+            `${supabaseUrl}/rest/v1/global_manga_list?is_active=eq.true&select=slug,title,creator_name,country_name&order=is_featured.desc,title.asc`,
+            { headers }
+          );
+          if (gRes.ok) {
+            const gRows = await gRes.json();
+            if (Array.isArray(gRows) && gRows.length > 0) {
+              extraNoscript = `<ul>${gRows
+                .map(
+                  (r: any) =>
+                    `<li><a href="${SITE_ORIGIN}/discover/${encodeURIComponent(
+                      r.slug
+                    )}">${escapeHtml(r.title)} by ${escapeHtml(r.creator_name)} (${escapeHtml(
+                      r.country_name
+                    )})</a></li>`
+                )
+                .join('')}</ul>`;
+            }
+          }
+        } catch {}
+      }
+
       const canonicalUrl = `${SITE_ORIGIN}${hubMeta.path}`;
       const rewritten = injectSeoIntoHtml(html, {
         title: hubMeta.title,
@@ -388,7 +622,7 @@ export async function onRequest(context: any) {
         ogImage: DEFAULT_OG_IMAGE,
         noscriptHtml: `<main><h1>${escapeHtml(hubMeta.title)}</h1><p>${escapeHtml(
           hubMeta.desc
-        )}</p></main>`
+        )}</p>${extraNoscript}</main>`
       });
 
       const outHeaders = new Headers(baseResponse.headers);

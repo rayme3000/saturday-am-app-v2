@@ -1,0 +1,171 @@
+=== 1. CLOUD REGISTRY SYNC CHECK (25 / 25 Visible Series) ===
+  [OK] Gun + Bone                         | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Saturday WARS                      | mode: oneshot_release    | CUSTOM | enabled: true
+  [OK] Uroboros: Halloween Special Oneshot | mode: oneshot_release    | CUSTOM | enabled: true
+  [OK] Apple Black                        | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Zarqa                              | mode: oneshot_release    | CUSTOM | enabled: true
+  [OK] Underground                        | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Titan King                         | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Zephyr                             | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Apple Black: Annual OneShot        | mode: oneshot_release    | CUSTOM | enabled: true
+  [OK] Hammer                             | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Clock Striker: Annual Oneshot      | mode: oneshot_release    | CUSTOM | enabled: true
+  [OK] Soul Beat                          | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Yellow Stringer: Annual OneShot    | mode: oneshot_release    | CUSTOM | enabled: true
+  [OK] Apple Black Origins                | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Bully Eater: Annual OneShot        | mode: oneshot_release    | CUSTOM | enabled: true
+  [OK] Clock Striker                      | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] MMWOG                              | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] RedSkin                            | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Maximo - World Warrior             | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Yellow Stringer                    | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Orisha                             | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Hammer: Annual OneShot             | mode: oneshot_release    | CUSTOM | enabled: true
+  [OK] Saturday Playdate                  | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Gunhild                            | mode: series_release_48h | CUSTOM | enabled: true
+  [OK] Fan x Boy                          | mode: series_release_48h | CUSTOM | enabled: true
+
+=== 2. OSW & SCHEDULE LOGIC IN src/seriesHeroSync.ts ===
+import { supabase } from './supabase';
+import { saveGraphicAssetRecord } from './Components/GraphicAssetLibraryPicker';
+import {
+  isCompletedRunSeries,
+  isActiveOneShotWednesday,
+  isInOneShotDebutWindow,
+  getOneShotRemainingMs,
+  isChapterReleasedForUser
+} from './oneshotWednesday';
+
+export const RELEASE_HERO_WINDOW_MS = 48 * 60 * 60 * 1000; // 48 Hours
+
+export const isSeriesReleaseSlideActive = (
+  seriesSlug: string,
+  allSeries: any[],
+  latestChapters: any[],
+  isPlusSubscriber: boolean
+): { active: boolean; latestPublishMs: number } => {
+  const cleanSlug = String(seriesSlug || '').trim().toLowerCase();
+  if (!cleanSlug) return { active: false, latestPublishMs: 0 };
+
+  const seriesObj = (allSeries || []).find(
+    (s: any) => String(s?.slug || '').trim().toLowerCase() === cleanSlug
+  );
+  if (!seriesObj || seriesObj.is_hidden) return { active: false, latestPublishMs: 0 };
+
+  const now = Date.now();
+  let newestDropMs = 0;
+
+  for (const ch of latestChapters || []) {
+    if (!ch?.is_published) continue;
+    if (String(ch.series_slug || '').trim().toLowerCase() !== cleanSlug) continue;
+    const rawIso = ch.publish_at || ch.created_at;
+    if (!rawIso) continue;
+    if (!isChapterReleasedForUser(ch.publish_at, isPlusSubscriber)) continue;
+
+    const releaseMs = new Date(rawIso).getTime();
+    if (isNaN(releaseMs)) continue;
+
+    // For PLUS users, their 48h window starts when Early Access unlocks (or official publish_at if still within 48h)
+    const effectiveUnlockMs =
+      isPlusSubscriber && ch.publish_at
+        ? releaseMs - 12 * 60 * 60 * 1000
+        : releaseMs;
+
+    const ageFromUnlock = now - effectiveUnlockMs;
+    const ageFromOfficial = now - releaseMs;
+    const within48h =
+      (ageFromUnlock >= 0 && ageFromUnlock < RELEASE_HERO_WINDOW_MS) ||
+      (ageFromOfficial >= 0 && ageFromOfficial < RELEASE_HERO_WINDOW_MS);
+
+    if (within48h && releaseMs > newestDropMs) {
+      newestDropMs = releaseMs;
+    }
+  }
+
+  return { active: newestDropMs > 0, latestPublishMs: newestDropMs };
+};
+
+export const isOneShotSlideActive = (
+  seriesSlug: string,
+  allSeries: any[],
+  isPlusSubscriber: boolean = false
+): { active: boolean; sortMs: number } => {
+  const cleanSlug = String(seriesSlug || '').trim().toLowerCase();
+  if (!cleanSlug) return { active: false, sortMs: 0 };
+
+  const seriesObj = (allSeries || []).find(
+    (s: any) => String(s?.slug || '')
+
+--- OSW logic in src/oneshotWednesday.tsx ---
+, Math.floor((estNow - anchorTime) / (7 * 24 * 60 * 60 * 1000)));
+  const activeIndex = weeksSinceAnchor % completedRuns.length;
+
+  return completedRuns[activeIndex];
+};
+
+// Returns true if the series is unlocked for free today (either via Debut window OR Wednesday OSW rotation)
+export const isActiveOneShotWednesday = (series: any, seriesList: any[]): boolean => {
+  if (!series || !isCompletedRunSeries(series, seriesList)) return false;
+
+  // 1. Check if the series is inside its free Debut window (48h standard, or Thu -> Mon night holiday run)
+  if (isInOneShotDebutWindow(series, seriesList)) {
+    return true;
+  }
+
+  // 2. Otherwise check if today is Wednesday EST and this series is the weekly OSW spotlight
+  if (!isCurrentlyWednesdayEST()) return false;
+  const spotlight = getOneShotWednesdaySeries(seriesList);
+  return Boolean(spotlight && spotlight.slug === series.slug);
+};
+
+// Returns ONLY currently unlocked One-Shot Wednesday stories (automatically empty once the timer expires!)
+export const getActiveOneShotWednesdayUnlockedStories = (seriesList: any[]): any[] => {
+  if (!Array.isArray(seriesList) || seriesList.length === 0) return [];
+
+  return seriesList
+    .filter(
+      (s: any) =>
+        !s.is_hidden &&
+        isActiveOneShotWednesday(s, seriesList) &&
+        getOneShotRemainingMs(s, seriesList) > 0
+    )
+    .map((s: any) => {
+      const countdown = getOneShotFreeCountdown(s, seriesList);
+      const isDebut = isInOneShotDebutWindow(s, seriesList);
+      return {
+        ...s,
+        isOswSpotlightCard: true,
+        oswTimerText: countdown,
+        oswBadgeLabel: isDebut ? `⚡ FREE DEBUT • ${countdown}` : `⚡ FREE OSW • ${countdown}`
+      };
+    });
+};
+
+// Returns true if the chapter is released for the current user tier (PLUS gets chapters 12 hours early!)
+export const isChapterReleasedForUser = (
+  publishAt?: string | null,
+  isPlusUser: boolean = false
+): boolean => {
+  if (!publishAt) return true;
+  const releaseTime = new Date(publishAt).getTime();
+  const now = Date.now();
+  if (isPlusUser) {
+    return releaseTime - PLUS_EARLY_ACCESS_MS <= now;
+  }
+  return releaseTime <= now;
+};
+
+// Returns true if a chapter is currently inside its 12-hour PLUS Early Access window
+export const isInPlusEarlyAccessWindow = (publishAt?: string | null): boolean => {
+  if (!publishAt) return false;
+  const releaseTime = new Date(publishAt).getTime();
+  const now = Date.now();
+  return now < releaseTime && now >= releaseTime - PLUS_EARLY_ACCESS_MS;
+};
+
+// Calculates how many days/hours remain until a series' next scheduled chapter drop
+export const getNextScheduledChapterBadge = (
+
+
+=== ACTION TAKEN ===
+Updated isOneShotSlideActive so OSW banners appear ONLY while the free One-Shot unlock is active (and never for PLUS subscribers).

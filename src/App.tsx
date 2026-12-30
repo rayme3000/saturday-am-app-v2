@@ -10,11 +10,11 @@ import { PrizeNotificationDot } from './Components/PrizeNotificationDot';
 import { HamburgerMenu } from './Components/HamburgerMenu';
 import { ShareModal } from './Components/ShareModal';
 import { PromoModal } from './Components/PromoModal';
-import { SplashIntro } from './Components/SplashIntro'; 
+import { SplashIntro } from './Components/SplashIntro';
 import { GlobalHypeTracker } from './Components/GlobalHypeTracker';
 import { HypeEconomyProvider } from './HypeEconomyContext';
-import { useIntegrations } from "./Components/useIntegrations";
-import { GlobalPrivacyConsentBanner, hasAnalyticsAndMarketingConsent } from "./complianceGuard";
+import { useIntegrations } from './Components/useIntegrations';
+import { GlobalPrivacyConsentBanner, hasAnalyticsAndMarketingConsent } from './complianceGuard';
 
 // 1. Keep core UI and Modals loaded instantly
 import LoginModal from './Auth/LoginModal.tsx';
@@ -40,15 +40,17 @@ const ShopifyAssetGen = lazy<React.ComponentType<any>>(() => import('./AmCommand
 const UserProfile = lazy<React.ComponentType<any>>(() => import('./VirtualProfile/UserProfile').then(mod => resolveLazyModule(mod, 'UserProfile')));
 const SubscriptionPage = lazy<React.ComponentType<any>>(() => import('./MainViews/Subscription.tsx').then(mod => resolveLazyModule(mod)));
 const AMNewsPage = lazy<React.ComponentType<any>>(() => import('./MainViews/AMNewsPage').then(mod => resolveLazyModule(mod, 'AMNewsPage')));
-const Shop = lazy<React.ComponentType<any>>(() => import('./MainViews/Shop').then(mod => resolveLazyModule(mod, 'Shop'))); 
-const LegalPages = lazy<React.ComponentType<any>>(() => import('./MainViews/LegalPages').then(mod => resolveLazyModule(mod, 'LegalPages'))); 
+const Shop = lazy<React.ComponentType<any>>(() => import('./MainViews/Shop').then(mod => resolveLazyModule(mod, 'Shop')));
+const LegalPages = lazy<React.ComponentType<any>>(() => import('./MainViews/LegalPages').then(mod => resolveLazyModule(mod, 'LegalPages')));
 const CharacterRoster = lazy<React.ComponentType<any>>(() => import('./MainViews/CharacterRoster').then(mod => resolveLazyModule(mod, 'CharacterRoster')));
 const CreatorsPage = lazy<React.ComponentType<any>>(() => import('./MainViews/CreatorsPage').then(mod => resolveLazyModule(mod, 'CreatorsPage')));
 const CreatorStudio = lazy<React.ComponentType<any>>(() => import('./MainViews/CreatorStudio').then(mod => resolveLazyModule(mod, 'CreatorStudio')));
+const GlobalMangaListView = lazy<React.ComponentType<any>>(() =>
+  import('./MainViews/GlobalMangaListView').then(mod => resolveLazyModule(mod, 'GlobalMangaListView'))
+);
 
 // 3. Lazy Load the views that use Default Exports
 const SettingsPage = lazy<React.ComponentType<any>>(() => import('./MainViews/Settings.tsx').then(mod => resolveLazyModule(mod)));
-const BingoBook = lazy<React.ComponentType<any>>(() => import('./VirtualProfile/BingoBook').then(mod => resolveLazyModule(mod)));
 const Favorites = lazy<React.ComponentType<any>>(() => import('./MainViews/MyFaves.tsx').then(mod => resolveLazyModule(mod)));
 const Browse = lazy<React.ComponentType<any>>(() => import('./MainViews/Browse.tsx').then(mod => resolveLazyModule(mod)));
 const Leaderboard = lazy<React.ComponentType<any>>(() => import('./MainViews/Leaderboard.tsx').then(mod => resolveLazyModule(mod)));
@@ -221,6 +223,7 @@ export const resolveVisitorGeo = (): Promise<VisitorGeoInfo> => {
 };
 
 const CLEAN_VIEW_ROUTES = [
+  'discover',
   'browse',
   'creators',
   'characters',
@@ -229,17 +232,24 @@ const CLEAN_VIEW_ROUTES = [
   'shop',
   'sub',
   'legal',
-  'bingobook',
   'ad-studio',
   'admin',
   'creator-studio'
 ];
 
-// Preserves active referral, item, search, chapter, or Stripe return params during history sync
-const buildCrawlableUrl = (view: string, seriesObj: any): string => {
+// Preserves active referral, public profile, discover subpaths, item, search, chapter, or Stripe return params during history sync
+const buildCrawlableUrl = (
+  view: string,
+  seriesObj: any,
+  publicProfileTarget?: { username?: string | null; userId?: string | null } | null
+): string => {
   let basePath = '/';
   if (view === 'series' && seriesObj?.slug) {
     basePath = `/series/${encodeURIComponent(seriesObj.slug)}`;
+  } else if (view === 'discover' && window.location.pathname.startsWith('/discover')) {
+    basePath = window.location.pathname;
+  } else if (view === 'profile' && publicProfileTarget?.username) {
+    basePath = `/u/${encodeURIComponent(publicProfileTarget.username)}`;
   } else if (CLEAN_VIEW_ROUTES.includes(view)) {
     basePath = `/${encodeURIComponent(view)}`;
   }
@@ -269,6 +279,13 @@ const buildCrawlableUrl = (view: string, seriesObj: any): string => {
       if (val) preserved.set(k, val);
     });
 
+    if (
+      view === 'profile' &&
+      !publicProfileTarget?.username &&
+      publicProfileTarget?.userId
+    ) {
+      preserved.set('uid', String(publicProfileTarget.userId));
+    }
     if (view === 'creators' && currentParams.get('creator')) {
       preserved.set('creator', currentParams.get('creator')!);
     }
@@ -298,6 +315,7 @@ class AppErrorBoundary extends React.Component<any, any> {
     try {
       sessionStorage.setItem('currentView', 'home');
       sessionStorage.removeItem('selectedSeries');
+      sessionStorage.removeItem('viewedPublicProfile');
     } catch {
       // Ignore storage errors
     }
@@ -338,22 +356,27 @@ const ScrollToTopButton = () => {
 
   useEffect(() => {
     const toggleVisibility = () => {
-      if (window.scrollY > 300) { setIsVisible(true); } 
-      else { setIsVisible(false); }
+      if (window.scrollY > 300) {
+        setIsVisible(true);
+      } else {
+        setIsVisible(false);
+      }
     };
 
     window.addEventListener('scroll', toggleVisibility);
     return () => window.removeEventListener('scroll', toggleVisibility);
   }, []);
 
-  const scrollToTop = () => { window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   if (!isVisible) return null;
 
   return (
-    <button 
-      onClick={scrollToTop} 
-      className="fixed right-6 z-50 p-3 bg-[#fe9a00] text-black rounded-full shadow-[0_0_15px_rgba(254,154,0,0.4)] hover:bg-white hover:scale-110 transition-all duration-300 group pb-[max(0.75rem,env(safe-area-inset-bottom))] bottom-[calc(6rem+env(safe-area-inset-bottom))] cursor-pointer" 
+    <button
+      onClick={scrollToTop}
+      className="fixed right-6 z-50 p-3 bg-[#fe9a00] text-black rounded-full shadow-[0_0_15px_rgba(254,154,0,0.4)] hover:bg-white hover:scale-110 transition-all duration-300 group pb-[max(0.75rem,env(safe-area-inset-bottom))] bottom-[calc(6rem+env(safe-area-inset-bottom))] cursor-pointer"
       aria-label="Back to top"
     >
       <ArrowUp className="w-6 h-6 group-hover:-translate-y-1 transition-transform" />
@@ -404,17 +427,41 @@ export default function App() {
 
   const [currentView, setCurrentView] = useState(() => {
     const pathname = window.location.pathname;
+    if (/^\/u\/[^/?#]+/i.test(pathname)) return 'profile';
+    if (/^\/discover(?:\/|$)/i.test(pathname)) return 'discover';
     if (/^\/series\/[^/?#]+/i.test(pathname)) return 'series';
     const cleanViewMatch = pathname.match(/^\/([a-z0-9-]+)\/?$/i);
-    if (cleanViewMatch && CLEAN_VIEW_ROUTES.includes(cleanViewMatch[1].toLowerCase())) {
-      return cleanViewMatch[1].toLowerCase();
+    if (cleanViewMatch) {
+      const matchedClean = cleanViewMatch[1].toLowerCase();
+      if (matchedClean === 'bingobook' || matchedClean === 'hype-haven') {
+        try {
+          sessionStorage.setItem('am_scroll_to_hype_haven', '1');
+          if (matchedClean === 'bingobook') sessionStorage.setItem('am_open_haven_tab', 'autographs');
+        } catch {}
+        return 'profile';
+      }
+      if (CLEAN_VIEW_ROUTES.includes(matchedClean)) {
+        return matchedClean;
+      }
     }
     const params = new URLSearchParams(window.location.search);
+    if (params.get('user') || params.get('uid')) return 'profile';
     if (params.get('series') || params.get('slug')) return 'series';
     if (params.get('creator') && !params.has('donation_status')) return 'creators';
     const urlView = params.get('view');
-    if (urlView) return urlView.toLowerCase();
+    if (urlView) {
+      const lower = urlView.toLowerCase();
+      if (lower === 'bingobook' || lower === 'hype-haven') {
+        try {
+          sessionStorage.setItem('am_scroll_to_hype_haven', '1');
+          if (lower === 'bingobook') sessionStorage.setItem('am_open_haven_tab', 'autographs');
+        } catch {}
+        return 'profile';
+      }
+      return lower;
+    }
     const saved = sessionStorage.getItem('currentView');
+    if (saved === 'bingobook' || saved === 'hype-haven') return 'profile';
     if (saved === 'sub' && !urlView) return 'home';
     return saved || 'home';
   });
@@ -424,6 +471,28 @@ export default function App() {
     return saved ? JSON.parse(saved) : null;
   });
 
+  const [viewedPublicProfile, setViewedPublicProfile] = useState<{
+    username?: string | null;
+    userId?: string | null;
+  } | null>(() => {
+    const pathMatch = window.location.pathname.match(/^\/u\/([^/?#]+)/i);
+    if (pathMatch) {
+      return { username: decodeURIComponent(pathMatch[1]).trim(), userId: null };
+    }
+    const params = new URLSearchParams(window.location.search);
+    const uParam = params.get('user');
+    const idParam = params.get('uid');
+    if (uParam || idParam) {
+      return { username: uParam ? uParam.trim() : null, userId: idParam ? idParam.trim() : null };
+    }
+    try {
+      const saved = sessionStorage.getItem('viewedPublicProfile');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
   const [showIntro, setShowIntro] = useState(() => {
     const params = new URLSearchParams(window.location.search);
     const pathname = window.location.pathname;
@@ -431,6 +500,8 @@ export default function App() {
       params.has('series') ||
       params.has('slug') ||
       params.has('creator') ||
+      params.has('user') ||
+      params.has('uid') ||
       params.has('view') ||
       (pathname !== '/' && pathname !== '/index.html') ||
       /bot|googlebot|bingbot|crawler|spider|robot|crawling|discordbot|twitterbot|facebookexternalhit|bluesky/i.test(
@@ -475,7 +546,7 @@ export default function App() {
     );
   });
   const [showInstallPrompt, setShowInstallPrompt] = useState(false);
-  const [showIosPrompt, setShowIosPrompt] = useState(false); 
+  const [showIosPrompt, setShowIosPrompt] = useState(false);
   const [isIOSDevice, setIsIOSDevice] = useState(false);
   const [desktopShowHelp, setDesktopShowHelp] = useState(false);
 
@@ -487,6 +558,11 @@ export default function App() {
 
   // --- DYNAMIC SEO ENGINE (SYNCED WITH CLEAN EDGE CANONICAL PATHS) ---
   useEffect(() => {
+    // GlobalMangaListView manages its own /discover, /discover/country/<country>, and /discover/<slug> head tags & JSON-LD
+    if (currentView === 'discover') {
+      return;
+    }
+
     const setMetaContent = (selector: string, content: string) => {
       const el = document.querySelector(selector);
       if (el) el.setAttribute('content', content);
@@ -516,6 +592,25 @@ export default function App() {
       }
       scriptEl.textContent = JSON.stringify(schemaObj);
     };
+
+    if (currentView === 'profile' && (viewedPublicProfile?.username || viewedPublicProfile?.userId)) {
+      const handleLabel = viewedPublicProfile.username || 'Super Fan';
+      const canonicalUrl = viewedPublicProfile.username
+        ? `https://www.mangahype.com/u/${encodeURIComponent(viewedPublicProfile.username)}`
+        : `https://www.mangahype.com/?uid=${encodeURIComponent(String(viewedPublicProfile.userId))}`;
+      const profTitle = `${handleLabel}'s Hype Haven & Profile | Saturday AM Manga Hype`;
+      const profDesc = `Check out ${handleLabel}'s Hype Haven binder, 3D Trading Cards, Creator Autographs, Card Skins, and Top 5 Manga Series on Saturday AM!`;
+      document.title = profTitle;
+      setMetaContent('meta[name="description"]', profDesc);
+      setMetaContent('meta[property="og:title"]', profTitle);
+      setMetaContent('meta[property="og:description"]', profDesc);
+      setMetaContent('meta[property="og:url"]', canonicalUrl);
+      setMetaContent('meta[name="twitter:title"]', profTitle);
+      setMetaContent('meta[name="twitter:description"]', profDesc);
+      setCanonicalHref(canonicalUrl);
+      setDynamicJsonLd(null);
+      return;
+    }
 
     if (currentView === 'series' && selectedSeries?.slug) {
       const sTitle = selectedSeries.title || selectedSeries.slug;
@@ -627,7 +722,7 @@ export default function App() {
       setCanonicalHref('https://www.mangahype.com/');
       setDynamicJsonLd(null);
     }
-  }, [currentView, selectedSeries]);
+  }, [currentView, selectedSeries, viewedPublicProfile]);
 
   // --- 1. SINGLE UNIFIED REALTIME ONLINE PRESENCE CHANNEL (WITH LIVE COUNTRY GEO) ---
   useEffect(() => {
@@ -715,7 +810,6 @@ export default function App() {
           ua
         );
 
-      // Skip search crawlers, link-preview bots, headless browsers, and local dev servers
       const host = window.location.hostname;
       if (isAutomatedCrawler || host === 'localhost' || host === '127.0.0.1') {
         return;
@@ -772,7 +866,7 @@ export default function App() {
     }
   }, [userTier, currentUser?.is_premium]);
 
-  // --- AUTO-CAPTURE DEEP LINKS (CLEAN PATHS + LEGACY QUERY PARAMS + 365-DAY REFERRALS) ---
+  // --- AUTO-CAPTURE DEEP LINKS (CLEAN PATHS + PUBLIC PROFILES + DISCOVER + LEGACY QUERY PARAMS + 365-DAY REFERRALS) ---
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const pathname = window.location.pathname;
@@ -804,6 +898,27 @@ export default function App() {
       });
     }
 
+    const pathDiscoverMatch = /^\/discover(?:\/|$)/i.test(pathname);
+    if (pathDiscoverMatch) {
+      setViewedPublicProfile(null);
+      setCurrentView('discover');
+    }
+
+    const pathPublicUserMatch = pathname.match(/^\/u\/([^/?#]+)/i);
+    if (pathPublicUserMatch) {
+      const handle = decodeURIComponent(pathPublicUserMatch[1]).trim();
+      if (handle) {
+        setViewedPublicProfile({ username: handle, userId: null });
+        setCurrentView('profile');
+      }
+    } else if (params.get('user') || params.get('uid')) {
+      setViewedPublicProfile({
+        username: params.get('user')?.trim() || null,
+        userId: params.get('uid')?.trim() || null
+      });
+      setCurrentView('profile');
+    }
+
     const pathSeriesMatch = pathname.match(/^\/series\/([^/?#]+)/i);
     const pathViewMatch = pathname.match(/^\/([a-z0-9-]+)\/?$/i);
 
@@ -825,6 +940,7 @@ export default function App() {
             const payload = chapterParam
               ? { ...foundSeries, autoOpenChapterId: chapterParam }
               : foundSeries;
+            setViewedPublicProfile(null);
             setSelectedSeries(payload);
             setCurrentView('series');
           }
@@ -834,21 +950,32 @@ export default function App() {
     const creatorParam = params.get('creator');
     if (creatorParam && !params.has('donation_status')) {
       sessionStorage.setItem('am_target_creator', creatorParam.trim());
+      setViewedPublicProfile(null);
       setCurrentView('creators');
     }
 
-    const viewParam =
+    const rawViewParam =
       params.get('view') ||
-      (pathViewMatch && CLEAN_VIEW_ROUTES.includes(pathViewMatch[1].toLowerCase())
-        ? pathViewMatch[1]
-        : null);
+      (pathViewMatch ? pathViewMatch[1] : null);
 
     if (
-      viewParam &&
-      ['home', ...CLEAN_VIEW_ROUTES].includes(viewParam.toLowerCase()) &&
-      !seriesSlugParam
+      rawViewParam &&
+      !seriesSlugParam &&
+      !pathDiscoverMatch &&
+      !pathPublicUserMatch &&
+      !params.get('user') &&
+      !params.get('uid')
     ) {
-      setCurrentView(viewParam.toLowerCase());
+      const lowerV = rawViewParam.toLowerCase();
+      if (lowerV === 'bingobook' || lowerV === 'hype-haven') {
+        sessionStorage.setItem('am_scroll_to_hype_haven', '1');
+        if (lowerV === 'bingobook') sessionStorage.setItem('am_open_haven_tab', 'autographs');
+        setViewedPublicProfile(null);
+        setCurrentView('profile');
+      } else if (['home', 'profile', ...CLEAN_VIEW_ROUTES].includes(lowerV)) {
+        if (lowerV === 'profile') setViewedPublicProfile(null);
+        setCurrentView(lowerV);
+      }
     }
 
     if (creatorInviteParam) {
@@ -903,9 +1030,9 @@ export default function App() {
 
   useEffect(() => {
     window.history.replaceState(
-      { view: currentView, series: selectedSeries },
+      { view: currentView, series: selectedSeries, publicProfile: viewedPublicProfile },
       '',
-      buildCrawlableUrl(currentView, selectedSeries)
+      buildCrawlableUrl(currentView, selectedSeries, viewedPublicProfile)
     );
 
     const handlePopState = (e: PopStateEvent) => {
@@ -913,16 +1040,41 @@ export default function App() {
 
       if (e.state && e.state.view) {
         setSelectedSeries(e.state.series || null);
+        setViewedPublicProfile(e.state.publicProfile || null);
         setCurrentView(e.state.view);
         return;
       }
 
       const pName = window.location.pathname;
+      if (/^\/discover(?:\/|$)/i.test(pName)) {
+        setViewedPublicProfile(null);
+        setCurrentView('discover');
+        return;
+      }
+
+      const uMatch = pName.match(/^\/u\/([^/?#]+)/i);
+      if (uMatch) {
+        setViewedPublicProfile({ username: decodeURIComponent(uMatch[1]).trim(), userId: null });
+        setCurrentView('profile');
+        return;
+      }
+
       const pMatch = pName.match(/^\/([a-z0-9-]+)\/?$/i);
       if (pMatch && CLEAN_VIEW_ROUTES.includes(pMatch[1].toLowerCase())) {
+        setViewedPublicProfile(null);
         setCurrentView(pMatch[1].toLowerCase());
       } else {
-        const qView = new URLSearchParams(window.location.search).get('view');
+        const qParams = new URLSearchParams(window.location.search);
+        if (qParams.get('user') || qParams.get('uid')) {
+          setViewedPublicProfile({
+            username: qParams.get('user'),
+            userId: qParams.get('uid')
+          });
+          setCurrentView('profile');
+          return;
+        }
+        setViewedPublicProfile(null);
+        const qView = qParams.get('view');
         setCurrentView(qView ? qView.toLowerCase() : 'home');
       }
     };
@@ -936,16 +1088,16 @@ export default function App() {
     if (isPopState.current) {
       isPopState.current = false;
     } else {
-      const nextUrl = buildCrawlableUrl(currentView, selectedSeries);
+      const nextUrl = buildCrawlableUrl(currentView, selectedSeries, viewedPublicProfile);
       if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
         window.history.pushState(
-          { view: currentView, series: selectedSeries },
+          { view: currentView, series: selectedSeries, publicProfile: viewedPublicProfile },
           '',
           nextUrl
         );
       }
     }
-  }, [currentView, selectedSeries]);
+  }, [currentView, selectedSeries, viewedPublicProfile]);
 
   useEffect(() => {
     sessionStorage.setItem('currentView', currentView);
@@ -954,9 +1106,14 @@ export default function App() {
     } else {
       sessionStorage.removeItem('selectedSeries');
     }
-  }, [currentView, selectedSeries]);
+    if (currentView === 'profile' && viewedPublicProfile) {
+      sessionStorage.setItem('viewedPublicProfile', JSON.stringify(viewedPublicProfile));
+    } else {
+      sessionStorage.removeItem('viewedPublicProfile');
+    }
+  }, [currentView, selectedSeries, viewedPublicProfile]);
 
-  // --- AUTOMATIC PAGE VISIT UPSELL TRACKER (EVERY 3 VISITS FOR VISITORS, EVERY 7 FOR FREE USERS) ---
+  // --- AUTOMATIC PAGE VISIT UPSELL TRACKER ---
   useEffect(() => {
     if (!authResolved) return;
 
@@ -1040,7 +1197,6 @@ export default function App() {
           };
           setCurrentUser(resolvedUserObj);
 
-          // Sync Last-Click Referral Attribution (365-day window) between browser and DB for non-PLUS users
           if (!resolvedUserObj.is_premium && !resolvedUserObj.referral_commission_paid_at) {
             const activeRef = getActiveReferralAttribution(resolvedUserObj);
             if (activeRef && activeRef.code !== resolvedUserObj.referred_by_code) {
@@ -1130,7 +1286,7 @@ export default function App() {
           });
         }
       } catch (err) {
-        console.error("Error fetching user profile:", err);
+        console.error('Error fetching user profile:', err);
       } finally {
         isFetchingProfile.current = false;
         setAuthResolved(true);
@@ -1156,7 +1312,7 @@ export default function App() {
         setCurrentUser((prev: any) => ({
           ...prev,
           frame_id: e.detail.avatar_frame_id,
-          avatar_frame_id: e.detail.avatar_frame_id, 
+          avatar_frame_id: e.detail.avatar_frame_id,
           avatar_url: e.detail.avatar_url
         }));
       } else {
@@ -1165,7 +1321,7 @@ export default function App() {
         }, 50);
       }
     };
-    
+
     const handleInstantLogout = () => {
       setCurrentUser(null);
       setUserTier('visitor');
@@ -1205,8 +1361,8 @@ export default function App() {
 
   // --- NATIVE 1-CLICK PWA INSTALL CONTROLLER ---
   useEffect(() => {
-    const isStandalone = 
-      window.matchMedia('(display-mode: standalone)').matches || 
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
       ('standalone' in navigator && Boolean((navigator as any).standalone)) ||
       document.referrer.includes('android-app://');
 
@@ -1215,7 +1371,7 @@ export default function App() {
       setIsAppInstalled(true);
       setShowInstallPrompt(false);
       setShowIosPrompt(false);
-      return; 
+      return;
     }
 
     if ('getInstalledRelatedApps' in navigator) {
@@ -1286,7 +1442,7 @@ export default function App() {
     window.addEventListener('beforeinstallprompt', handleBeforeInstall);
     window.addEventListener('pwa-install-ready', handlePwaReady);
 
-    return () => { 
+    return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
       window.removeEventListener('pwa-install-ready', handlePwaReady);
     };
@@ -1321,11 +1477,11 @@ export default function App() {
 
   const handleInstallClick = async () => {
     if (isIOSDevice) {
-      setShowIosPrompt(true); 
+      setShowIosPrompt(true);
       setShowInstallPrompt(false);
       return;
-    } 
-    
+    }
+
     const activePrompt = deferredPrompt || (window as any).deferredPrompt;
 
     if (activePrompt) {
@@ -1341,7 +1497,7 @@ export default function App() {
           (window as any).deferredPrompt = null;
         }
       } catch (err) {
-        console.error("Install prompt error:", err);
+        console.error('Install prompt error:', err);
       }
     } else {
       setDesktopShowHelp(prev => !prev);
@@ -1364,18 +1520,63 @@ export default function App() {
       setShowLogin(true);
       return;
     }
+    if (data.action === 'public-profile') {
+      const target = {
+        username: data.username ? String(data.username).trim() : null,
+        userId: data.userId ? String(data.userId).trim() : null
+      };
+      try {
+        sessionStorage.setItem('currentView', 'profile');
+        sessionStorage.setItem('viewedPublicProfile', JSON.stringify(target));
+        sessionStorage.removeItem('selectedSeries');
+      } catch {}
+      setViewedPublicProfile(target);
+      setCurrentView('profile');
+      return;
+    }
+    if (data.action === 'bingobook' || data.action === 'hype-haven') {
+      try {
+        sessionStorage.setItem('currentView', 'profile');
+        sessionStorage.removeItem('viewedPublicProfile');
+        sessionStorage.setItem('am_scroll_to_hype_haven', '1');
+        if (data.action === 'bingobook') {
+          sessionStorage.setItem('am_open_haven_tab', 'autographs');
+        }
+        sessionStorage.removeItem('selectedSeries');
+      } catch {}
+      setViewedPublicProfile(null);
+      setCurrentView('profile');
+      return;
+    }
+    if (data.action === 'discover') {
+      try {
+        sessionStorage.setItem('currentView', 'discover');
+        sessionStorage.removeItem('selectedSeries');
+        sessionStorage.removeItem('viewedPublicProfile');
+      } catch {}
+      if (window.location.pathname !== '/discover') {
+        window.history.pushState({ view: 'discover' }, '', '/discover');
+      }
+      setViewedPublicProfile(null);
+      setCurrentView('discover');
+      return;
+    }
     if (data.action && data.action !== 'series') {
       try {
         sessionStorage.setItem('currentView', data.action);
         sessionStorage.removeItem('selectedSeries');
+        sessionStorage.removeItem('viewedPublicProfile');
       } catch {}
+      setViewedPublicProfile(null);
       setCurrentView(data.action);
       return;
     }
     try {
       sessionStorage.setItem('currentView', 'series');
       sessionStorage.setItem('selectedSeries', JSON.stringify(data));
+      sessionStorage.removeItem('viewedPublicProfile');
     } catch {}
+    setViewedPublicProfile(null);
     setSelectedSeries(data);
     setCurrentView('series');
   }, []);
@@ -1512,7 +1713,7 @@ export default function App() {
             <h2 className="text-2xl font-black italic uppercase text-[#fe9a00] mb-2">New Password</h2>
             <p className="text-xs text-zinc-400 font-bold mb-6">Enter your new password below.</p>
             <input type="password" placeholder="New Password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full bg-black border border-zinc-700 text-white px-4 py-3 rounded-lg mb-4 focus:border-[#fe9a00] outline-none font-bold" />
-            <button onClick={async () => { const { error } = await supabase.auth.updateUser({ password: newPassword }); if (!error) { alert("Password updated successfully!"); setShowPasswordReset(false); setNewPassword(''); } else { alert(error.message); } }} className="w-full bg-[#fe9a00] text-black font-black uppercase tracking-widest py-3 rounded-lg hover:bg-white transition-colors shadow-[0_0_20px_rgba(254,154,0,0.3)] cursor-pointer">Save Password</button>
+            <button onClick={async () => { const { error } = await supabase.auth.updateUser({ password: newPassword }); if (!error) { alert('Password updated successfully!'); setShowPasswordReset(false); setNewPassword(''); } else { alert(error.message); } }} className="w-full bg-[#fe9a00] text-black font-black uppercase tracking-widest py-3 rounded-lg hover:bg-white transition-colors shadow-[0_0_20px_rgba(254,154,0,0.3)] cursor-pointer">Save Password</button>
           </div>
         </div>
       )}
@@ -1562,9 +1763,9 @@ export default function App() {
         <Suspense fallback={
           <div className="min-h-[100dvh] bg-transparent flex flex-col items-center justify-center gap-4 pb-20">
             <div className="relative flex items-center justify-center animate-hype-glow">
-              <img 
-                src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png" 
-                alt="Saturday AM Loading" 
+              <img
+                src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png"
+                alt="Saturday AM Loading"
                 className="w-24 h-24 sm:w-28 sm:h-28 object-contain"
                 style={{ filter: 'url(#hype-flame-color)' }}
               />
@@ -1609,14 +1810,33 @@ export default function App() {
                 </div>
               )
             )}
-            {currentView === 'profile' && (<UserProfile userTier={userTier} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} onLoginClick={() => setShowLogin(true)} onUpsell={handleTriggerUpsell} />)}
+            {currentView === 'profile' && (
+              <UserProfile
+                userTier={userTier}
+                viewedUsername={viewedPublicProfile?.username || null}
+                viewedUserId={viewedPublicProfile?.userId || null}
+                onBack={() => {
+                  setViewedPublicProfile(null);
+                  setCurrentView('home');
+                }}
+                onNavigate={handleNavigate}
+                onLoginClick={() => setShowLogin(true)}
+                onUpsell={handleTriggerUpsell}
+              />
+            )}
             {currentView === 'sub' && (<SubscriptionPage userTier={userTier} onBack={() => setCurrentView('home')} onLoginClick={() => setShowLogin(true)} onNavigate={handleNavigate} />)}
             {currentView === 'leaderboard' && (<Leaderboard userTier={userTier} currentUser={currentUser} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} />)}
             {currentView === 'settings' && (<SettingsPage userTier={userTier} onNavigate={handleNavigate} onLoginClick={() => setShowLogin(true)} onBack={() => setCurrentView('home')} onSignOut={() => { setCurrentView('home'); }} />)}
             {currentView === 'news' && (<AMNewsPage onBack={() => setCurrentView('home')} />)}
-            {currentView === 'bingobook' && (<BingoBook userTier={userTier} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} />)}
             {currentView === 'faves' && (<Favorites userTier={userTier} setActiveTab={setCurrentView} onNavigate={handleNavigate} />)}
             {currentView === 'browse' && (<Browse userTier={userTier} onNavigate={handleNavigate} />)}
+            {currentView === 'discover' && (
+              <GlobalMangaListView
+                userTier={userTier}
+                onNavigate={handleNavigate}
+                standaloneRoute={true}
+              />
+            )}
             {currentView === 'creators' && (<CreatorsPage userTier={userTier} currentUser={currentUser} onNavigate={handleNavigate} onLoginClick={() => setShowLogin(true)} />)}
             {currentView === 'creator-studio' && (<CreatorStudio currentUser={currentUser} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} />)}
             {currentView === 'shop' && (<Shop userTier={userTier} onBack={() => setCurrentView('home')} onNavigate={handleNavigate} />)}
@@ -1641,24 +1861,24 @@ export default function App() {
 
       {!['settings', 'admin', 'ad-studio', 'sub'].includes(currentView) && (
         <>
-          <FloatingPillNav 
-          currentView={currentView} 
-          onNavigate={handleNavigate} 
-          currentUser={currentUser} 
-          userTier={userTier}
-          onOpenFlexCard={() => setIsFlexCardOpen(true)}
-          onUpsell={handleTriggerUpsell}
-        />
+          <FloatingPillNav
+            currentView={currentView}
+            onNavigate={handleNavigate}
+            currentUser={currentUser}
+            userTier={userTier}
+            onOpenFlexCard={() => setIsFlexCardOpen(true)}
+            onUpsell={handleTriggerUpsell}
+          />
           <PrizeNotificationDot currentUser={currentUser} currentView={currentView} onNavigate={handleNavigate} />
         </>
       )}
 
       {!['admin', 'ad-studio', 'sub', 'settings', 'legal'].includes(currentView) && currentUser && userTier !== 'visitor' && (
-        <GlobalHypeTracker currentUser={currentUser} /> 
+        <GlobalHypeTracker currentUser={currentUser} />
       )}
 
       {!['home', 'settings', 'admin', 'ad-studio', 'sub', 'shop', 'legal'].includes(currentView) && (
-        <button 
+        <button
           onClick={() => setIsMenuOpen(true)}
           className="fixed top-4 sm:top-6 right-4 sm:right-6 z-[150] p-3 bg-black/60 backdrop-blur-md border border-zinc-800 rounded-full text-white hover:text-[#fe9a00] hover:border-[#fe9a00] shadow-lg transition-all group cursor-pointer"
           aria-label="Open Menu"
@@ -1681,14 +1901,14 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <button 
-                onClick={handleInstallClick} 
+              <button
+                onClick={handleInstallClick}
                 className="bg-[#fe9a00] hover:bg-white text-black px-3 py-1.5 rounded-lg font-black uppercase text-[9px] tracking-wider transition-all shadow-[0_0_10px_rgba(254,154,0,0.3)] cursor-pointer flex items-center gap-1"
               >
                 <Download className="w-3 h-3" /> Install
               </button>
-              <button 
-                onClick={dismissInstallPrompt} 
+              <button
+                onClick={dismissInstallPrompt}
                 className="p-1 text-zinc-500 hover:text-white transition-colors cursor-pointer"
                 title="Dismiss"
               >
@@ -1722,7 +1942,7 @@ export default function App() {
             </div>
             <button onClick={dismissIosPrompt} className="p-1.5 text-zinc-500 hover:text-white bg-zinc-900 rounded-full transition-colors cursor-pointer shrink-0"><X className="w-3.5 h-3.5" /></button>
           </div>
-          
+
           <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-3 flex flex-col gap-2">
             <p className="text-[11px] text-zinc-300 font-bold flex items-center gap-2"><span className="w-4 h-4 rounded-full bg-[#fe9a00] text-black flex items-center justify-center text-[9px] font-black shrink-0">1</span>Tap the <Share className="w-3.5 h-3.5 text-[#fe9a00] mx-0.5 shrink-0" /> icon in your Safari menu bar</p>
             <p className="text-[11px] text-zinc-300 font-bold flex items-center gap-2"><span className="w-4 h-4 rounded-full bg-[#fe9a00] text-black flex items-center justify-center text-[9px] font-black shrink-0">2</span>Scroll down and select <strong className="text-white">"Add to Home Screen"</strong></p>
@@ -1730,7 +1950,7 @@ export default function App() {
         </div>
       )}
 
-      <GlobalPrivacyConsentBanner onOpenLegal={() => setCurrentView("legal")} />
+      <GlobalPrivacyConsentBanner onOpenLegal={() => setCurrentView('legal')} />
       <ScrollToTopButton />
     </HypeEconomyProvider>
   );

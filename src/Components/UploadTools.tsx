@@ -66,6 +66,125 @@ const uploadToSupabase = async (file: any, folderPath: any) => {
   }
 };
 
+export interface ExtractedUploadFile {
+  file: File;
+  relativePath: string;
+}
+
+const isIgnoredSystemPath = (path: string): boolean => {
+  const lower = path.toLowerCase();
+  return (
+    lower.includes('__macosx/') ||
+    lower.endsWith('/.ds_store') ||
+    lower === '.ds_store' ||
+    lower.endsWith('/thumbs.db') ||
+    lower === 'thumbs.db' ||
+    lower.endsWith('/desktop.ini') ||
+    lower === 'desktop.ini'
+  );
+};
+
+const readAllDirectoryEntries = async (dirReader: any): Promise<any[]> => {
+  const allEntries: any[] = [];
+  while (true) {
+    const batch: any[] = await new Promise((resolve, reject) => {
+      try {
+        dirReader.readEntries(
+          (entries: any[]) => resolve(entries || []),
+          (err: any) => reject(err)
+        );
+      } catch (err) {
+        reject(err);
+      }
+    });
+    if (!batch || batch.length === 0) break;
+    allEntries.push(...batch);
+  }
+  return allEntries;
+};
+
+const traverseFileEntry = async (
+  entry: any,
+  prefix = ''
+): Promise<ExtractedUploadFile[]> => {
+  if (!entry) return [];
+  if (entry.isFile) {
+    const file: File | null = await new Promise(resolve => {
+      try {
+        entry.file(
+          (f: File) => resolve(f),
+          () => resolve(null)
+        );
+      } catch {
+        resolve(null);
+      }
+    });
+    if (!file) return [];
+    const relativePath = prefix ? `${prefix}/${file.name}` : file.name;
+    if (isIgnoredSystemPath(relativePath)) return [];
+    return [{ file, relativePath }];
+  }
+  if (entry.isDirectory) {
+    const reader = entry.createReader?.();
+    if (!reader) return [];
+    let children: any[] = [];
+    try {
+      children = await readAllDirectoryEntries(reader);
+    } catch {
+      return [];
+    }
+    const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const nested = await Promise.all(children.map(child => traverseFileEntry(child, nextPrefix)));
+    return nested.flat();
+  }
+  return [];
+};
+
+export const extractDroppedFilesRecursive = async (
+  dataTransfer: DataTransfer
+): Promise<ExtractedUploadFile[]> => {
+  // Capture entries synchronously before yielding to any await (DataTransferItemList clears after event tick)
+  const items = Array.from(dataTransfer.items || []);
+  const entries = items
+    .map(item => (item as any).webkitGetAsEntry?.())
+    .filter(Boolean);
+
+  if (entries.length > 0) {
+    const collected = await Promise.all(entries.map(entry => traverseFileEntry(entry, '')));
+    const flat = collected.flat();
+    if (flat.length > 0) return flat;
+  }
+
+  return Array.from(dataTransfer.files || [])
+    .map(file => ({
+      file,
+      relativePath: (file as any).webkitRelativePath || file.name
+    }))
+    .filter(item => !isIgnoredSystemPath(item.relativePath));
+};
+
+export const wrapFileListWithPaths = (
+  fileList: FileList | File[] | null
+): ExtractedUploadFile[] => {
+  if (!fileList) return [];
+  return Array.from(fileList)
+    .map(file => ({
+      file,
+      relativePath: (file as any).webkitRelativePath || file.name
+    }))
+    .filter(item => !isIgnoredSystemPath(item.relativePath));
+};
+
+export const uploadOptimizedAsset = async (
+  file: File,
+  folderPath = 'misc',
+  maxDimension = 1400
+): Promise<string> => {
+  const optimizedFile = await compressImage(file, maxDimension);
+  const url = await uploadToSupabase(optimizedFile, folderPath);
+  return url || '';
+};
+
 export const Dropzone = ({
   label,
   subtext,

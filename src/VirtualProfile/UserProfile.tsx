@@ -15,14 +15,28 @@ import {
   RefreshCw,
   Key,
   Heart,
-  ShoppingBag
+  ShoppingBag,
+  Share2,
+  Gift
 } from 'lucide-react';
 import { supabase, trackTelemetry } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
 import { APP_ICONS } from '../appIcons';
 import { GlobalFlexCard } from '../Components/GlobalFlexCard';
+import { ShareModal } from '../Components/ShareModal';
+import { LikeButton } from '../Components/LikeButton';
+import {
+  FeatureTutorialModal,
+  TutorialHelpButton,
+  TUTORIAL_IDS,
+  DEFAULT_HYPE_HAVEN_SLIDES
+} from '../Components/FeatureTutorialModal';
 import { WinnerPrizeClaimBanner } from './WinnerPrizeClaimBanner';
+import { HypeBoxProfileBanner } from './HypeBoxProfileBanner';
+import { HypeHavenBinder } from './HypeHavenBinder';
+import { CardSkinRolodexSection } from './CardSkinRolodexSection';
 import { isDefaultBuiltInSkin, isFreeStoreSkin } from '../MainViews/InAppStoreSection';
+import { RenderFrameAnimations } from '../AmCommandCenter/FrameMaker';
 
 const fullIconUrl =
   'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/AM%20Hype%20icon%20full.png';
@@ -56,6 +70,8 @@ const EXCLUDED_LEADERBOARD_ROLES = new Set([
   'admin',
   'moderator'
 ]);
+
+const PROMO_JAN5_2027_CUTOFF_MS = Date.parse('2027-01-06T04:59:59Z'); // Jan 5, 2027 11:59 PM EST
 
 const isNewItem = (createdAt: string | undefined) => {
   if (!createdAt) return false;
@@ -175,169 +191,38 @@ const getFandomTier = (
   return { currentTier, nextTier, progressPercent };
 };
 
-const RenderFrameAnimations = ({ anim, color }: { anim: string; color: string }) => {
-  if (!anim || anim === 'none') return null;
-  return (
-    <>
-      {anim === 'orbit' && (
-        <div
-          className="absolute rounded-full border-2 border-transparent pointer-events-none animate-[spin_3s_linear_infinite]"
-          style={{
-            width: '130%',
-            height: '130%',
-            borderTopColor: color,
-            borderRightColor: color
-          }}
-        />
-      )}
-      {anim === 'pulse' && (
-        <div
-          className="absolute rounded-full pointer-events-none animate-ping opacity-20"
-          style={{ width: '100%', height: '100%', backgroundColor: color }}
-        />
-      )}
-      {anim === 'spin' && (
-        <div
-          className="absolute rounded-full pointer-events-none animate-[spin_4s_linear_infinite]"
-          style={{ width: '115%', height: '115%', border: `2px dashed ${color}` }}
-        />
-      )}
-      {anim === 'aura-burst' && (
-        <>
-          <div
-            className="absolute rounded-full border-[3px] opacity-60 animate-[ping_0.8s_ease-out_infinite]"
-            style={{ width: '120%', height: '120%', borderColor: color }}
-          />
-          <div
-            className="absolute rounded-full border-[6px] blur-[2px] animate-[pulse_1s_ease-in-out_infinite]"
-            style={{ width: '130%', height: '130%', borderColor: color }}
-          />
-        </>
-      )}
-      {anim === 'evil-aura' && (
-        <>
-          <div
-            className="absolute rounded-full border-[8px] blur-md animate-[spin_3s_linear_infinite_reverse] opacity-70"
-            style={{
-              width: '140%',
-              height: '140%',
-              borderColor: color,
-              borderTopColor: 'transparent'
-            }}
-          />
-          <div
-            className="absolute rounded-full border-[4px] blur-sm animate-[pulse_2s_ease-in-out_infinite] opacity-80"
-            style={{
-              width: '120%',
-              height: '120%',
-              borderColor: '#000000',
-              borderBottomColor: color
-            }}
-          />
-        </>
-      )}
-      {anim === 'blade-slash' && (
-        <div
-          className="absolute rounded-full border-transparent animate-[spin_0.5s_cubic-bezier(0.1,0.8,0.1,1)_infinite]"
-          style={{
-            width: '150%',
-            height: '150%',
-            borderTopColor: color,
-            borderRightColor: '#ffffff',
-            borderWidth: '2px 0 0 0'
-          }}
-        />
-      )}
-      {anim === 'chakra' && (
-        <>
-          <div
-            className="absolute rounded-full border-transparent animate-[spin_1.5s_linear_infinite]"
-            style={{
-              width: '120%',
-              height: '120%',
-              borderTopColor: color,
-              borderBottomColor: color,
-              borderWidth: '4px',
-              filter: 'blur(2px)'
-            }}
-          />
-          <div
-            className="absolute rounded-full border-transparent animate-[spin_1s_linear_infinite_reverse]"
-            style={{
-              width: '135%',
-              height: '135%',
-              borderLeftColor: color,
-              borderRightColor: color,
-              borderWidth: '2px',
-              borderStyle: 'dashed'
-            }}
-          />
-        </>
-      )}
-      {anim === 'spirit-bomb' && (
-        <div
-          className="absolute rounded-full bg-white/20 animate-[pulse_2s_ease-in-out_infinite]"
-          style={{
-            width: '150%',
-            height: '150%',
-            boxShadow: `0 0 20px 5px ${color}, inset 0 0 15px 5px ${color}`,
-            filter: 'blur(4px)'
-          }}
-        />
-      )}
-      {anim === 'limit-breaker' && (
-        <>
-          <div
-            className="absolute rounded-full border-transparent animate-[spin_0.5s_linear_infinite]"
-            style={{
-              width: '140%',
-              height: '140%',
-              borderTopColor: color,
-              borderBottomColor: color,
-              borderStyle: 'dashed',
-              borderWidth: '4px',
-              filter: `drop-shadow(0 0 10px ${color})`
-            }}
-          />
-          <div
-            className="absolute rounded-full animate-[ping_1s_ease-out_infinite] opacity-40"
-            style={{ width: '110%', height: '110%', backgroundColor: color }}
-          />
-        </>
-      )}
-      {anim === 'hollow' && (
-        <div
-          className="absolute rounded-full border-transparent animate-[spin_2s_linear_infinite_reverse]"
-          style={{
-            width: '125%',
-            height: '125%',
-            borderTopColor: color,
-            borderBottomColor: '#000000',
-            borderWidth: '6px',
-            borderStyle: 'dotted',
-            filter: `drop-shadow(0 0 5px ${color})`
-          }}
-        />
-      )}
-    </>
-  );
-};
-
-export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any) => {
+export const UserProfile = ({
+  onBack,
+  onNavigate,
+  onLoginClick,
+  onUpsell,
+  viewedUsername,
+  viewedUserId
+}: any) => {
   const { seriesList = [], vaultAvatars = [], cardSkins = [], vaultFrames = [] } = useSeriesData();
 
   const [showFlexCard, setShowFlexCard] = useState(false);
+  const [showProfileShareModal, setShowProfileShareModal] = useState(false);
+  const [forceHavenTutorial, setForceHavenTutorial] = useState(false);
+  const [authViewerId, setAuthViewerId] = useState<string | null>(null);
+  const [ownerReferralCode, setOwnerReferralCode] = useState<string>('');
+
   const [isEditing, setIsEditing] = useState(false);
   const [activeTab, setActiveTab] = useState('faves');
   const [selectingSlot, setSelectingSlot] = useState<number | null>(null);
   const [isSubscriber, setIsSubscriber] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isReadOnlyViewer, setIsReadOnlyViewer] = useState(false);
+  const [resolvedTargetUserId, setResolvedTargetUserId] = useState<string | null>(null);
+  const [havenBgUrl, setHavenBgUrl] = useState<string>('');
   const [upsellConfig, setUpsellConfig] = useState<{ title: string; message: string } | null>(null);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
+  const [toastMessage, setToastMessage] = useState('Loadout Saved!');
   const [errorToast, setErrorToast] = useState('');
   const [timeLeft, setTimeLeft] = useState('');
 
-  // Resolve the Saturday White default skin URL from cardSkins
+  const isStarterPromoActive = Date.now() <= PROMO_JAN5_2027_CUTOFF_MS;
+
   const saturdayWhiteDefaultUrl = useMemo(() => {
     const whiteSkin = cardSkins.find(
       (sk: any) =>
@@ -355,7 +240,8 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
       frameId: '',
       topFive: [null, null, null, null, null] as (string | null)[],
       unlockedSkins: [] as string[],
-      unlockedAvatars: [] as string[]
+      unlockedAvatars: [] as string[],
+      unlockedFrames: [] as string[]
     }
   );
   const [tempProfile, setTempProfile] = useState({ ...userProfile });
@@ -372,14 +258,15 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
     }
   );
 
-  const [unlockedHunts, setUnlockedHunts] = useState(0);
-  const [totalHunts, setTotalHunts] = useState(11);
   const [starterAvatarUrls, setStarterAvatarUrls] = useState<Set<string> | null>(null);
-  const [storeLockedAvatarUrls, setStoreLockedAvatarUrls] = useState<Set<string>>(new Set());
+  const [plusPerkAvatarUrls, setPlusPerkAvatarUrls] = useState<Set<string>>(new Set());
+  const [exclusiveLockedAvatarUrls, setExclusiveLockedAvatarUrls] = useState<Set<string>>(
+    new Set()
+  );
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, []);
+  }, [viewedUsername, viewedUserId]);
 
   useEffect(() => {
     const calculateTimeUntilSaturday = () => {
@@ -409,6 +296,10 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
       memProfileStats = null;
       memUserProfile = null;
       setIsLoggedIn(false);
+      setAuthViewerId(null);
+      setOwnerReferralCode('');
+      setResolvedTargetUserId(null);
+      setHavenBgUrl('');
       setUserProfile({
         username: 'Reader',
         avatarUrl: '',
@@ -416,7 +307,8 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
         frameId: '',
         topFive: [null, null, null, null, null],
         unlockedSkins: [],
-        unlockedAvatars: []
+        unlockedAvatars: [],
+        unlockedFrames: []
       });
       setProfileStats({
         total_hypes: 0,
@@ -435,35 +327,38 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
   }, [saturdayWhiteDefaultUrl]);
 
   const fetchUserStats = useCallback(async () => {
-    const savedHunts = JSON.parse(localStorage.getItem('am_bingo_hunts') || '[]');
-    setUnlockedHunts(savedHunts.length);
-    const savedTotal = localStorage.getItem('am_bingo_total');
-    if (savedTotal) setTotalHunts(parseInt(savedTotal));
-
+    // Only check ACTIVE Collector Bundles (ignores hidden drafts so drafts don't lock Free Starters!)
     const [storeProdsRes, themedBundlesRes, prizeSettingsRes, dbAvatarsMetaRes] =
       await Promise.all([
-        supabase.from('in_app_store_products').select('avatar_urls'),
-        supabase.from('themed_annual_bundles').select('avatar_urls'),
+        supabase
+          .from('in_app_store_products')
+          .select('avatar_urls')
+          .eq('is_active', true)
+          .eq('product_type', 'bundle'),
+        supabase
+          .from('themed_annual_bundles')
+          .select('avatar_urls')
+          .eq('is_active', true),
         supabase
           .from('app_settings')
           .select('leaderboard_prizes_config')
           .eq('id', 1)
           .maybeSingle(),
-        supabase.from('avatars').select('id, name, image_url, is_free_starter, created_at')
+        supabase.from('avatars').select('id, name, image_url, tier, is_free_starter, created_at')
       ]);
 
-    const lockedUrls = new Set<string>();
+    const activeBundleAvatarUrls = new Set<string>();
     (storeProdsRes.data || []).forEach((row: any) => {
       if (Array.isArray(row.avatar_urls)) {
-        row.avatar_urls.filter(Boolean).forEach((u: string) => lockedUrls.add(String(u)));
+        row.avatar_urls.filter(Boolean).forEach((u: string) => activeBundleAvatarUrls.add(String(u)));
       }
     });
     (themedBundlesRes.data || []).forEach((row: any) => {
       if (Array.isArray(row.avatar_urls)) {
-        row.avatar_urls.filter(Boolean).forEach((u: string) => lockedUrls.add(String(u)));
+        row.avatar_urls.filter(Boolean).forEach((u: string) => activeBundleAvatarUrls.add(String(u)));
       }
     });
-    // Only check active tier prizeItems (never pastWinnersHistory, which has starter avatars!)
+
     const rawPrizeCfg = prizeSettingsRes.data?.leaderboard_prizes_config || {};
     const activeTierPrizeStr = JSON.stringify({
       tiers: rawPrizeCfg.tiers || [],
@@ -472,46 +367,98 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
     });
 
     let computedStarterSet: Set<string> | null = null;
+    const computedPlusSet = new Set<string>();
+    const computedExclusiveSet = new Set<string>(Array.from(activeBundleAvatarUrls));
+
     if (Array.isArray(dbAvatarsMetaRes.data) && dbAvatarsMetaRes.data.length > 0) {
       const hasStarterCol = dbAvatarsMetaRes.data.some(
         (r: any) => typeof r.is_free_starter === 'boolean'
       );
       computedStarterSet = new Set<string>();
+
       dbAvatarsMetaRes.data.forEach((r: any) => {
-        const url = String(r.image_url || '');
+        const url = String(r.image_url || '').trim();
         if (!url) return;
-        // Store/Bundle items stay locked unless explicitly owned
-        if (lockedUrls.has(url)) return;
-        // Explicit `is_free_starter === true` ALWAYS unlocks for both Free & PLUS users!
-        if (hasStarterCol) {
-          if (r.is_free_starter === true) {
+
+        const rawTier = String(r.tier || '').trim().toLowerCase();
+        if (r.is_free_starter === true || rawTier === 'free') {
+          if (!activeBundleAvatarUrls.has(url)) {
             computedStarterSet!.add(url);
-          } else {
-            lockedUrls.add(url);
+            computedExclusiveSet.delete(url);
           }
           return;
         }
+        if (rawTier === 'premium' || rawTier === 'plus') {
+          computedPlusSet.add(url);
+          return;
+        }
+        if (hasStarterCol) {
+          computedExclusiveSet.add(url);
+          return;
+        }
         if (activeTierPrizeStr.includes(url) || isNewItem(r.created_at)) {
-          lockedUrls.add(url);
+          computedExclusiveSet.add(url);
         } else {
           computedStarterSet!.add(url);
         }
       });
     }
-    setStoreLockedAvatarUrls(lockedUrls);
+
+    setExclusiveLockedAvatarUrls(computedExclusiveSet);
+    setPlusPerkAvatarUrls(computedPlusSet);
     setStarterAvatarUrls(computedStarterSet);
 
     const {
       data: { user }
     } = await supabase.auth.getUser();
 
-    if (user) {
-      setIsLoggedIn(true);
-      const fallbackName = user.user_metadata?.username || 'Reader';
-      const cleanEmail = String(user.email || '').trim().toLowerCase();
+    setIsLoggedIn(Boolean(user));
+    setAuthViewerId(user?.id || null);
+
+    let targetProfileData: any = null;
+    let viewingSomeoneElse = false;
+
+    if (viewedUserId || viewedUsername) {
+      const query = supabase.from('profiles').select('*');
+      const { data: pubProf } = viewedUserId
+        ? await query.eq('id', viewedUserId).maybeSingle()
+        : await query.ilike('username', String(viewedUsername).trim()).maybeSingle();
+
+      if (pubProf) {
+        targetProfileData = pubProf;
+        viewingSomeoneElse = !user || String(user.id) !== String(pubProf.id);
+      }
+    }
+
+    if (!targetProfileData && user) {
+      const { data: ownProf } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('id', user.id)
+        .maybeSingle();
+      targetProfileData = ownProf;
+      viewingSomeoneElse = false;
+    }
+
+    setIsReadOnlyViewer(viewingSomeoneElse);
+
+    if (targetProfileData) {
+      const targetUid = String(targetProfileData.id);
+      setResolvedTargetUserId(targetUid);
+      setHavenBgUrl(targetProfileData.hype_haven_bg_url || '');
+      setOwnerReferralCode(
+        targetProfileData.referral_code || targetProfileData.vip_code || ''
+      );
+
+      const fallbackName =
+        targetProfileData.username || user?.user_metadata?.username || 'Reader';
+      const cleanEmail = String(
+        (!viewingSomeoneElse ? user?.email : targetProfileData.email) || ''
+      )
+        .trim()
+        .toLowerCase();
 
       const [
-        profileRes,
         allProfilesMetaRes,
         hypesCountRes,
         reactsCountRes,
@@ -523,243 +470,209 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
         characterLikesCountRes,
         creatorLikesCountRes
       ] = await Promise.all([
-        supabase.from('profiles').select('*').eq('id', user.id).maybeSingle(),
         supabase
           .from('profiles')
           .select('id, username, role, is_admin, email, linked_creator_name, fandom_score'),
         supabase
           .from('hypes')
           .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id)
+          .eq('user_id', targetUid)
           .neq('target_type', 'comment'),
         supabase
           .from('page_reacts')
           .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id),
+          .eq('user_id', targetUid),
         supabase
           .from('series_comments')
           .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id),
+          .eq('user_id', targetUid),
         supabase
           .from('completed_reads')
           .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id),
+          .eq('user_id', targetUid),
         supabase
           .from('reading_history')
           .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id),
+          .eq('user_id', targetUid),
         supabase
           .from('series_likes')
           .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id),
+          .eq('user_id', targetUid),
         supabase
           .from('chapter_likes')
           .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id),
+          .eq('user_id', targetUid),
         supabase
           .from('character_likes')
           .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id),
+          .eq('user_id', targetUid),
         supabase
           .from('creator_likes')
           .select('*', { count: 'exact', head: true })
-          .eq('user_id', user.id)
+          .eq('user_id', targetUid)
       ]);
 
-      const data = profileRes.data;
-      if (data) {
-        const myScore = Number(data.fandom_score || 0);
-        const allProfiles = allProfilesMetaRes.data || [];
-        const myRole = String(data.role || 'reader').trim().toLowerCase();
-        const myUname = String(data.username || '').trim().toLowerCase();
-        const isCurrentUserStaffOrCreator =
-          Boolean(data.is_admin) ||
-          EXCLUDED_LEADERBOARD_ROLES.has(myRole) ||
-          EXCLUDED_STAFF_ADMIN_EMAILS.has(cleanEmail) ||
-          myUname.includes('test') ||
-          cleanEmail.includes('test') ||
-          [
-            'sano2026',
-            'freemium3000',
-            'freeaccount3000',
-            'rayme3000',
-            'fred@saturday.a',
-            'fredtest1',
-            'fred_test_2',
-            'billsup2000'
-          ].includes(myUname) ||
-          Boolean(String(data.linked_creator_name || '').trim());
+      const data = targetProfileData;
+      const myScore = Number(data.fandom_score || 0);
+      const allProfiles = allProfilesMetaRes.data || [];
+      const myRole = String(data.role || 'reader').trim().toLowerCase();
+      const myUname = String(data.username || '').trim().toLowerCase();
+      const isCurrentUserStaffOrCreator =
+        Boolean(data.is_admin) ||
+        EXCLUDED_LEADERBOARD_ROLES.has(myRole) ||
+        EXCLUDED_STAFF_ADMIN_EMAILS.has(cleanEmail) ||
+        myUname.includes('test') ||
+        cleanEmail.includes('test') ||
+        [
+          'sano2026',
+          'freemium3000',
+          'freeaccount3000',
+          'rayme3000',
+          'fred@saturday.a',
+          'fredtest1',
+          'fred_test_2',
+          'billsup2000'
+        ].includes(myUname) ||
+        Boolean(String(data.linked_creator_name || '').trim());
 
-        let myRank: string | number = '---';
-        if (isCurrentUserStaffOrCreator) {
-          myRank = 'CREW';
-        } else {
-          const higherUniqueNames = new Set<string>();
-          allProfiles.forEach((p: any) => {
-            if (String(p.id) === String(user.id)) return;
-            const r = String(p.role || 'reader').trim().toLowerCase();
-            const em = String(p.email || '').trim().toLowerCase();
-            const uname = String(p.username || '').trim().toLowerCase();
-            const isExcluded =
-              Boolean(p.is_admin) ||
-              EXCLUDED_LEADERBOARD_ROLES.has(r) ||
-              EXCLUDED_STAFF_ADMIN_EMAILS.has(em) ||
-              uname.includes('test') ||
-              em.includes('test') ||
-              !uname ||
-              [
-                'saturday fan',
-                'unnamed reader',
-                'reader',
-                'sano2026',
-                'freemium3000',
-                'freeaccount3000',
-                'rayme3000',
-                'fred@saturday.a',
-                'fredtest1',
-                'fred_test_2',
-                'billsup2000'
-              ].includes(uname) ||
-              Boolean(String(p.linked_creator_name || '').trim());
-            if (isExcluded) return;
-            if (Number(p.fandom_score || 0) > myScore) {
-              higherUniqueNames.add(uname);
-            }
-          });
-          myRank = higherUniqueNames.size + 1;
-        }
+      let myRank: string | number = '---';
+      if (isCurrentUserStaffOrCreator) {
+        myRank = 'CREW';
+      } else {
+        const higherUniqueNames = new Set<string>();
+        allProfiles.forEach((p: any) => {
+          if (String(p.id) === targetUid) return;
+          const r = String(p.role || 'reader').trim().toLowerCase();
+          const em = String(p.email || '').trim().toLowerCase();
+          const uname = String(p.username || '').trim().toLowerCase();
+          const isExcluded =
+            Boolean(p.is_admin) ||
+            EXCLUDED_LEADERBOARD_ROLES.has(r) ||
+            EXCLUDED_STAFF_ADMIN_EMAILS.has(em) ||
+            uname.includes('test') ||
+            em.includes('test') ||
+            !uname ||
+            [
+              'saturday fan',
+              'unnamed reader',
+              'reader',
+              'sano2026',
+              'freemium3000',
+              'freeaccount3000',
+              'rayme3000',
+              'fred@saturday.a',
+              'fredtest1',
+              'fred_test_2',
+              'billsup2000'
+            ].includes(uname) ||
+            Boolean(String(p.linked_creator_name || '').trim());
+          if (isExcluded) return;
+          if (Number(p.fandom_score || 0) > myScore) {
+            higherUniqueNames.add(uname);
+          }
+        });
+        myRank = higherUniqueNames.size + 1;
+      }
 
-        const isUserPremium = Boolean(data.is_premium);
-        const userHypesLeft =
-          data.super_hypes_left ?? data.hypes_remaining ?? (isUserPremium ? 3 : 1);
-        const userVaultedHypes = Number(data.vaulted_hypes || 0);
+      const isUserPremium = Boolean(data.is_premium);
+      const userHypesLeft =
+        data.super_hypes_left ?? data.hypes_remaining ?? (isUserPremium ? 3 : 1);
+      const userVaultedHypes = Number(data.vaulted_hypes || 0);
 
-        const verifiedTotalHypes = Math.max(
-          Number(data.total_hypes || 0),
-          Number(hypesCountRes.count || 0)
-        );
-        const verifiedTotalLikes =
-          Number(seriesLikesCountRes.count || 0) +
-          Number(chapterLikesCountRes.count || 0) +
-          Number(characterLikesCountRes.count || 0) +
-          Number(creatorLikesCountRes.count || 0);
-        const verifiedSmartComments = Math.max(
-          Number(data.quick_reacts || 0),
-          Number(reactsCountRes.count || 0) + Number(commentsCountRes.count || 0)
-        );
-        const verifiedChaptersRead = Math.max(
-          Number(data.chapters_read || 0),
-          Number(completedReadsCountRes.count || 0),
-          Number(historyReadsCountRes.count || 0)
-        );
+      const verifiedTotalHypes = Math.max(
+        Number(data.total_hypes || 0),
+        Number(hypesCountRes.count || 0)
+      );
+      const verifiedTotalLikes =
+        Number(seriesLikesCountRes.count || 0) +
+        Number(chapterLikesCountRes.count || 0) +
+        Number(characterLikesCountRes.count || 0) +
+        Number(creatorLikesCountRes.count || 0);
+      const verifiedSmartComments = Math.max(
+        Number(data.quick_reacts || 0),
+        Number(reactsCountRes.count || 0) + Number(commentsCountRes.count || 0)
+      );
+      const verifiedChaptersRead = Math.max(
+        Number(data.chapters_read || 0),
+        Number(completedReadsCountRes.count || 0),
+        Number(historyReadsCountRes.count || 0)
+      );
 
-        const newStats = {
-          total_hypes: verifiedTotalHypes,
-          total_likes: verifiedTotalLikes,
-          quick_reacts: verifiedSmartComments,
-          chapters_read: verifiedChaptersRead,
-          rank: String(myRank),
-          score: myScore,
-          hypes_remaining: userHypesLeft,
-          vaulted_hypes: userVaultedHypes
-        };
-        setProfileStats(newStats);
-        memProfileStats = newStats;
+      const newStats = {
+        total_hypes: verifiedTotalHypes,
+        total_likes: verifiedTotalLikes,
+        quick_reacts: verifiedSmartComments,
+        chapters_read: verifiedChaptersRead,
+        rank: String(myRank),
+        score: myScore,
+        hypes_remaining: userHypesLeft,
+        vaulted_hypes: userVaultedHypes
+      };
+      setProfileStats(newStats);
+      if (!viewingSomeoneElse) memProfileStats = newStats;
 
-        setIsSubscriber(isUserPremium);
+      setIsSubscriber(isUserPremium);
 
-        let rawTopFive = (data.top_five || []).map((item: any) =>
-          item === 'null' || !item ? null : item
-        );
-        while (rawTopFive.length < 5) {
-          rawTopFive.push(null);
-        }
-        rawTopFive = rawTopFive.slice(0, 5);
+      let rawTopFive = (data.top_five || []).map((item: any) =>
+        item === 'null' || !item ? null : item
+      );
+      while (rawTopFive.length < 5) {
+        rawTopFive.push(null);
+      }
+      rawTopFive = rawTopFive.slice(0, 5);
 
-        // STRICT PER-USER UNLOCKED SKINS
-        const dbUnlockedSkins: string[] = Array.isArray(data.unlocked_skins)
-          ? data.unlocked_skins.map(String)
-          : [];
-        let userScopedLocalSkins: string[] = [];
+      const dbUnlockedSkins: string[] = Array.isArray(data.unlocked_skins)
+        ? data.unlocked_skins.map(String)
+        : [];
+      let userScopedLocalSkins: string[] = [];
+      if (!viewingSomeoneElse) {
         try {
           userScopedLocalSkins = JSON.parse(
-            localStorage.getItem(`am_unlocked_skins_${user.id}`) || '[]'
+            localStorage.getItem(`am_unlocked_skins_${targetUid}`) || '[]'
           ).map(String);
-        } catch {
-          // ignore
-        }
-        const mergedUnlockedSkins = Array.from(
-          new Set([...dbUnlockedSkins, ...userScopedLocalSkins].filter(Boolean))
-        );
-
-        // Default to Saturday White until the user chooses another unlocked card skin
-        let verifiedCardSkin = data.card_skin || saturdayWhiteDefaultUrl;
-        if (verifiedCardSkin && cardSkins.length > 0) {
-          const matchedSkinObj = cardSkins.find((sk: any) => sk.image_url === verifiedCardSkin);
-          const isDefault = matchedSkinObj ? isDefaultBuiltInSkin(matchedSkinObj) : false;
-          const isOwned =
-            isDefault ||
-            mergedUnlockedSkins.includes(String(verifiedCardSkin)) ||
-            (matchedSkinObj && mergedUnlockedSkins.includes(String(matchedSkinObj.id)));
-
-          if (!isOwned) {
-            verifiedCardSkin = saturdayWhiteDefaultUrl;
-            // Sync the fallback default back to the user's profile row so GlobalFlexCard shows Saturday White immediately
-            if (saturdayWhiteDefaultUrl && data.card_skin !== saturdayWhiteDefaultUrl) {
-              supabase
-                .from('profiles')
-                .update({ card_skin: saturdayWhiteDefaultUrl })
-                .eq('id', user.id)
-                .then(() => {});
-            }
-          }
-        } else if (!data.card_skin && saturdayWhiteDefaultUrl) {
-          verifiedCardSkin = saturdayWhiteDefaultUrl;
-          supabase
-            .from('profiles')
-            .update({ card_skin: saturdayWhiteDefaultUrl })
-            .eq('id', user.id)
-            .then(() => {});
-        }
-
-        const dbUnlockedAvatars: string[] = Array.isArray(data.unlocked_avatars)
-          ? data.unlocked_avatars.map(String).filter(Boolean)
-          : [];
-
-        let verifiedAvatarUrl = data.avatar_url || '';
-        if (verifiedAvatarUrl && lockedUrls.has(verifiedAvatarUrl)) {
-          const matchedAvObj = vaultAvatars.find(
-            (av: any) => av.image_url === verifiedAvatarUrl
-          );
-          const ownsEquippedAvatar =
-            dbUnlockedAvatars.includes(String(verifiedAvatarUrl)) ||
-            (matchedAvObj && dbUnlockedAvatars.includes(String(matchedAvObj.id)));
-
-          if (!ownsEquippedAvatar) {
-            verifiedAvatarUrl = '';
-            supabase
-              .from('profiles')
-              .update({ avatar_url: null })
-              .eq('id', user.id)
-              .then(() => {});
-          }
-        }
-
-        const loadedProfile = {
-          username: data.username || fallbackName,
-          topFive: rawTopFive,
-          cardSkin: verifiedCardSkin,
-          avatarUrl: verifiedAvatarUrl,
-          frameId: data.avatar_frame_id || '',
-          unlockedSkins: mergedUnlockedSkins,
-          unlockedAvatars: dbUnlockedAvatars
-        };
-        setUserProfile(loadedProfile);
-        setTempProfile(loadedProfile);
-        memUserProfile = loadedProfile;
+        } catch {}
       }
+      const mergedUnlockedSkins = Array.from(
+        new Set([...dbUnlockedSkins, ...userScopedLocalSkins].filter(Boolean))
+      );
+
+      let verifiedCardSkin = data.card_skin || saturdayWhiteDefaultUrl;
+      if (!viewingSomeoneElse && !data.card_skin && saturdayWhiteDefaultUrl) {
+        verifiedCardSkin = saturdayWhiteDefaultUrl;
+        supabase
+          .from('profiles')
+          .update({ card_skin: saturdayWhiteDefaultUrl })
+          .eq('id', targetUid)
+          .then(() => {});
+      }
+
+      // NON-DESTRUCTIVE AVATAR & FRAME PRESERVATION:
+      // Never auto-wipe an equipped avatar_url or avatar_frame_id from a live user's profile!
+      const dbUnlockedAvatars: string[] = Array.isArray(data.unlocked_avatars)
+        ? data.unlocked_avatars.map(String).filter(Boolean)
+        : [];
+      const dbUnlockedFrames: string[] = Array.isArray(data.unlocked_frames)
+        ? data.unlocked_frames.map(String).filter(Boolean)
+        : [];
+      const verifiedAvatarUrl = data.avatar_url || '';
+
+      const loadedProfile = {
+        username: data.username || fallbackName,
+        topFive: rawTopFive,
+        cardSkin: verifiedCardSkin,
+        avatarUrl: verifiedAvatarUrl,
+        frameId: data.avatar_frame_id || '',
+        unlockedSkins: mergedUnlockedSkins,
+        unlockedAvatars: dbUnlockedAvatars,
+        unlockedFrames: dbUnlockedFrames
+      };
+      setUserProfile(loadedProfile);
+      setTempProfile(loadedProfile);
+      if (!viewingSomeoneElse) memUserProfile = loadedProfile;
     } else {
-      setIsLoggedIn(false);
+      setResolvedTargetUserId(null);
+      setHavenBgUrl('');
+      setOwnerReferralCode('');
       setUserProfile({
         username: 'Reader',
         avatarUrl: '',
@@ -767,10 +680,11 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
         frameId: '',
         topFive: [null, null, null, null, null],
         unlockedSkins: [],
-        unlockedAvatars: []
+        unlockedAvatars: [],
+        unlockedFrames: []
       });
     }
-  }, [cardSkins, vaultAvatars, saturdayWhiteDefaultUrl]);
+  }, [saturdayWhiteDefaultUrl, viewedUserId, viewedUsername]);
 
   useEffect(() => {
     fetchUserStats();
@@ -787,6 +701,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
   }, [fetchUserStats]);
 
   useEffect(() => {
+    if (isReadOnlyViewer) return;
     const requestedTab = sessionStorage.getItem('am_open_loadout_tab');
     if (!requestedTab || !isLoggedIn) return;
 
@@ -795,9 +710,10 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
     setActiveTab(requestedTab);
     setSelectingSlot(null);
     setIsEditing(true);
-  }, [isLoggedIn, userProfile]);
+  }, [isLoggedIn, userProfile, isReadOnlyViewer]);
 
   const openEditor = (targetTab = 'faves', slotIndex: number | null = null) => {
+    if (isReadOnlyViewer) return;
     if (!isLoggedIn) {
       const config = {
         title: 'Create a Free Account',
@@ -829,7 +745,93 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
     setSelectingSlot(null);
   };
 
+  const handleConfirmEquipRolodexSkin = async (newSkinUrl: string) => {
+    if (isReadOnlyViewer) return;
+    if (!isLoggedIn) {
+      if (onLoginClick) onLoginClick();
+      return;
+    }
+
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) {
+      if (onLoginClick) onLoginClick();
+      return;
+    }
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({ card_skin: newSkinUrl })
+      .eq('id', user.id);
+
+    if (error) {
+      setErrorToast('Could not equip skin — check your connection.');
+      setTimeout(() => setErrorToast(''), 3000);
+      return;
+    }
+
+    trackTelemetry('profile_rolodex_skin_equipped', { card_skin: newSkinUrl });
+
+    const updatedProf = { ...userProfile, cardSkin: newSkinUrl };
+    setUserProfile(updatedProf);
+    setTempProfile(updatedProf);
+    memUserProfile = updatedProf;
+
+    setToastMessage('Card Skin Equipped!');
+    setShowSuccessToast(true);
+    setTimeout(() => setShowSuccessToast(false), 2600);
+    window.dispatchEvent(new CustomEvent('profileUpdated'));
+  };
+
+  const handleConfirmEquipHavenAvatar = async (newAvatarUrl: string) => {
+    if (isReadOnlyViewer) return;
+    if (!isLoggedIn) {
+      if (onLoginClick) onLoginClick();
+      return;
+    }
+
+    const {
+      data: { user }
+    } = await supabase.auth.getUser();
+    if (!user) {
+      if (onLoginClick) onLoginClick();
+      return;
+    }
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({ avatar_url: newAvatarUrl || null })
+      .eq('id', user.id);
+
+    if (error) {
+      setErrorToast('Could not equip avatar — check your connection.');
+      setTimeout(() => setErrorToast(''), 3000);
+      return;
+    }
+
+    trackTelemetry('profile_haven_avatar_equipped', { has_avatar: Boolean(newAvatarUrl) });
+
+    const updatedProf = { ...userProfile, avatarUrl: newAvatarUrl };
+    setUserProfile(updatedProf);
+    setTempProfile(updatedProf);
+    memUserProfile = updatedProf;
+
+    setToastMessage('Avatar Equipped!');
+    setShowSuccessToast(true);
+    setTimeout(() => setShowSuccessToast(false), 2600);
+    window.dispatchEvent(
+      new CustomEvent('profileUpdated', {
+        detail: {
+          avatar_url: newAvatarUrl,
+          avatar_frame_id: userProfile.frameId === '' ? null : userProfile.frameId
+        }
+      })
+    );
+  };
+
   const saveProfile = async () => {
+    if (isReadOnlyViewer) return;
     const finalSkinToSave = tempProfile.cardSkin || saturdayWhiteDefaultUrl;
     const {
       data: { user }
@@ -865,6 +867,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
     memUserProfile = updatedProf;
 
     setIsEditing(false);
+    setToastMessage('Loadout Saved!');
     setShowSuccessToast(true);
     setTimeout(() => setShowSuccessToast(false), 3000);
     window.dispatchEvent(
@@ -900,41 +903,82 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
   const displaySeriesList =
     seriesList && seriesList.length > 0 ? seriesList : fallbackSeriesList;
 
-  // Match the exact Hype Card grid from live: only show Default Built-In skins, Free Store skins, or skins already unlocked by this user
   const visibleLoadoutSkins = useMemo(() => {
     return cardSkins.filter((skin: any) => {
       const isBuiltInDefault = isDefaultBuiltInSkin(skin);
       const isFreeStore = isFreeStoreSkin(skin);
       const isUnlockedByUser =
         (userProfile.unlockedSkins || []).includes(String(skin.id)) ||
-        (userProfile.unlockedSkins || []).includes(String(skin.image_url));
+        (userProfile.unlockedSkins || []).includes(String(skin.image_url)) ||
+        (userProfile.cardSkin && skin.image_url === userProfile.cardSkin);
       return isBuiltInDefault || isFreeStore || isUnlockedByUser;
     });
-  }, [cardSkins, userProfile.unlockedSkins]);
+  }, [cardSkins, userProfile.unlockedSkins, userProfile.cardSkin]);
 
+  const rolodexOwnedSkins = useMemo(() => {
+    return cardSkins.filter((skin: any) => {
+      const isBuiltInDefault = isDefaultBuiltInSkin(skin);
+      const isUnlockedByUser =
+        (userProfile.unlockedSkins || []).includes(String(skin.id)) ||
+        (userProfile.unlockedSkins || []).includes(String(skin.image_url)) ||
+        (userProfile.cardSkin && skin.image_url === userProfile.cardSkin);
+      return isBuiltInDefault || isUnlockedByUser;
+    });
+  }, [cardSkins, userProfile.unlockedSkins, userProfile.cardSkin]);
+
+  // Includes: Currently Equipped Avatar + Bundle/Hype-Box/Contest Owned Avatars + PLUS Perks (if Subscriber) + Free Starters!
   const visibleLoadoutAvatars = useMemo(() => {
     const ownedList: string[] = userProfile.unlockedAvatars || [];
+    const currentEquipped = String(userProfile.avatarUrl || '').trim();
+
     return vaultAvatars.filter((avatar: any) => {
-      const url = String(avatar.image_url || '');
+      const url = String(avatar.image_url || '').trim();
       if (!url) return false;
-      const isOwnedByUser =
-        ownedList.includes(url) || ownedList.includes(String(avatar.id));
-      if (isOwnedByUser) return true;
-      if (storeLockedAvatarUrls.has(url)) return false;
-      if (avatar.is_free_starter === true) return true;
+
+      // Always keep the user's currently equipped avatar & permanently unlocked avatars accessible!
+      if (currentEquipped && url === currentEquipped) return true;
+      if (ownedList.includes(url) || ownedList.includes(String(avatar.id))) return true;
+
+      const rawTier = String(avatar.tier || '').trim().toLowerCase();
+      if (rawTier === 'premium' || rawTier === 'plus' || plusPerkAvatarUrls.has(url)) {
+        return isSubscriber;
+      }
+
+      if (exclusiveLockedAvatarUrls.has(url)) return false;
+      if (avatar.is_free_starter === true || rawTier === 'free') return true;
       if (avatar.is_free_starter === false) return false;
       if (starterAvatarUrls) return starterAvatarUrls.has(url);
       return !isNewItem(avatar.created_at);
     });
-  }, [vaultAvatars, userProfile.unlockedAvatars, storeLockedAvatarUrls, starterAvatarUrls]);
+  }, [
+    vaultAvatars,
+    userProfile.unlockedAvatars,
+    userProfile.avatarUrl,
+    isSubscriber,
+    plusPerkAvatarUrls,
+    exclusiveLockedAvatarUrls,
+    starterAvatarUrls
+  ]);
+
+  const unlockedExclusiveFrames = useMemo(() => {
+    const ownedFrames: string[] = userProfile.unlockedFrames || [];
+    return vaultFrames.filter(
+      (f: any) =>
+        f.tier === 'Exclusive' &&
+        (ownedFrames.includes(String(f.id)) ||
+          (f.image_url && ownedFrames.includes(String(f.image_url))) ||
+          String(userProfile.frameId) === String(f.id))
+    );
+  }, [vaultFrames, userProfile.unlockedFrames, userProfile.frameId]);
 
   const renderAvatarWithFrame = (
     avatarUrl: string,
     frameId: string,
-    sizeClass = 'w-32 h-32 sm:w-40 sm:h-40',
-    iconSize = 'w-12 h-12'
+    sizeClass = 'w-28 h-28 sm:w-36 sm:h-36',
+    iconSize = 'w-11 h-11'
   ) => {
     const frame = vaultFrames.find((f: any) => f.id === frameId);
+    const hasCustomArt = Boolean(frame?.image_url);
     const borderColor = frame ? frame.border_color : 'transparent';
     const glowColor =
       frame?.glow_color && frame.glow_color !== 'transparent' ? frame.glow_color : 'transparent';
@@ -943,9 +987,10 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
     return (
       <div className={`relative flex items-center justify-center flex-shrink-0 ${sizeClass}`}>
         <div
-          className={`rounded-full overflow-hidden bg-zinc-900 flex items-center justify-center z-10 w-full h-full transition-all shadow-xl`}
+          className="rounded-full overflow-hidden bg-zinc-900 flex items-center justify-center z-10 w-full h-full transition-all shadow-xl"
           style={{
-            border: frame ? `2px solid ${borderColor}` : '2px solid transparent',
+            border:
+              frame && !hasCustomArt ? `2px solid ${borderColor}` : '2px solid transparent',
             boxShadow: glowColor !== 'transparent' ? `0 0 15px ${glowColor}` : 'none'
           }}
         >
@@ -955,21 +1000,35 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
             <User className={`${iconSize} text-zinc-500`} />
           )}
         </div>
-        <RenderFrameAnimations anim={animStyle} color={borderColor} />
+        {frame && (
+          <RenderFrameAnimations
+            anim={animStyle}
+            color={borderColor}
+            imageUrl={frame.image_url}
+            frameScale={frame.frame_scale}
+          />
+        )}
       </div>
     );
   };
 
-  const renderMiniCard = (seriesSlug: string, isEditingMode: boolean, onClick: () => void) => {
+  const renderMiniCard = (
+    seriesSlug: string,
+    isEditingMode: boolean,
+    onClick: () => void,
+    fluidGridSlot = false
+  ) => {
     const series = displaySeriesList.find((s: any) => s.slug === seriesSlug);
     if (!series) return null;
     return (
       <div
         onClick={onClick}
-        className={`w-24 sm:w-28 flex-shrink-0 aspect-[2/3] relative rounded-lg overflow-hidden cursor-pointer group/card transition-all duration-300 mb-3 ${
+        className={`${
+          fluidGridSlot ? 'w-full' : 'w-24 sm:w-28 flex-shrink-0 mb-3'
+        } aspect-[2/3] relative rounded-lg overflow-hidden cursor-pointer group/card transition-all duration-300 ${
           isEditingMode
-            ? 'border-[1px] border-[#fe9a00] shadow-[5px_5px_0px_0px_#fe9a00] -translate-y-1 -translate-x-1'
-            : 'border-[1px] border-white shadow-[5px_5px_0px_0px_#fe9a00] hover:shadow-[8px_8px_0px_0px_#fe9a00] hover:-translate-y-1 hover:-translate-x-1'
+            ? 'border-[1px] border-[#fe9a00] shadow-[4px_4px_0px_0px_#fe9a00] -translate-y-0.5 -translate-x-0.5'
+            : 'border-[1px] border-white/85 shadow-[3px_3px_0px_0px_#fe9a00] hover:shadow-[5px_5px_0px_0px_#fe9a00] hover:-translate-y-0.5 hover:-translate-x-0.5'
         }`}
       >
         <div className="absolute inset-0 bg-gradient-to-br from-zinc-800 to-black z-0" />
@@ -977,19 +1036,19 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
           src={series.character_url || series.cover_url}
           loading="lazy"
           alt="Character"
-          className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[140%] max-w-none h-[120%] object-contain object-bottom transform transition-transform duration-500 ease-out group-hover/card:scale-[1.15] z-10 translate-y-4"
+          className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[140%] max-w-none h-[120%] object-contain object-bottom transform transition-transform duration-500 ease-out group-hover/card:scale-[1.15] z-10 translate-y-3"
         />
         <div className="absolute inset-x-0 bottom-0 h-[70%] bg-gradient-to-t from-black via-black/90 to-transparent z-20" />
-        <div className="absolute bottom-3 left-0 right-0 flex justify-center z-30 px-2 h-8 sm:h-10">
+        <div className="absolute bottom-2 left-0 right-0 flex justify-center z-30 px-1.5 h-6 sm:h-7">
           {series.logo_url ? (
             <img
               src={series.logo_url}
               loading="lazy"
               alt={series.title}
-              className="w-full max-h-full object-contain transform transition-transform duration-300 group-hover/card:-translate-y-1"
+              className="w-full max-h-full object-contain transform transition-transform duration-300 group-hover/card:-translate-y-0.5"
             />
           ) : (
-            <span className="text-[7px] sm:text-[8px] font-black uppercase text-white text-center drop-shadow-md leading-tight line-clamp-2">
+            <span className="text-[6.5px] sm:text-[7.5px] font-black uppercase text-white text-center drop-shadow-md leading-tight line-clamp-2">
               {series.title}
             </span>
           )}
@@ -1002,7 +1061,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
           </div>
         )}
         {isNewItem(series.created_at) && (
-          <div className="absolute top-1 right-1 z-30 bg-red-600 text-white text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded shadow-[0_0_10px_rgba(220,38,38,0.8)] animate-pulse pointer-events-none">
+          <div className="absolute top-1 right-1 z-30 bg-red-600 text-white text-[7px] font-black uppercase tracking-widest px-1 py-0.5 rounded shadow-[0_0_10px_rgba(220,38,38,0.8)] animate-pulse pointer-events-none">
             NEW!
           </div>
         )}
@@ -1010,16 +1069,24 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
     );
   };
 
-  const renderEmptySlot = (onClick: () => void) => (
+  const renderEmptySlot = (onClick: () => void, fluidGridSlot = false) => (
     <div
-      onClick={onClick}
-      className="w-24 sm:w-28 flex-shrink-0 aspect-[2/3] border-[1px] border-dashed border-zinc-700 rounded-lg flex flex-col items-center justify-center cursor-pointer hover:border-white hover:shadow-[5px_5px_0px_0px_#fe9a00] hover:-translate-y-1 hover:-translate-x-1 bg-black/50 hover:bg-zinc-900/50 transition-all duration-300 group mb-3"
+      onClick={isReadOnlyViewer ? undefined : onClick}
+      className={`${
+        fluidGridSlot ? 'w-full' : 'w-24 sm:w-28 flex-shrink-0 mb-3'
+      } aspect-[2/3] border-[1px] border-dashed border-zinc-700 rounded-lg flex flex-col items-center justify-center ${
+        isReadOnlyViewer
+          ? 'opacity-45 cursor-default bg-black/40'
+          : 'cursor-pointer hover:border-white hover:shadow-[3px_3px_0px_0px_#fe9a00] hover:-translate-y-0.5 hover:-translate-x-0.5 bg-black/50 hover:bg-zinc-900/50'
+      } transition-all duration-300 group p-1 text-center`}
     >
-      <div className="p-3 bg-zinc-900 border-[2px] border-zinc-700 rounded-full group-hover:bg-[#fe9a00] group-hover:border-black transition-colors mb-2">
-        <Plus className="w-5 h-5 text-zinc-500 group-hover:text-black transition-colors" />
-      </div>
-      <span className="text-[9px] font-black uppercase tracking-widest text-zinc-600 group-hover:text-white transition-colors">
-        Choose series
+      {!isReadOnlyViewer && (
+        <div className="p-2 bg-zinc-900 border border-zinc-700 rounded-full group-hover:bg-[#fe9a00] group-hover:border-black transition-colors mb-1.5">
+          <Plus className="w-3.5 h-3.5 text-zinc-500 group-hover:text-black transition-colors" />
+        </div>
+      )}
+      <span className="text-[7.5px] font-black uppercase tracking-wider text-zinc-600 group-hover:text-white transition-colors leading-tight">
+        {isReadOnlyViewer ? 'Empty' : 'Add'}
       </span>
     </div>
   );
@@ -1031,10 +1098,32 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
 
   return (
     <div className="min-h-screen bg-transparent text-white relative pb-32 sm:pb-40">
+      {!isReadOnlyViewer && (
+        <FeatureTutorialModal
+          tutorialId={TUTORIAL_IDS.HYPE_HAVEN_PROFILE}
+          slides={DEFAULT_HYPE_HAVEN_SLIDES}
+          forceOpen={forceHavenTutorial}
+          onClose={() => setForceHavenTutorial(false)}
+        />
+      )}
+
       <GlobalFlexCard
         isOpen={showFlexCard}
         onClose={() => setShowFlexCard(false)}
         onNavigate={onNavigate}
+      />
+
+      <ShareModal
+        isOpen={showProfileShareModal}
+        onClose={() => setShowProfileShareModal(false)}
+        currentUser={authViewerId ? { id: authViewerId } : null}
+        profileTarget={{
+          userId: resolvedTargetUserId,
+          username: userProfile.username,
+          avatarUrl: userProfile.avatarUrl,
+          cardSkinUrl: userProfile.cardSkin || saturdayWhiteDefaultUrl,
+          referralCode: !isReadOnlyViewer ? ownerReferralCode : null
+        }}
       />
 
       <div className="fixed inset-0 z-[-1] bg-black">
@@ -1054,7 +1143,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
 
       {showSuccessToast && (
         <div className="fixed top-12 left-1/2 -translate-x-1/2 z-[5000] bg-[#fe9a00] text-black px-6 py-3 rounded-full font-black uppercase tracking-widest flex items-center gap-2 shadow-[0_0_20px_rgba(254,154,0,0.4)] animate-fade-in">
-          <Check className="w-5 h-5" /> Loadout Saved!
+          <Check className="w-5 h-5" /> {toastMessage}
         </div>
       )}
       {errorToast && (
@@ -1063,346 +1152,505 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
         </div>
       )}
 
-      <div className="sticky top-0 z-50 bg-black/90 backdrop-blur-xl pl-6 pr-20 sm:pr-24 pt-6 pb-4 border-b border-zinc-800 flex flex-col sm:flex-row sm:justify-between sm:items-start gap-4 sm:gap-0">
+      {/* STICKY TOP BAR */}
+      <div className="sticky top-0 z-50 bg-black/90 backdrop-blur-xl pl-6 pr-20 sm:pr-24 pt-5 pb-3.5 border-b border-zinc-800 flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3 sm:gap-0">
         <div>
           <button
             onClick={onBack}
-            className="mb-4 flex items-center gap-2 text-zinc-400 hover:text-white transition-colors w-max cursor-pointer"
+            className="mb-2 flex items-center gap-2 text-zinc-400 hover:text-white transition-colors w-max cursor-pointer"
           >
             <ArrowLeft className="w-5 h-5" />
             <span className="text-[10px] font-black uppercase tracking-widest">Back</span>
           </button>
-          <h1 className="text-3xl sm:text-4xl font-black italic uppercase tracking-tighter text-white">
-            Profile
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl sm:text-3xl font-black italic uppercase tracking-tighter text-white">
+              {isReadOnlyViewer ? `${userProfile.username}'s Hype Haven` : 'Profile'}
+            </h1>
+            {!isReadOnlyViewer && (
+              <TutorialHelpButton onClick={() => setForceHavenTutorial(true)} />
+            )}
+          </div>
         </div>
 
-        {isLoggedIn && (
-          <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-2 sm:gap-1.5 pt-0 sm:pt-2">
-            <div className="flex items-center gap-2">
-              <div
-                className="flex items-center gap-2 bg-zinc-950 border border-[#fe9a00]/50 px-3 py-1.5 rounded-full shadow-[0_0_15px_rgba(254,154,0,0.2)] cursor-default"
-                title={`Active Weekly Hypes (Rollover Cap: ${isSubscriber ? 10 : 5})`}
+        {isReadOnlyViewer ? (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {resolvedTargetUserId && (
+              <LikeButton
+                targetType="profile"
+                targetId={resolvedTargetUserId}
+                userId={authViewerId}
+                variant="pill"
+                label="Like Profile"
+                onRequireAuth={onLoginClick}
+              />
+            )}
+            {resolvedTargetUserId && (
+              <button
+                type="button"
+                onClick={() => setShowProfileShareModal(true)}
+                className="flex items-center gap-1.5 bg-zinc-900/90 border border-[#fe9a00]/60 text-[#fe9a00] hover:bg-[#fe9a00] hover:text-black px-3.5 py-1.5 rounded-full font-black uppercase tracking-widest text-[9px] transition-all cursor-pointer"
               >
+                <Share2 className="w-3 h-3" /> Share Haven
+              </button>
+            )}
+            {isLoggedIn && (
+              <button
+                type="button"
+                onClick={() => onNavigate({ action: 'profile' })}
+                className="flex items-center gap-1.5 bg-black/80 border border-zinc-700 text-zinc-300 hover:border-white hover:text-white px-3.5 py-1.5 rounded-full font-black uppercase tracking-widest text-[9px] transition-all cursor-pointer"
+              >
+                <User className="w-3 h-3 text-[#fe9a00]" /> My Profile
+              </button>
+            )}
+          </div>
+        ) : (
+          isLoggedIn && (
+            <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-2 sm:gap-1.5 pt-0 sm:pt-1">
+              <div className="flex items-center gap-2">
                 <div
-                  className="w-4 h-4 bg-[#fe9a00] animate-pulse drop-shadow-[0_0_5px_rgba(254,154,0,0.8)]"
-                  style={iconMaskStyle}
-                />
-                <span className="text-white font-black text-sm leading-none pt-0.5">
-                  {profileStats.hypes_remaining}
-                </span>
-                <span className="text-zinc-400 font-bold text-[9px] uppercase tracking-widest leading-none pt-0.5">
-                  Active
-                </span>
-              </div>
-
-              {Number(profileStats.vaulted_hypes || 0) > 0 && (
-                <div
-                  className="flex items-center gap-2 bg-gradient-to-r from-amber-950/90 via-yellow-900/50 to-amber-950/90 border border-yellow-300/80 px-3 py-1.5 rounded-full shadow-[0_0_18px_rgba(253,224,71,0.35)] cursor-default"
-                  title="Vaulted Hypes (Uncapped & Never Expire!)"
+                  className="flex items-center gap-2 bg-zinc-950 border border-[#fe9a00]/50 px-3 py-1.5 rounded-full shadow-[0_0_15px_rgba(254,154,0,0.2)] cursor-default"
+                  title={`Active Weekly Hypes (Rollover Cap: ${isSubscriber ? 10 : 5})`}
                 >
                   <div
-                    className="w-4 h-4 bg-gradient-to-t from-amber-400 via-yellow-200 to-white drop-shadow-[0_0_6px_rgba(253,224,71,0.9)]"
+                    className="w-4 h-4 bg-[#fe9a00] animate-pulse drop-shadow-[0_0_5px_rgba(254,154,0,0.8)]"
                     style={iconMaskStyle}
                   />
-                  <span className="text-yellow-200 font-black text-sm leading-none pt-0.5">
-                    +{profileStats.vaulted_hypes}
+                  <span className="text-white font-black text-sm leading-none pt-0.5">
+                    {profileStats.hypes_remaining}
                   </span>
-                  <span className="text-yellow-300/90 font-black text-[8px] uppercase tracking-widest leading-none pt-0.5">
-                    Vaulted
+                  <span className="text-zinc-400 font-bold text-[9px] uppercase tracking-widest leading-none pt-0.5">
+                    Active
                   </span>
                 </div>
-              )}
-            </div>
 
-            <div className="flex items-center gap-1.5 text-[9px] font-bold text-zinc-400 uppercase tracking-widest bg-black/60 px-2.5 py-1 rounded-full backdrop-blur-sm border border-zinc-800">
-              <RefreshCw className="w-3 h-3 text-[#fe9a00]" /><span>Refills in {timeLeft}</span>
+                {Number(profileStats.vaulted_hypes || 0) > 0 && (
+                  <div
+                    className="flex items-center gap-2 bg-gradient-to-r from-amber-950/90 via-yellow-900/50 to-amber-950/90 border border-yellow-300/80 px-3 py-1.5 rounded-full shadow-[0_0_18px_rgba(253,224,71,0.35)] cursor-default"
+                    title="Vaulted Hypes (Uncapped & Never Expire!)"
+                  >
+                    <div
+                      className="w-4 h-4 bg-gradient-to-t from-amber-400 via-yellow-200 to-white drop-shadow-[0_0_6px_rgba(253,224,71,0.9)]"
+                      style={iconMaskStyle}
+                    />
+                    <span className="text-yellow-200 font-black text-sm leading-none pt-0.5">
+                      +{profileStats.vaulted_hypes}
+                    </span>
+                    <span className="text-yellow-300/90 font-black text-[8px] uppercase tracking-widest leading-none pt-0.5">
+                      Vaulted
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 text-[9px] font-bold text-zinc-400 uppercase tracking-widest bg-black/60 px-2.5 py-1 rounded-full backdrop-blur-sm border border-zinc-800">
+                <RefreshCw className="w-3 h-3 text-[#fe9a00]" />
+                <span>Refills in {timeLeft}</span>
+              </div>
             </div>
-          </div>
+          )
         )}
       </div>
 
-      <div className="max-w-4xl mx-auto relative pt-6 sm:pt-8">
-        {isLoggedIn && <WinnerPrizeClaimBanner />}
-        <div className="flex flex-col sm:flex-row items-center sm:items-end gap-6 mb-8 px-6">
-          <div className="relative group cursor-pointer" onClick={() => openEditor('frame')}>
-            {renderAvatarWithFrame(userProfile.avatarUrl, userProfile.frameId)}
-          </div>
-          <div className="text-center sm:text-left pb-2">
-            <button
-              onClick={() => openEditor('faves')}
-              className="flex items-center gap-2 bg-[#fe9a00] text-black px-6 py-2 rounded-full font-black uppercase tracking-widest text-[10px] hover:bg-white hover:scale-105 transition-all mb-3 shadow-[0_0_15px_rgba(254,154,0,0.3)] mx-auto sm:mx-0 cursor-pointer"
-            >
-              <Settings className="w-3 h-3" /> Edit Profile
-            </button>
-            <h1 className="text-3xl sm:text-4xl font-black italic uppercase tracking-tighter drop-shadow-lg">
-              {userProfile.username}
-            </h1>
-            <p
-              className={`text-xs font-black uppercase tracking-widest mt-1 italic drop-shadow-md ${
-                isSubscriber ? 'text-purple-400' : 'text-zinc-400'
-              }`}
-            >
-              {isSubscriber ? 'Premium Saturday AM+ Member' : 'Standard Member'}
-            </p>
-          </div>
-
-          <div className="sm:ml-auto flex items-center justify-center gap-3 mt-4 sm:mt-0">
-            {isLoggedIn ? (
-              <button
-                onClick={handleLogout}
-                className="bg-zinc-900 border border-zinc-700 text-white px-4 sm:px-6 py-2 rounded-full font-black uppercase tracking-widest text-[10px] sm:text-xs hover:bg-red-600 hover:border-red-600 transition-all shadow-md cursor-pointer"
-              >
-                Logout
-              </button>
-            ) : (
-              <button
-                onClick={onLoginClick}
-                className="bg-[#fe9a00] text-black px-6 py-2 rounded-full font-black uppercase tracking-widest text-[10px] sm:text-xs hover:bg-white transition-all shadow-[0_0_20px_rgba(254,154,0,0.3)] cursor-pointer"
-              >
-                Log In
-              </button>
+      <div className="max-w-6xl mx-auto relative pt-4 sm:pt-6">
+        {!isReadOnlyViewer && (
+          <>
+            {isLoggedIn && <WinnerPrizeClaimBanner />}
+            {isLoggedIn && (
+              <HypeBoxProfileBanner
+                userId={resolvedTargetUserId || authViewerId}
+                onViewBinder={() => {
+                  document
+                    .getElementById('hype-haven-binder-root')
+                    ?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="mx-6 mb-5"
+              />
             )}
-            <button
-              onClick={() => onNavigate({ action: 'settings' })}
-              className="bg-zinc-900/80 backdrop-blur-sm border border-zinc-700 p-3 rounded-full hover:border-white transition-colors group cursor-pointer"
-            >
-              <Settings className="w-5 h-5 text-zinc-400 group-hover:text-white" />
-            </button>
-          </div>
-        </div>
 
-        <div className="px-6 mb-10">
-          <div className="flex flex-col sm:flex-row items-center sm:justify-between gap-6 bg-gradient-to-r from-zinc-900/90 via-black/80 to-zinc-900/90 border border-zinc-800 rounded-2xl p-6 shadow-2xl backdrop-blur-md relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-[#fe9a00]/10 rounded-bl-full blur-2xl pointer-events-none" />
-
-            <div className="flex items-center gap-4">
-              <div className="bg-[#fe9a00]/20 p-4 rounded-full border border-[#fe9a00]/50 shadow-[0_0_15px_rgba(254,154,0,0.3)]">
-                <Trophy className="w-8 h-8 sm:w-10 sm:h-10 text-[#fe9a00]" />
+            {/* 1. COMPACT USER HEADER */}
+            <div className="flex flex-col sm:flex-row items-center sm:items-end gap-5 mb-6 px-6">
+              <div
+                className="relative group cursor-pointer"
+                onClick={() => openEditor('frame')}
+              >
+                {renderAvatarWithFrame(userProfile.avatarUrl, userProfile.frameId)}
               </div>
-              <div className="flex flex-col text-center sm:text-left">
-                <h3 className="text-zinc-400 font-bold uppercase tracking-widest text-[10px] mb-1">
-                  Monthly Leaderboard Rank
-                </h3>
-                <div className="text-4xl sm:text-5xl font-black italic uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-[#fe9a00] drop-shadow-md">
-                  <span>{profileStats.rank === 'CREW' ? 'CREW' : `#${profileStats.rank}`}</span>
+
+              <div className="text-center sm:text-left pb-1">
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-2.5">
+                  <button
+                    onClick={() => openEditor('faves')}
+                    className="flex items-center gap-2 bg-[#fe9a00] text-black px-5 py-1.5 rounded-full font-black uppercase tracking-widest text-[9.5px] hover:bg-white hover:scale-105 transition-all shadow-[0_0_15px_rgba(254,154,0,0.3)] cursor-pointer"
+                  >
+                    <Settings className="w-3 h-3" /> Edit Profile
+                  </button>
+
+                  {isLoggedIn && resolvedTargetUserId && (
+                    <button
+                      type="button"
+                      onClick={() => setShowProfileShareModal(true)}
+                      className="flex items-center gap-1.5 bg-zinc-900/90 border border-[#fe9a00]/60 text-[#fe9a00] hover:bg-[#fe9a00] hover:text-black px-4 py-1.5 rounded-full font-black uppercase tracking-widest text-[9.5px] transition-all shadow-lg cursor-pointer"
+                    >
+                      <Share2 className="w-3 h-3" />
+                      <span>Share Profile</span>
+                    </button>
+                  )}
+
+                  {resolvedTargetUserId && (
+                    <LikeButton
+                      targetType="profile"
+                      targetId={resolvedTargetUserId}
+                      userId={authViewerId}
+                      variant="pill"
+                      label="Profile Likes"
+                      onRequireAuth={onLoginClick}
+                    />
+                  )}
                 </div>
-                <button
-                  onClick={() => onNavigate({ action: 'leaderboard' })}
-                  className="mt-2 w-max bg-zinc-800 hover:bg-[#fe9a00] hover:text-black text-white border border-zinc-700 hover:border-[#fe9a00] px-4 py-1.5 rounded-full text-[9px] font-black uppercase tracking-widest transition-all shadow-[0_0_10px_rgba(0,0,0,0.3)] mx-auto sm:mx-0 cursor-pointer"
+
+                <h1 className="text-3xl sm:text-4xl font-black italic uppercase tracking-tighter drop-shadow-lg leading-none">
+                  {userProfile.username}
+                </h1>
+                <p
+                  className={`text-[11px] font-black uppercase tracking-widest mt-1.5 italic drop-shadow-md ${
+                    isSubscriber ? 'text-purple-400' : 'text-zinc-400'
+                  }`}
                 >
-                  View Leaderboard
+                  {isSubscriber ? 'Premium Saturday AM+ Member' : 'Standard Member'}
+                </p>
+              </div>
+
+              <div className="sm:ml-auto flex items-center justify-center gap-2.5 mt-2 sm:mt-0">
+                {isLoggedIn ? (
+                  <button
+                    onClick={handleLogout}
+                    className="bg-zinc-900 border border-zinc-700 text-white px-4 sm:px-5 py-2 rounded-full font-black uppercase tracking-widest text-[10px] hover:bg-red-600 hover:border-red-600 transition-all shadow-md cursor-pointer"
+                  >
+                    Logout
+                  </button>
+                ) : (
+                  <button
+                    onClick={onLoginClick}
+                    className="bg-[#fe9a00] text-black px-6 py-2 rounded-full font-black uppercase tracking-widest text-[10px] hover:bg-white transition-all shadow-[0_0_20px_rgba(254,154,0,0.3)] cursor-pointer"
+                  >
+                    Log In
+                  </button>
+                )}
+                <button
+                  onClick={() => onNavigate({ action: 'settings' })}
+                  className="bg-zinc-900/80 backdrop-blur-sm border border-zinc-700 p-2.5 rounded-full hover:border-white transition-colors group cursor-pointer"
+                >
+                  <Settings className="w-4 h-4 text-zinc-400 group-hover:text-white" />
                 </button>
               </div>
             </div>
 
-            <div className="w-full sm:w-1/2 flex flex-col border-t sm:border-t-0 sm:border-l border-zinc-800 pt-4 sm:pt-0 sm:pl-6 relative z-10">
-              <div className="flex justify-between items-end mb-2">
-                <div>
-                  <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest block mb-0.5">
+            {/* 2. LEADERBOARD RANK & LIFETIME FANDOM TIER BANNER */}
+            <div className="px-6 mb-5">
+              <div className="flex flex-col sm:flex-row items-center sm:justify-between gap-4 bg-gradient-to-r from-zinc-900/90 via-black/80 to-zinc-900/90 border border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-2xl backdrop-blur-md relative overflow-hidden">
+                <div className="absolute top-0 right-0 w-28 h-28 bg-[#fe9a00]/10 rounded-bl-full blur-2xl pointer-events-none" />
+
+                <div className="flex items-center gap-3.5">
+                  <div className="bg-[#fe9a00]/20 p-3.5 rounded-full border border-[#fe9a00]/50 shadow-[0_0_15px_rgba(254,154,0,0.3)]">
+                    <Trophy className="w-7 h-7 sm:w-8 sm:h-8 text-[#fe9a00]" />
+                  </div>
+                  <div className="flex flex-col text-center sm:text-left">
+                    <h3 className="text-zinc-400 font-bold uppercase tracking-widest text-[9px] mb-0.5">
+                      Monthly Leaderboard Rank
+                    </h3>
+                    <div className="text-3xl sm:text-4xl font-black italic uppercase tracking-tighter text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-[#fe9a00] drop-shadow-md leading-none">
+                      <span>
+                        {profileStats.rank === 'CREW' ? 'CREW' : `#${profileStats.rank}`}
+                      </span>
+                    </div>
+                    <button
+                      onClick={() => onNavigate({ action: 'leaderboard' })}
+                      className="mt-1.5 w-max bg-zinc-800 hover:bg-[#fe9a00] hover:text-black text-white border border-zinc-700 hover:border-[#fe9a00] px-3.5 py-1 rounded-full text-[8.5px] font-black uppercase tracking-widest transition-all shadow mx-auto sm:mx-0 cursor-pointer"
+                    >
+                      View Leaderboard
+                    </button>
+                  </div>
+                </div>
+
+                <div className="w-full sm:w-1/2 flex flex-col border-t sm:border-t-0 sm:border-l border-zinc-800 pt-3.5 sm:pt-0 sm:pl-6 relative z-10">
+                  <span className="text-[8.5px] font-bold text-zinc-500 uppercase tracking-widest block mb-0.5">
                     Lifetime Fandom Tier
                   </span>
-                  <h3 className="text-lg font-black uppercase tracking-widest italic text-[#fe9a00] drop-shadow-md">
+                  <h3 className="text-base sm:text-lg font-black uppercase tracking-widest italic text-[#fe9a00] drop-shadow-md leading-tight">
                     AM Super Fan <span className={currentTier.color}>| {currentTier.name}</span>
                   </h3>
-                </div>
-              </div>
 
-              <div className="relative h-3 w-full bg-zinc-900 rounded-full border border-zinc-800 overflow-hidden shadow-inner mt-2">
-                <div
-                  className={`absolute top-0 left-0 h-full transition-all duration-1000 ease-out ${currentTier.bar} shadow-[0_0_10px_rgba(255,255,255,0.3)]`}
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
+                  <div className="relative h-2.5 w-full bg-zinc-900 rounded-full border border-zinc-800 overflow-hidden shadow-inner mt-2">
+                    <div
+                      className={`absolute top-0 left-0 h-full transition-all duration-1000 ease-out ${currentTier.bar} shadow-[0_0_10px_rgba(255,255,255,0.3)]`}
+                      style={{ width: `${progressPercent}%` }}
+                    />
+                  </div>
 
-              {nextTier ? (
-                <div className="flex justify-between items-center mt-2">
-                  {nextTier.isLocked ? (
-                    <span
-                      className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-1.5 cursor-pointer hover:text-white transition-colors"
-                      onClick={() => {
-                        const cfg = {
-                          title: 'Rank Capped',
-                          message:
-                            'Free users are capped at the Glint rank. Subscribe to Saturday AM+ to unlock Flare and beyond!'
-                        };
-                        if (onUpsell) onUpsell(cfg);
-                        else setUpsellConfig(cfg);
-                      }}
-                    >
-                      <Lock className="w-3 h-3 text-[#fe9a00]" /> Max Free Rank{' '}
-                      <span className="text-[#fe9a00] border-l border-zinc-700 pl-1.5 ml-0.5">
-                        Subscribe to Level Up
-                      </span>
-                    </span>
+                  {nextTier ? (
+                    <div className="flex justify-between items-center mt-1.5">
+                      {nextTier.isLocked ? (
+                        <span
+                          className="text-[8.5px] font-bold text-zinc-400 uppercase tracking-widest flex items-center gap-1.5 cursor-pointer hover:text-white transition-colors"
+                          onClick={() => {
+                            const cfg = {
+                              title: 'Rank Capped',
+                              message:
+                                'Free users are capped at the Glint rank. Subscribe to Saturday AM+ to unlock Flare and beyond!'
+                            };
+                            if (onUpsell) onUpsell(cfg);
+                            else setUpsellConfig(cfg);
+                          }}
+                        >
+                          <Lock className="w-3 h-3 text-[#fe9a00]" /> Max Free Rank
+                          <span className="text-[#fe9a00] border-l border-zinc-700 pl-1.5 ml-0.5">
+                            Subscribe to Level Up
+                          </span>
+                        </span>
+                      ) : (
+                        <span className="text-[8.5px] font-bold text-zinc-500 uppercase tracking-widest">
+                          {Math.round(progressPercent)}% to{' '}
+                          <span className={`${nextTier.color} ${nextTier.glow || ''} font-black`}>
+                            {nextTier.name}
+                          </span>
+                        </span>
+                      )}
+                    </div>
                   ) : (
-                    <span className="text-[9px] font-bold text-zinc-500 uppercase tracking-widest">
-                      {Math.round(progressPercent)}% to{' '}
-                      <span className={`${nextTier.color} ${nextTier.glow || ''} font-black`}>
-                        {nextTier.name}
+                    <div className="text-center mt-1.5">
+                      <span className="text-[8.5px] font-black text-[#fe9a00] uppercase tracking-widest">
+                        Max Rank Achieved
                       </span>
-                    </span>
+                    </div>
                   )}
                 </div>
-              ) : (
-                <div className="text-center mt-2">
-                  <span className="text-[9px] font-black text-[#fe9a00] uppercase tracking-widest">
-                    Max Rank Achieved
-                  </span>
+              </div>
+            </div>
+
+            {/* 3. CONSOLIDATED 2-COLUMN DASHBOARD */}
+            <div className="px-6 mb-6">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                <div className="lg:col-span-6 flex flex-col justify-between">
+                  <div className="grid grid-cols-5 gap-2 h-full">
+                    <div className="flex flex-col items-center justify-center text-center gap-2.5 p-3 bg-zinc-900/85 backdrop-blur-md rounded-2xl border border-zinc-800 shadow-lg">
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#fe9a00]/10 border border-[#fe9a00]/25 flex items-center justify-center shrink-0">
+                        <div
+                          className="w-5 h-5 sm:w-6 sm:h-6 bg-[#fe9a00] drop-shadow-[0_0_6px_rgba(254,154,0,0.45)]"
+                          style={iconMaskStyle}
+                        />
+                      </div>
+                      <div>
+                        <span className="block text-base sm:text-xl font-black leading-tight">
+                          {profileStats.total_hypes.toLocaleString()}
+                        </span>
+                        <span className="block text-[7.5px] sm:text-[8px] text-zinc-400 uppercase tracking-wider font-bold leading-tight mt-0.5">
+                          Hypes
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-center justify-center text-center gap-2.5 p-3 bg-zinc-900/85 backdrop-blur-md rounded-2xl border border-zinc-800 shadow-lg">
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#fe9a00]/10 border border-[#fe9a00]/25 flex items-center justify-center shrink-0">
+                        <Heart className="w-5 h-5 sm:w-6 sm:h-6 text-[#fe9a00] drop-shadow-[0_0_6px_rgba(254,154,0,0.45)]" />
+                      </div>
+                      <div>
+                        <span className="block text-base sm:text-xl font-black leading-tight">
+                          {(profileStats.total_likes || 0).toLocaleString()}
+                        </span>
+                        <span className="block text-[7.5px] sm:text-[8px] text-zinc-400 uppercase tracking-wider font-bold leading-tight mt-0.5">
+                          Likes
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-center justify-center text-center gap-2.5 p-3 bg-zinc-900/85 backdrop-blur-md rounded-2xl border border-zinc-800 shadow-lg">
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#fe9a00]/10 border border-[#fe9a00]/25 flex items-center justify-center shrink-0">
+                        <img
+                          src={APP_ICONS.QUICK_REACT}
+                          alt="Reacts"
+                          className="w-5 h-5 sm:w-6 sm:h-6 object-contain drop-shadow-[0_0_6px_rgba(254,154,0,0.45)]"
+                        />
+                      </div>
+                      <div>
+                        <span className="block text-base sm:text-xl font-black leading-tight">
+                          {profileStats.quick_reacts.toLocaleString()}
+                        </span>
+                        <span className="block text-[7.5px] sm:text-[8px] text-zinc-400 uppercase tracking-wider font-bold leading-tight mt-0.5">
+                          Comments
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-center justify-center text-center gap-2.5 p-3 bg-zinc-900/85 backdrop-blur-md rounded-2xl border border-zinc-800 shadow-lg">
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#fe9a00]/10 border border-[#fe9a00]/25 flex items-center justify-center shrink-0">
+                        <BookOpen className="w-5 h-5 sm:w-6 sm:h-6 text-[#fe9a00] drop-shadow-[0_0_6px_rgba(254,154,0,0.45)]" />
+                      </div>
+                      <div>
+                        <span className="block text-base sm:text-xl font-black leading-tight">
+                          {profileStats.chapters_read.toLocaleString()}
+                        </span>
+                        <span className="block text-[7.5px] sm:text-[8px] text-zinc-400 uppercase tracking-wider font-bold leading-tight mt-0.5">
+                          Chapters
+                        </span>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`flex flex-col items-center justify-center text-center gap-2.5 p-3 bg-zinc-900/85 backdrop-blur-md rounded-2xl border relative overflow-hidden shadow-lg ${
+                        isSubscriber ? 'border-[#fe9a00]/40' : 'border-zinc-800 opacity-60'
+                      }`}
+                    >
+                      <div
+                        className={`w-10 h-10 sm:w-11 sm:h-11 rounded-xl flex items-center justify-center shrink-0 relative z-10 ${
+                          isSubscriber
+                            ? 'bg-[#fe9a00]/15 border border-[#fe9a00]/35'
+                            : 'bg-zinc-800/80 border border-zinc-700'
+                        }`}
+                      >
+                        <Award
+                          className={`w-5 h-5 sm:w-6 sm:h-6 ${
+                            isSubscriber
+                              ? 'text-[#fe9a00] drop-shadow-[0_0_6px_rgba(254,154,0,0.45)]'
+                              : 'text-zinc-500'
+                          }`}
+                        />
+                      </div>
+                      <div className="relative z-10">
+                        <span className="block text-sm sm:text-base font-black text-white leading-tight">
+                          {isSubscriber ? 'Active' : 'Free'}
+                        </span>
+                        <span className="block text-[7.5px] sm:text-[8px] text-zinc-400 uppercase tracking-wider font-bold leading-tight mt-0.5">
+                          PLUS
+                        </span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              )}
-            </div>
-          </div>
-        </div>
 
-        <div className="mb-12 border-t border-zinc-800/50 pt-8 px-6">
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-            <div className="flex flex-col gap-1 p-5 bg-zinc-900/80 backdrop-blur-md rounded-xl border border-zinc-800 shadow-xl">
-              <div className="w-6 h-6 bg-[#fe9a00] mb-2" style={iconMaskStyle} />
-              <span className="text-3xl font-black">
-                {profileStats.total_hypes.toLocaleString()}
-              </span>
-              <span className="text-[10px] text-zinc-400 uppercase tracking-widest font-bold">
-                Total Hypes Given
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 p-5 bg-zinc-900/80 backdrop-blur-md rounded-xl border border-zinc-800 shadow-xl">
-              <Heart className="w-6 h-6 text-[#fe9a00] mb-2" />
-              <span className="text-3xl font-black">
-                {(profileStats.total_likes || 0).toLocaleString()}
-              </span>
-              <span className="text-[10px] text-zinc-400 uppercase tracking-widest font-bold">
-                Total Likes Given
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 p-5 bg-zinc-900/80 backdrop-blur-md rounded-xl border border-zinc-800 shadow-xl">
-              <img
-                src={APP_ICONS.QUICK_REACT}
-                alt="Reacts"
-                className="w-6 h-6 object-contain mb-2 drop-shadow-md"
-              />
-              <span className="text-3xl font-black">
-                {profileStats.quick_reacts.toLocaleString()}
-              </span>
-              <span className="text-[10px] text-zinc-400 uppercase tracking-widest font-bold">
-                Smart Comments
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 p-5 bg-zinc-900/80 backdrop-blur-md rounded-xl border border-zinc-800 shadow-xl">
-              <BookOpen className="w-6 h-6 text-[#fe9a00] mb-2" />
-              <span className="text-3xl font-black">
-                {profileStats.chapters_read.toLocaleString()}
-              </span>
-              <span className="text-[10px] text-zinc-400 uppercase tracking-widest font-bold">
-                Chapters Read
-              </span>
-            </div>
-            <div
-              className={`flex flex-col gap-1 p-5 bg-zinc-900/80 backdrop-blur-md rounded-xl border relative overflow-hidden shadow-xl ${
-                isSubscriber ? 'border-[#fe9a00]/30' : 'border-zinc-800 opacity-50'
-              }`}
-            >
-              <div
-                className={`absolute top-0 right-0 w-16 h-16 rounded-bl-full ${
-                  isSubscriber ? 'bg-[#fe9a00]/10' : 'bg-zinc-800'
-                }`}
-              />
-              <Award
-                className={`w-6 h-6 mb-2 relative z-10 ${
-                  isSubscriber ? 'text-[#fe9a00]' : 'text-zinc-500'
-                }`}
-              />
-              <span className="text-2xl font-black mt-1 text-white relative z-10">
-                {isSubscriber ? 'Active' : 'N/A'}
-              </span>
-              <span className="text-[10px] text-zinc-300 uppercase tracking-widest font-bold relative z-10">
-                Premium Status
-              </span>
-            </div>
-          </div>
+                <div className="lg:col-span-6 bg-zinc-900/65 backdrop-blur-md border border-zinc-800/90 rounded-2xl p-3.5 flex flex-col justify-between shadow-lg">
+                  <div className="flex items-center justify-between mb-2">
+                    <h3 className="text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 text-white">
+                      <Star className="w-3.5 h-3.5 text-[#fe9a00]" /> Top 5 Fave Series
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => openEditor('faves')}
+                      className="text-[8.5px] font-black uppercase tracking-widest text-zinc-400 hover:text-[#fe9a00] cursor-pointer"
+                    >
+                      Edit Slots
+                    </button>
+                  </div>
 
-          <div className="bg-zinc-900/80 backdrop-blur-md border border-zinc-800 rounded-xl p-5 md:p-6 mb-2 mt-8 flex flex-col sm:flex-row items-center gap-6 shadow-xl">
-            <div className="flex-1 w-full">
-              <div className="flex justify-between items-end mb-3">
-                <h3 className="text-sm font-black uppercase tracking-widest flex items-center gap-2">
-                  <Check className="w-4 h-4 text-[#fe9a00]" /> Bingo Book Hunts
-                </h3>
-                <span className="text-[10px] font-bold text-zinc-400 tracking-widest uppercase">
-                  <span className="text-[#fe9a00]">{unlockedHunts}</span> / {totalHunts} Completed
-                </span>
-              </div>
-              <div className="w-full h-2.5 bg-black border border-zinc-800 rounded-full overflow-hidden shadow-inner">
-                <div
-                  className="h-full bg-gradient-to-r from-[#fe9a00] to-yellow-500 rounded-full transition-all duration-1000"
-                  style={{
-                    width: `${Math.min(100, (unlockedHunts / Math.max(1, totalHunts)) * 100)}%`
-                  }}
-                />
+                  <div className="grid grid-cols-5 gap-2">
+                    {[0, 1, 2, 3, 4].map(index => {
+                      const slug = userProfile.topFive[index];
+                      const matchedSeries = slug
+                        ? displaySeriesList.find((s: any) => s.slug === slug)
+                        : null;
+
+                      return (
+                        <React.Fragment key={index}>
+                          {matchedSeries
+                            ? renderMiniCard(
+                                slug!,
+                                false,
+                                () => openEditor('faves', index),
+                                true
+                              )
+                            : renderEmptySlot(() => openEditor('faves', index), true)}
+                        </React.Fragment>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
-            <button
-              onClick={() => onNavigate({ action: 'bingobook' })}
-              className="w-full sm:w-auto bg-zinc-800 hover:bg-[#fe9a00] hover:text-black text-white border border-zinc-700 hover:border-[#fe9a00] px-6 py-3 sm:py-4 rounded-full text-[10px] font-black uppercase tracking-widest transition-all whitespace-nowrap shadow-[0_0_10px_rgba(0,0,0,0.3)] hover:shadow-[0_0_20px_rgba(254,154,0,0.4)] cursor-pointer"
-            >
-              Open Bingo Book
-            </button>
-          </div>
 
-          <div className="flex justify-between items-end mb-4 mt-12">
-            <h3 className="text-sm font-black uppercase tracking-widest flex items-center gap-2 drop-shadow-md">
-              <Star className="w-4 h-4 text-[#fe9a00]" /> Top 5 Fave Series
-            </h3>
-          </div>
-
-          <div className="flex gap-4 overflow-x-auto pb-4 no-scrollbar">
-            {[0, 1, 2, 3, 4].map(index => {
-              const slug = userProfile.topFive[index];
-              const isValidSeries = slug && displaySeriesList.some((s: any) => s.slug === slug);
-
-              return (
-                <React.Fragment key={index}>
-                  {isValidSeries
-                    ? renderMiniCard(slug, false, () => openEditor('faves', index))
-                    : renderEmptySlot(() => openEditor('faves', index))}
-                </React.Fragment>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Base Hype Card Unlocked for All Registered Users */}
-        <div className="flex flex-col items-center justify-center w-full mt-12 mb-8 px-6 gap-4">
-          <div className="relative group w-full sm:w-auto flex flex-col sm:flex-row items-center justify-center gap-3">
-            <button
-              onClick={() => {
+            {/* 4. EQUIPPED CARD SKIN SHOWCASE + 3D DRUM ROLODEX */}
+            <CardSkinRolodexSection
+              skins={rolodexOwnedSkins}
+              equippedSkinUrl={userProfile.cardSkin || saturdayWhiteDefaultUrl}
+              isReadOnlyViewer={false}
+              ownerUsername={userProfile.username}
+              onConfirmEquip={handleConfirmEquipRolodexSkin}
+              onOpenFlexCard={() => {
                 if (!isLoggedIn) {
                   if (onLoginClick) onLoginClick();
                   return;
                 }
                 setShowFlexCard(true);
               }}
-              className="flex items-center justify-center gap-4 bg-white text-black px-8 py-5 rounded-2xl font-black uppercase tracking-widest hover:bg-[#fe9a00] hover:scale-105 transition-all shadow-[0_0_20px_rgba(255,255,255,0.4)] w-full sm:w-max cursor-pointer"
-            >
-              <CreditCard className="w-6 h-6" /><span>Flex your Hype Card</span>
-            </button>
+            />
 
-            <button
-              onClick={() => onNavigate({ action: 'shop' })}
-              className="flex items-center justify-center gap-3 bg-zinc-900 border border-[#fe9a00]/60 text-[#fe9a00] px-7 py-5 rounded-2xl font-black uppercase tracking-widest hover:bg-[#fe9a00] hover:text-black transition-all shadow-[0_0_20px_rgba(254,154,0,0.2)] w-full sm:w-max cursor-pointer"
-            >
-              <ShoppingBag className="w-5 h-5" /><span>Get Card Skins &amp; Bundles</span>
-            </button>
-          </div>
+            {/* 5. PRIMARY HYPE CARD & STORE CTAs */}
+            <div className="flex flex-col items-center justify-center w-full mt-4 mb-6 px-6 gap-3">
+              <div className="relative group w-full sm:w-auto flex flex-col sm:flex-row items-center justify-center gap-3">
+                <button
+                  onClick={() => {
+                    if (!isLoggedIn) {
+                      if (onLoginClick) onLoginClick();
+                      return;
+                    }
+                    setShowFlexCard(true);
+                  }}
+                  className="flex items-center justify-center gap-3.5 bg-white text-black px-8 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-[#fe9a00] hover:scale-105 transition-all shadow-[0_0_20px_rgba(255,255,255,0.35)] w-full sm:w-max cursor-pointer"
+                >
+                  <CreditCard className="w-5 h-5" />
+                  <span>Flex Your Hype Card</span>
+                </button>
 
-          {isLoggedIn && (
-            <button
-              onClick={() => onNavigate({ action: 'sub' })}
-              className="flex items-center gap-4 bg-zinc-900 border border-zinc-700 text-zinc-300 px-8 py-4 rounded-2xl font-black uppercase tracking-widest hover:border-[#fe9a00] hover:text-[#fe9a00] transition-all shadow-[0_0_20px_rgba(0,0,0,0.4)] w-max mx-auto sm:mx-0 cursor-pointer"
-            >
-              <Key className="w-5 h-5" /> Redeem Upgrade / Bundle Code
-            </button>
+                <button
+                  onClick={() => onNavigate({ action: 'shop' })}
+                  className="flex items-center justify-center gap-3 bg-zinc-900 border border-[#fe9a00]/60 text-[#fe9a00] px-7 py-4 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-[#fe9a00] hover:text-black transition-all shadow-[0_0_20px_rgba(254,154,0,0.2)] w-full sm:w-max cursor-pointer"
+                >
+                  <ShoppingBag className="w-5 h-5" />
+                  <span>Booster Packs &amp; Bundles</span>
+                </button>
+              </div>
+
+              {isLoggedIn && (
+                <button
+                  onClick={() => onNavigate({ action: 'sub' })}
+                  className="flex items-center gap-3 bg-zinc-900 border border-zinc-700 text-zinc-300 px-6 py-3 rounded-2xl font-black uppercase tracking-widest text-[10px] hover:border-[#fe9a00] hover:text-[#fe9a00] transition-all shadow w-max mx-auto cursor-pointer"
+                >
+                  <Key className="w-4 h-4" /> Redeem Upgrade / Bundle Code
+                </button>
+              )}
+            </div>
+          </>
+        )}
+
+        {/* 6. HYPE HAVEN ADVENTURER PLATE */}
+        <HypeHavenBinder
+          isLoggedIn={isLoggedIn}
+          isSubscriber={isSubscriber}
+          isReadOnlyViewer={isReadOnlyViewer}
+          targetUserId={resolvedTargetUserId}
+          viewerUserId={authViewerId}
+          ownerUsername={userProfile.username}
+          ownerAvatarNode={renderAvatarWithFrame(
+            userProfile.avatarUrl,
+            userProfile.frameId,
+            'w-12 h-12 sm:w-14 sm:h-14',
+            'w-6 h-6'
           )}
-        </div>
+          ownerAvatarUrl={userProfile.avatarUrl}
+          ownerStats={profileStats}
+          rolodexSkins={rolodexOwnedSkins}
+          unlockedSkins={userProfile.unlockedSkins}
+          equippedSkinUrl={userProfile.cardSkin || saturdayWhiteDefaultUrl}
+          collectedAvatars={visibleLoadoutAvatars}
+          unlockedAvatarIdsOrUrls={userProfile.unlockedAvatars}
+          equippedAvatarUrl={userProfile.avatarUrl}
+          onConfirmEquipAvatar={handleConfirmEquipHavenAvatar}
+          initialHavenBgUrl={havenBgUrl}
+          onUpsell={cfg => {
+            if (onUpsell) onUpsell(cfg);
+            else setUpsellConfig(cfg);
+          }}
+          onNavigate={onNavigate}
+          onLoginClick={onLoginClick}
+        />
       </div>
 
       {upsellConfig && (
@@ -1436,13 +1684,15 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
               }}
               className="w-full bg-[#fe9a00] text-black font-black uppercase tracking-widest py-3.5 rounded-xl hover:bg-white transition-colors shadow-[0_0_20px_rgba(254,154,0,0.3)] cursor-pointer"
             >
-              Upgrade to Pro ($1.99)
+              {isStarterPromoActive
+                ? 'Get Hype Starter Bundle ($9.99 Yr 1)'
+                : 'Upgrade to PLUS ($1.99/mo)'}
             </button>
           </div>
         </div>
       )}
 
-      {isEditing && (
+      {isEditing && !isReadOnlyViewer && (
         <div className="fixed inset-0 z-[300] bg-black/95 flex flex-col items-center justify-center p-4 sm:p-6 pb-[120px] sm:pb-[140px] backdrop-blur-md">
           <div className="w-full max-w-2xl bg-zinc-900 border border-zinc-800 rounded-2xl flex flex-col max-h-[calc(100dvh-120px)] sm:max-h-[calc(100dvh-140px)] overflow-hidden shadow-2xl">
             <div className="flex justify-between items-center p-6 border-b border-zinc-800 bg-black">
@@ -1603,7 +1853,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <p className="text-[10px] text-zinc-400 uppercase tracking-widest font-bold">
-                      Default Skins (Saturday White &amp; Saturday Karbon Black) + Your Unlocked Store Skins
+                      Default Skins + Your Unlocked Hype Box &amp; Bundle Skins
                     </p>
                     <button
                       type="button"
@@ -1624,7 +1874,8 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                       const isUnlockedInVault =
                         isBuiltInDefault ||
                         (userProfile.unlockedSkins || []).includes(String(skin.id)) ||
-                        (userProfile.unlockedSkins || []).includes(String(skin.image_url));
+                        (userProfile.unlockedSkins || []).includes(String(skin.image_url)) ||
+                        userProfile.cardSkin === skin.image_url;
 
                       const effectiveSelectedSkin =
                         tempProfile.cardSkin || saturdayWhiteDefaultUrl;
@@ -1688,8 +1939,8 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
 
               {activeTab === 'art' && (
                 <>
-                  <div className="flex items-center justify-center mb-8">
-                    <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full overflow-hidden bg-zinc-900 flex items-center justify-center border-transparent shadow-xl">
+                  <div className="flex items-center justify-center mb-6">
+                    <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-full overflow-hidden bg-zinc-900 flex items-center justify-center border-2 border-[#fe9a00]/40 shadow-xl">
                       {tempProfile.avatarUrl ? (
                         <img
                           src={tempProfile.avatarUrl}
@@ -1701,6 +1952,9 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                       )}
                     </div>
                   </div>
+                  <p className="text-[10px] text-center text-zinc-400 uppercase tracking-widest font-bold mb-5">
+                    Free Starters + Your Unlocked Hype Box, Bundle &amp; Contest Avatars
+                  </p>
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
                     <div
                       onClick={() => setTempProfile({ ...tempProfile, avatarUrl: '' })}
@@ -1715,12 +1969,17 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                       </div>
                     </div>
                     {visibleLoadoutAvatars.map((avatar: any) => {
-                      const isUnlockedExclusive = (userProfile.unlockedAvatars || []).includes(
-                        String(avatar.image_url)
-                      );
+                      const url = String(avatar.image_url || '');
+                      const isUnlockedExclusive =
+                        (userProfile.unlockedAvatars || []).includes(url) ||
+                        (userProfile.unlockedAvatars || []).includes(String(avatar.id));
+                      const isPlusPerk =
+                        String(avatar.tier || '').toLowerCase() === 'premium' ||
+                        plusPerkAvatarUrls.has(url);
+
                       return (
                         <div
-                          key={avatar.id}
+                          key={avatar.id || url}
                           onClick={() =>
                             setTempProfile({ ...tempProfile, avatarUrl: avatar.image_url })
                           }
@@ -1736,11 +1995,15 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                             alt={avatar.name}
                             className="w-full aspect-square object-cover rounded-full border-2 border-black"
                           />
-                          {isUnlockedExclusive && (
+                          {isUnlockedExclusive ? (
                             <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-30 bg-[#fe9a00] text-black text-[6px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-full border border-black whitespace-nowrap pointer-events-none">
-                              OWNED
+                              EXCLUSIVE
                             </div>
-                          )}
+                          ) : isPlusPerk ? (
+                            <div className="absolute bottom-0 left-1/2 -translate-x-1/2 z-30 bg-purple-500 text-white text-[6px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded-full border border-black whitespace-nowrap pointer-events-none">
+                              PLUS
+                            </div>
+                          ) : null}
                           {isNewItem(avatar.created_at) && (
                             <div className="absolute top-0 right-0 z-30 bg-red-600 text-white text-[7px] font-black uppercase tracking-widest px-1 py-0.5 rounded-full shadow-[0_0_10px_rgba(220,38,38,0.8)] animate-pulse pointer-events-none">
                               NEW!
@@ -1779,69 +2042,125 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                     </div>
                   </div>
 
+                  {/* UNLOCKED EXCLUSIVE / HYPE BOX FRAMES */}
+                  {unlockedExclusiveFrames.length > 0 && (
+                    <>
+                      <div className="mt-8 mb-4 border-b border-zinc-800 pb-2">
+                        <h3 className="text-sm font-black uppercase tracking-widest text-yellow-300 flex items-center gap-2">
+                          <Gift className="w-4 h-4" /> Unlocked Exclusive Frames
+                        </h3>
+                      </div>
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
+                        {unlockedExclusiveFrames.map((f: any) => (
+                          <div
+                            key={f.id}
+                            onClick={() => setTempProfile({ ...tempProfile, frameId: f.id })}
+                            className={`relative flex flex-col items-center justify-center cursor-pointer rounded-xl p-3 transition-all ${
+                              tempProfile.frameId === f.id
+                                ? 'bg-zinc-800 border-2 border-yellow-300 shadow-[0_0_15px_rgba(250,204,21,0.45)]'
+                                : 'bg-black border border-yellow-400/40 hover:border-yellow-300'
+                            }`}
+                          >
+                            <div className="relative flex items-center justify-center w-12 h-12 mb-2 flex-shrink-0">
+                              <div
+                                className="rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center z-10 w-full h-full"
+                                style={{
+                                  border: f.image_url ? 'none' : `2px solid ${f.border_color}`,
+                                  boxShadow:
+                                    f.glow_color !== 'transparent'
+                                      ? `0 0 10px ${f.glow_color}`
+                                      : 'none'
+                                }}
+                              />
+                              <RenderFrameAnimations
+                                anim={f.animation_style}
+                                color={f.border_color}
+                                imageUrl={f.image_url}
+                                frameScale={f.frame_scale}
+                              />
+                            </div>
+                            <span className="text-[9px] font-black text-white uppercase text-center leading-tight line-clamp-1">
+                              {f.name}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  {/* PLUS MEMBER FRAMES */}
                   <div className="mt-8 mb-4 border-b border-zinc-800 pb-2">
                     <h3 className="text-sm font-black uppercase tracking-widest text-purple-400 flex items-center gap-2">
-                      <Award className="w-4 h-4" /> Pro Member Frames
+                      <Award className="w-4 h-4" /> PLUS Member Frames
                     </h3>
                   </div>
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
                     {vaultFrames
                       .filter((f: any) => f.tier === 'Premium')
-                      .map((f: any) => (
-                        <div
-                          key={f.id}
-                          onClick={() => {
-                            if (!isSubscriber) {
-                              setUpsellConfig({
-                                title: 'Premium Feature',
-                                message:
-                                  'Premium Avatar Frames are exclusively for Saturday AM+ members! Upgrade to equip this frame.'
-                              });
-                              return;
-                            }
-                            setTempProfile({ ...tempProfile, frameId: f.id });
-                          }}
-                          className={`relative flex flex-col items-center justify-center cursor-pointer rounded-xl p-3 transition-all ${
-                            tempProfile.frameId === f.id
-                              ? 'bg-zinc-800 border-2 border-purple-500 shadow-[0_0_15px_rgba(168,85,247,0.4)]'
-                              : 'bg-black border border-purple-900/30 hover:border-purple-500'
-                          }`}
-                        >
-                          <div className="relative flex items-center justify-center w-12 h-12 mb-2 flex-shrink-0">
-                            <div
-                              className="rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center z-10 w-full h-full"
-                              style={{
-                                border: `2px solid ${f.border_color}`,
-                                boxShadow:
-                                  f.glow_color !== 'transparent'
-                                    ? `0 0 10px ${f.glow_color}`
-                                    : 'none'
-                              }}
-                            />
-                            <RenderFrameAnimations
-                              anim={f.animation_style}
-                              color={f.border_color}
-                            />
+                      .map((f: any) => {
+                        const ownsDirectly =
+                          isSubscriber ||
+                          String(userProfile.frameId) === String(f.id) ||
+                          (userProfile.unlockedFrames || []).includes(String(f.id));
+                        return (
+                          <div
+                            key={f.id}
+                            onClick={() => {
+                              if (!ownsDirectly) {
+                                setUpsellConfig({
+                                  title: 'PLUS Member Frame',
+                                  message:
+                                    'Animated PLUS Border Frames are unlocked for Saturday AM+ subscribers! Upgrade to equip this frame.'
+                                });
+                                return;
+                              }
+                              setTempProfile({ ...tempProfile, frameId: f.id });
+                            }}
+                            className={`relative flex flex-col items-center justify-center cursor-pointer rounded-xl p-3 transition-all ${
+                              tempProfile.frameId === f.id
+                                ? 'bg-zinc-800 border-2 border-purple-500 shadow-[0_0_15px_rgba(168,85,247,0.4)]'
+                                : 'bg-black border border-purple-900/30 hover:border-purple-500'
+                            }`}
+                          >
+                            <div className="relative flex items-center justify-center w-12 h-12 mb-2 flex-shrink-0">
+                              <div
+                                className="rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center z-10 w-full h-full"
+                                style={{
+                                  border: f.image_url ? 'none' : `2px solid ${f.border_color}`,
+                                  boxShadow:
+                                    f.glow_color !== 'transparent'
+                                      ? `0 0 10px ${f.glow_color}`
+                                      : 'none'
+                                }}
+                              />
+                              <RenderFrameAnimations
+                                anim={f.animation_style}
+                                color={f.border_color}
+                                imageUrl={f.image_url}
+                                frameScale={f.frame_scale}
+                              />
+                            </div>
+
+                            <span className="text-[9px] font-black text-white uppercase text-center leading-tight line-clamp-1">
+                              {f.name}
+                            </span>
+
+                            {!ownsDirectly && (
+                              <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px] flex items-center justify-center z-20 rounded-xl">
+                                <Lock className="w-5 h-5 text-zinc-400" />
+                              </div>
+                            )}
+                            {isNewItem(f.created_at) && (
+                              <div className="absolute top-1 right-1 z-30 bg-red-600 text-white text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded shadow-[0_0_10px_rgba(220,38,38,0.8)] animate-pulse pointer-events-none">
+                                NEW!
+                              </div>
+                            )}
                           </div>
-
-                          <span className="text-[9px] font-black text-white uppercase text-center leading-tight line-clamp-1">
-                            {f.name}
-                          </span>
-
-                          {!isSubscriber && (
-                            <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px] flex items-center justify-center z-20 rounded-xl">
-                              <Lock className="w-5 h-5 text-zinc-400" />
-                            </div>
-                          )}
-                          {isNewItem(f.created_at) && (
-                            <div className="absolute top-1 right-1 z-30 bg-red-600 text-white text-[7px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded shadow-[0_0_10px_rgba(220,38,38,0.8)] animate-pulse pointer-events-none">
-                              NEW!
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                        );
+                      })}
                   </div>
 
+                  {/* BASIC FREE FRAMES */}
                   <div className="mt-8 mb-4 border-b border-zinc-800 pb-2">
                     <h3 className="text-sm font-black uppercase tracking-widest text-zinc-400 flex items-center gap-2">
                       <User className="w-4 h-4" /> Basic Frames
@@ -1849,7 +2168,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                   </div>
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-4">
                     {vaultFrames
-                      .filter((f: any) => f.tier !== 'Premium')
+                      .filter((f: any) => f.tier !== 'Premium' && f.tier !== 'Exclusive')
                       .map((f: any) => (
                         <div
                           key={f.id}
@@ -1864,7 +2183,7 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                             <div
                               className="rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center z-10 w-full h-full"
                               style={{
-                                border: `2px solid ${f.border_color}`,
+                                border: f.image_url ? 'none' : `2px solid ${f.border_color}`,
                                 boxShadow:
                                   f.glow_color !== 'transparent'
                                     ? `0 0 10px ${f.glow_color}`
@@ -1874,6 +2193,8 @@ export const UserProfile = ({ onBack, onNavigate, onLoginClick, onUpsell }: any)
                             <RenderFrameAnimations
                               anim={f.animation_style}
                               color={f.border_color}
+                              imageUrl={f.image_url}
+                              frameScale={f.frame_scale}
                             />
                           </div>
 

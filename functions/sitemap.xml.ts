@@ -28,6 +28,7 @@ export async function onRequest(context: any) {
 
   const coreRoutes = [
     { path: '/', changefreq: 'daily', priority: '1.0' },
+    { path: '/discover', changefreq: 'daily', priority: '0.95' },
     { path: '/browse', changefreq: 'daily', priority: '0.9' },
     { path: '/creators', changefreq: 'weekly', priority: '0.9' },
     { path: '/characters', changefreq: 'weekly', priority: '0.8' },
@@ -39,6 +40,7 @@ export async function onRequest(context: any) {
 
   let seriesRows: any[] = [];
   let creatorRows: any[] = [];
+  let globalMangaRows: any[] = [];
 
   if (supabaseUrl && supabaseKey) {
     try {
@@ -48,13 +50,17 @@ export async function onRequest(context: any) {
         Accept: 'application/json'
       };
 
-      const [seriesRes, creatorsRes] = await Promise.all([
+      const [seriesRes, creatorsRes, globalRes] = await Promise.all([
         fetch(
           `${supabaseUrl}/rest/v1/series?select=slug,is_hidden,publish_at,updated_at,created_at&order=display_order.asc`,
           { headers }
         ),
         fetch(
           `${supabaseUrl}/rest/v1/series_creators?select=name,is_visible,created_at`,
+          { headers }
+        ),
+        fetch(
+          `${supabaseUrl}/rest/v1/global_manga_list?is_active=eq.true&select=slug,country_name,updated_at,created_at`,
           { headers }
         )
       ]);
@@ -66,6 +72,10 @@ export async function onRequest(context: any) {
       if (creatorsRes.ok) {
         const parsed = await creatorsRes.json();
         if (Array.isArray(parsed)) creatorRows = parsed;
+      }
+      if (globalRes.ok) {
+        const parsed = await globalRes.json();
+        if (Array.isArray(parsed)) globalMangaRows = parsed;
       }
     } catch {
       // Fallback to core routes if upstream fetch times out
@@ -85,7 +95,7 @@ export async function onRequest(context: any) {
   </url>`);
   }
 
-  // 2. All Published Manga Series & One-Shots (Clean /series/<slug> URLs)
+  // 2. All Published Saturday AM In-App Series (/series/<slug>)
   const seenSlugs = new Set<string>();
   for (const s of seriesRows) {
     if (!s?.slug || s.is_hidden === true) continue;
@@ -104,7 +114,43 @@ export async function onRequest(context: any) {
   </url>`);
   }
 
-  // 3. Official Creator Profile Deep Links
+  // 3. Global Diverse Manga Discovery Pages (/discover/<slug> & /discover/country/<country>)
+  const seenDiscoverSlugs = new Set<string>();
+  const seenCountries = new Set<string>();
+
+  for (const gm of globalMangaRows) {
+    if (!gm?.slug) continue;
+    const gSlug = String(gm.slug).trim().toLowerCase();
+    if (gSlug && !seenDiscoverSlugs.has(gSlug)) {
+      seenDiscoverSlugs.add(gSlug);
+      const lastMod = toIsoDate(gm.updated_at || gm.created_at);
+      urlsXml.push(`  <url>
+    <loc>${escapeXml(`${SITE_ORIGIN}/discover/${encodeURIComponent(gSlug)}`)}</loc>
+    <lastmod>${lastMod}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.90</priority>
+  </url>`);
+    }
+
+    if (gm?.country_name) {
+      const cSlug = String(gm.country_name)
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      if (cSlug && !seenCountries.has(cSlug)) {
+        seenCountries.add(cSlug);
+        urlsXml.push(`  <url>
+    <loc>${escapeXml(`${SITE_ORIGIN}/discover/country/${encodeURIComponent(cSlug)}`)}</loc>
+    <lastmod>${today}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.88</priority>
+  </url>`);
+      }
+    }
+  }
+
+  // 4. Official Creator Profile Deep Links
   const seenCreators = new Set<string>();
   for (const cr of creatorRows) {
     if (!cr?.name || cr.is_visible === false) continue;

@@ -30,14 +30,6 @@ import {
 import { supabase } from '../supabase';
 import { useSeriesData } from '../userSeriesData';
 import {
-  generateAndSaveSeriesHeroPair,
-  buildEditableDesignerTemplatesForSeries,
-  fetchSeriesHeroRegistry,
-  upsertSeriesHeroRegistryEntries,
-  type SeriesReleaseHeroRegistry
-} from '../seriesHeroSync';
-import { invalidateHomeHeroCache } from '../MainViews/HomePage';
-import {
   GRAPHIC_ASSET_CATEGORIES,
   saveGraphicAssetRecord,
   type GraphicAssetCategory
@@ -355,7 +347,6 @@ interface CharacterLibraryItem {
 }
 
 const TEMPLATES_STORAGE_KEY = 'am_banner_ad_designer_templates_v2';
-const SERIES_WORKSPACES_STORAGE_KEY = 'am_series_hero_workspaces_v1';
 const LOCAL_CHAR_PNG_STORAGE_KEY = 'am_custom_character_pngs_v1';
 const HYPE_FLAME_R2_URL =
   'https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/other%20icons/Hype%20flame.png';
@@ -1070,7 +1061,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   const [textShadowColor, setTextShadowColor] = useState<string>('#000000');
   const [textShadowBlur, setTextShadowBlur] = useState<number>(16);
   const perPresetWorkspaceRef = useRef<Record<string, any>>({});
-  const loadedSeriesSlugRef = useRef<string>("");
   const [promoText, setPromoText] = useState('OUT NOW IN THE AM SHOP!');
   const [subText, setSubText] = useState('FREE SHIPPING ON ORDERS OVER $75 • +VAULTED HYPES!');
   const [badgeValue, setBadgeValue] = useState('$14.99');
@@ -1113,24 +1103,11 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
   const [libraryAssetTitle, setLibraryAssetTitle] = useState('');
-  const [libraryCategory, setLibraryCategory] = useState<GraphicAssetCategory>('home_banner_desktop');
+  const [libraryCategory, setLibraryCategory] =
+    useState<GraphicAssetCategory>('home_banner_desktop');
   const [savingToLibrary, setSavingToLibrary] = useState(false);
 
   const [isExportingBatch, setIsExportingBatch] = useState(false);
-  const [heroBuilderSlug, setHeroBuilderSlug] = useState<string>("");
-  const [activeEditingSeriesSlug, setActiveEditingSeriesSlug] = useState<string>("");
-  const allSeriesWorkspacesRef = useRef<Record<string, { pc?: any; mob?: any }>>((() => {
-    try {
-      const raw = localStorage.getItem(SERIES_WORKSPACES_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  })());
-  const [batchHeroProgress, setBatchHeroProgress] = useState<string | null>(null);
-  const [templateViewFilter, setTemplateViewFilter] = useState<'custom' | 'series'>('custom');
-  const [seriesHeroRegistry, setSeriesHeroRegistry] = useState<SeriesReleaseHeroRegistry>({});
-  const [savingCanvasToSeriesSync, setSavingCanvasToSeriesSync] = useState(false);
   const [flameReadyTick, setFlameReadyTick] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -1147,28 +1124,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
   };
 
   useEffect(() => {
-    fetchSeriesHeroRegistry().then(reg => {
-      setSeriesHeroRegistry(reg);
-      let changed = false;
-      for (const [slugKey, entry] of Object.entries(reg)) {
-        if (!allSeriesWorkspacesRef.current[slugKey]) {
-          allSeriesWorkspacesRef.current[slugKey] = {};
-        }
-        if (entry?.desktopLayout && !allSeriesWorkspacesRef.current[slugKey].pc) {
-          allSeriesWorkspacesRef.current[slugKey].pc = entry.desktopLayout;
-          changed = true;
-        }
-        if (entry?.mobileLayout && !allSeriesWorkspacesRef.current[slugKey].mob) {
-          allSeriesWorkspacesRef.current[slugKey].mob = entry.mobileLayout;
-          changed = true;
-        }
-      }
-      if (changed) {
-        try {
-          localStorage.setItem(SERIES_WORKSPACES_STORAGE_KEY, JSON.stringify(allSeriesWorkspacesRef.current));
-        } catch {}
-      }
-    });
     loadOfficialHypeFlameWatermark().then(canvas => {
       if (canvas) setFlameReadyTick(t => t + 1);
     });
@@ -1244,7 +1199,11 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     artBlurBackdrop,
     splitStagePanel,
     hideArtGroup,
-    uploadedArt: JSON.parse(JSON.stringify(uploadedArt.filter(a => !a.dataUrl.startsWith("data:") || a.dataUrl.length < 180000))),
+    uploadedArt: JSON.parse(
+      JSON.stringify(
+        uploadedArt.filter(a => !a.dataUrl.startsWith('data:') || a.dataUrl.length < 180000)
+      )
+    ),
     selectedIds: [...selectedIds],
     transforms: JSON.parse(JSON.stringify(transforms)),
     logoLayers: JSON.parse(JSON.stringify(logoLayers)),
@@ -1330,7 +1289,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     const savedForTarget = perPresetWorkspaceRef.current[preset.id];
     if (savedForTarget) {
       applyWorkspaceSnapshot(savedForTarget);
-    } else if (layoutMode !== "complete_merch") {
+    } else if (layoutMode !== 'complete_merch') {
       setTransforms(buildDefaultTransforms(preset, layoutMode));
     }
   };
@@ -1656,6 +1615,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       themeId: selectedTheme.id,
       usePhotoOwnBg,
       merchFitMode,
+      artBlurBackdrop,
       splitStagePanel,
       hideArtGroup,
       hideMainHeadline,
@@ -1673,12 +1633,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       textShadowEnabled,
       textShadowColor,
       textShadowBlur,
-      showCtaButton,
-      ctaButtonText,
-      ctaBgColor,
-      ctaTextColor,
-      artBlurBackdrop,
-      splitStagePanel,
       showCtaButton,
       ctaButtonText,
       ctaBgColor,
@@ -1709,8 +1663,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       await loadImageCached(tpl.seriesCoverUrl);
       const items: UploadedArtwork[] = [
         {
-          id: `series_hero_${tpl.seriesSlug || "main"}`,
-          name: `${tpl.seriesSlug || "Series"} — Detail Hero Banner`,
+          id: `series_hero_${tpl.seriesSlug || 'main'}`,
+          name: `${tpl.seriesSlug || 'Series'} — Detail Hero Banner`,
           dataUrl: tpl.seriesCoverUrl,
           itemFormat: 'book_3d',
           hidden: false
@@ -1719,8 +1673,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       if (tpl.seriesCharUrl && tpl.seriesCharUrl !== tpl.seriesCoverUrl) {
         await loadImageCached(tpl.seriesCharUrl);
         items.push({
-          id: `series_char_full_${tpl.seriesSlug || "char"}`,
-          name: `${tpl.seriesSlug || "Series"} — Full Uncropped Character Art`,
+          id: `series_char_full_${tpl.seriesSlug || 'char'}`,
+          name: `${tpl.seriesSlug || 'Series'} — Full Uncropped Character Art`,
           dataUrl: tpl.seriesCharUrl,
           itemFormat: 'book_3d',
           hidden: false
@@ -1743,6 +1697,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     setSelectedTheme(foundTheme);
     setUsePhotoOwnBg(Boolean(tpl.usePhotoOwnBg));
     setMerchFitMode(tpl.merchFitMode || 'contain');
+    if (tpl.artBlurBackdrop !== undefined) setArtBlurBackdrop(Boolean(tpl.artBlurBackdrop));
     setSplitStagePanel(Boolean(tpl.splitStagePanel));
     setHideArtGroup(Boolean(tpl.hideArtGroup));
     setHideMainHeadline(Boolean(tpl.hideMainHeadline));
@@ -1768,7 +1723,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     setBadgeValue(tpl.badgeValue ?? '');
     setBadgeSubLabel(tpl.badgeSubLabel ?? '');
     if (tpl.transforms) {
-      const defT = buildDefaultTransforms(foundPreset, tpl.layoutMode || "book_1");
+      const defT = buildDefaultTransforms(foundPreset, tpl.layoutMode || 'book_1');
       setTransforms({ ...defT, ...JSON.parse(JSON.stringify(tpl.transforms)) });
     }
     setCharacterLayers(Array.isArray(tpl.characterLayers) ? tpl.characterLayers : []);
@@ -1778,208 +1733,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     flashNotice(`Loaded "${tpl.name}"!`);
   };
 
-  const handleLoadSeriesHeroIntoCanvas = async (slug: string, device: "pc" | "mob", forceFactoryReset = false) => {
-    const s = (seriesList || []).find((x: any) => x.slug === slug);
-    if (!s || !(s.cover_url || s.character_url)) {
-      return alert("Selected series does not have a hero/cover image uploaded yet.");
-    }
-    const slugKey = String(slug).toLowerCase();
-    const targetPresetId = device === "pc" ? "app_hero_desktop_3_1" : "app_hero_mobile_2_3";
-    const foundPreset = PRESETS.find(p => p.id === targetPresetId) || PRESETS[0];
-
-    // Save current series slot before switching
-    if (activeEditingSeriesSlug) {
-      const prevKey = activeEditingSeriesSlug.toLowerCase();
-      const prevSlot = selectedPreset.id === "app_hero_mobile_2_3" ? "mob" : "pc";
-      if (!allSeriesWorkspacesRef.current[prevKey]) allSeriesWorkspacesRef.current[prevKey] = {};
-      allSeriesWorkspacesRef.current[prevKey][prevSlot] = snapshotCurrentWorkspace();
-    }
-
-    const cloudEntry = seriesHeroRegistry[slugKey];
-    const savedSlot =
-      !forceFactoryReset &&
-      (allSeriesWorkspacesRef.current[slugKey]?.[device] ||
-        (device === "pc" ? cloudEntry?.desktopLayout : cloudEntry?.mobileLayout));
-
-    loadedSeriesSlugRef.current = slug;
-    setHeroBuilderSlug(slug);
-    setActiveEditingSeriesSlug(slug);
-    setSelectedPreset(foundPreset);
-    setPresetTab(foundPreset.group);
-    setLibraryCategory(foundPreset.defaultLibraryCategory);
-
-    if (savedSlot) {
-      // Ensure series cover/character art exists if savedSlot came from an older snapshot without uploadedArt
-      if (!Array.isArray(savedSlot.uploadedArt) || savedSlot.uploadedArt.length === 0) {
-        const [pcDef, mobDef] = buildEditableDesignerTemplatesForSeries(s, seriesList);
-        await handleLoadTemplate(device === "pc" ? pcDef : mobDef);
-      }
-      await applyWorkspaceSnapshot(savedSlot);
-      perPresetWorkspaceRef.current = {
-        ...(allSeriesWorkspacesRef.current[slugKey]?.pc ? { app_hero_desktop_3_1: allSeriesWorkspacesRef.current[slugKey].pc } : {}),
-        ...(allSeriesWorkspacesRef.current[slugKey]?.mob ? { app_hero_mobile_2_3: allSeriesWorkspacesRef.current[slugKey].mob } : {})
-      };
-      setLibraryAssetTitle(`${s.title} — ${device === "pc" ? "PC Hero (3:1)" : "Mobile Hero (2:3)"}`);
-      flashNotice(`Loaded your saved ${device.toUpperCase()} design for "${s.title}"!`);
-      return;
-    }
-
-    const [pcTpl, mobTpl] = buildEditableDesignerTemplatesForSeries(s, seriesList);
-    if (!allSeriesWorkspacesRef.current[slugKey]) allSeriesWorkspacesRef.current[slugKey] = {};
-    if (forceFactoryReset) {
-      allSeriesWorkspacesRef.current[slugKey][device] = device === "pc" ? pcTpl : mobTpl;
-    } else {
-      if (!allSeriesWorkspacesRef.current[slugKey].pc) allSeriesWorkspacesRef.current[slugKey].pc = pcTpl;
-      if (!allSeriesWorkspacesRef.current[slugKey].mob) allSeriesWorkspacesRef.current[slugKey].mob = mobTpl;
-    }
-    perPresetWorkspaceRef.current = {
-      app_hero_desktop_3_1: allSeriesWorkspacesRef.current[slugKey].pc,
-      app_hero_mobile_2_3: allSeriesWorkspacesRef.current[slugKey].mob
-    };
-    await handleLoadTemplate(device === "pc" ? pcTpl : mobTpl);
-    setLibraryAssetTitle(`${s.title} — ${device === "pc" ? "PC Hero (3:1)" : "Mobile Hero (2:3)"}`);
-  };
-
-  const handleBatchGenerateAllSeriesHeroes = async (alsoSyncHomeSlides: boolean, forceRebuildAll = false) => {
-    const latestReg = await fetchSeriesHeroRegistry();
-    setSeriesHeroRegistry(latestReg);
-    const allVisible = (seriesList || []).filter(
-      (s: any) => !s.is_hidden && Boolean(s.cover_url || s.character_url)
-    );
-    const eligible = forceRebuildAll ? allVisible : allVisible.filter((s: any) => {
-      const ex = latestReg[String(s.slug || "").toLowerCase()];
-      if (!ex) return true;
-      const isCustom = Boolean(
-        ex.isCustomEdited ||
-          String(ex.desktopUrl || "").includes("series_custom_") ||
-          String(ex.mobileUrl || "").includes("series_custom_")
-      );
-      return !isCustom && (!ex.desktopUrl || !ex.mobileUrl);
-    });
-    const protectedCount = allVisible.length - eligible.length;
-    if (eligible.length === 0) {
-      return alert(
-        `All ${allVisible.length} visible series already have synced/custom Hero Banners in the Cloud Registry! Use "💾 Save Edited PC/Mobile Canvas to Sync" to update individual series.`
-      );
-    }
-    const confirmMsg = alsoSyncHomeSlides
-      ? `${forceRebuildAll ? `Force-rebuild ALL ${eligible.length} visible series into the standardized Option A Angled Manga Split layout (overwriting older drafts)?` : `Build PC & Mobile Hero Banners for ${eligible.length} unbuilt/missing series (${protectedCount} existing/custom series safely protected from overwrite)?`}`
-      : `Generate editable templates + save PC & Mobile Hero Banners to the Graphic Library for all ${eligible.length} visible series?`;
-    if (!window.confirm(confirmMsg)) return;
-
-    setBatchHeroProgress(`Preparing 0 / ${eligible.length} series...`);
-    try {
-      const generatedTemplates: any[] = [];
-      const generatedPairs: { series: any; desktopUrl: string; mobileUrl: string; isOneshot: boolean }[] = [];
-
-      for (let i = 0; i < eligible.length; i++) {
-        const s = eligible[i];
-        setBatchHeroProgress(`Designing ${i + 1} / ${eligible.length}: ${s.title}...`);
-        const pairTpls = buildEditableDesignerTemplatesForSeries(s, eligible);
-        generatedTemplates.push(...pairTpls);
-        const uploaded = await generateAndSaveSeriesHeroPair(s, eligible);
-        if (uploaded) {
-          generatedPairs.push({ series: s, ...uploaded });
-        }
-      }
-
-      // Merge editable templates (deduped by id) so Raymond can open & edit any series anytime!
-      setSavedTemplates(prev => {
-        const byId = new Map<string, any>();
-        [...generatedTemplates, ...prev].forEach(t => byId.set(String(t.id), t));
-        const merged = Array.from(byId.values());
-        try {
-          localStorage.setItem(TEMPLATES_STORAGE_KEY, JSON.stringify(merged.slice(0, 120)));
-        } catch {}
-        return merged;
-      });
-
-      if (alsoSyncHomeSlides && generatedPairs.length > 0) {
-        const entriesToSave = generatedPairs.map(item => ({
-          seriesSlug: item.series.slug,
-          title: item.series.title || item.series.slug,
-          desktopUrl: item.desktopUrl,
-          mobileUrl: item.mobileUrl,
-          mode: (item.isOneshot ? 'oneshot_release' : 'series_release_48h') as 'oneshot_release' | 'series_release_48h',
-          enabled: true,
-          isCustomEdited: forceRebuildAll ? false : undefined,
-          desktopLayout: forceRebuildAll ? null : undefined,
-          mobileLayout: forceRebuildAll ? null : undefined,
-          updatedAt: new Date().toISOString()
-        }));
-        const updatedReg = await upsertSeriesHeroRegistryEntries(entriesToSave, { forceOverwriteAll: forceRebuildAll });
-        setSeriesHeroRegistry(updatedReg);
-        invalidateHomeHeroCache();
-        window.dispatchEvent(new Event('seriesUpdated'));
-      }
-
-      // Also save custom canvas -> Series Auto-Sync handler helper
-
-      flashNotice(
-        `Generated ${generatedPairs.length} PC + Mobile Series Hero Sets & saved editable templates!`
-      );
-    } catch (err: any) {
-      alert("Batch hero generation error: " + (err.message || "Try again."));
-    } finally {
-      setBatchHeroProgress(null);
-    }
-  };
-  const handleSaveCurrentCanvasAsSeriesSync = async () => {
-    const targetSlug = heroBuilderSlug || loadedSeriesSlugRef.current;
-    if (!targetSlug) {
-      return alert("Select a series in the Series Hero Studio dropdown at the bottom first.");
-    }
-    const targetSeries = (seriesList || []).find((s: any) => s.slug === targetSlug);
-    if (!targetSeries) return;
-    const isPcCanvas = selectedPreset.width >= selectedPreset.height;
-    setSavingCanvasToSeriesSync(true);
-    try {
-      await renderCanvas({ cleanExport: true });
-      const canvas = canvasRef.current;
-      if (!canvas) throw new Error("Canvas not ready");
-      const blob: Blob | null = await new Promise(resolve =>
-        canvas.toBlob(b => resolve(b), 'image/webp', 0.92)
-      );
-      if (!blob) throw new Error("Could not encode WebP");
-      const slugClean = String(targetSeries.slug).replace(/[^a-z0-9-_]/gi, "").toLowerCase();
-      const slotTag = isPcCanvas ? "pc" : "mobile";
-      const filePath = `hero-banners/series_custom_${slugClean}_${slotTag}_${Date.now()}.webp`;
-      const { error: upErr } = await supabase.storage.from("assets").upload(filePath, blob, {
-        upsert: true,
-        contentType: 'image/webp',
-        cacheControl: '31536000'
-      });
-      if (upErr) throw upErr;
-      const publicUrl = supabase.storage.from("assets").getPublicUrl(filePath).data?.publicUrl || "";
-      const existing = seriesHeroRegistry[String(targetSeries.slug).toLowerCase()];
-      const isOneshot = targetSeries.home_section === "Completed Runs";
-      const updatedReg = await upsertSeriesHeroRegistryEntries([
-        {
-          seriesSlug: targetSeries.slug,
-          title: targetSeries.title,
-          desktopUrl: isPcCanvas ? publicUrl : (existing?.desktopUrl || publicUrl),
-          mobileUrl: !isPcCanvas ? publicUrl : (existing?.mobileUrl || publicUrl),
-          mode: isOneshot ? 'oneshot_release' : 'series_release_48h',
-          enabled: true,
-          isCustomEdited: true,
-          desktopLayout: isPcCanvas ? snapshotCurrentWorkspace() : (allSeriesWorkspacesRef.current[String(targetSeries.slug).toLowerCase()]?.pc || existing?.desktopLayout),
-          mobileLayout: !isPcCanvas ? snapshotCurrentWorkspace() : (allSeriesWorkspacesRef.current[String(targetSeries.slug).toLowerCase()]?.mob || existing?.mobileLayout),
-          updatedAt: new Date().toISOString()
-        }
-      ]);
-      setSeriesHeroRegistry(updatedReg);
-      invalidateHomeHeroCache();
-      window.dispatchEvent(new Event('seriesUpdated'));
-      flashNotice(
-        `Saved custom ${isPcCanvas ? "PC (3:1)" : "Mobile (2:3)"} Hero Banner to "${targetSeries.title}" Auto-Sync!`
-      );
-    } catch (err: any) {
-      alert("Failed to save custom series hero: " + (err.message || "Try again."));
-    } finally {
-      await renderCanvas();
-      setSavingCanvasToSeriesSync(false);
-    }
-  };
   const handleDeleteTemplate = (id: string) => {
     const nextList = savedTemplates.filter(t => t.id !== id);
     setSavedTemplates(nextList);
@@ -2051,16 +1804,22 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         layoutMode === 'complete_merch' && usePhotoOwnBg && loadedSlotItems.length > 0;
 
       if (isCleanPhotoBg) {
-        if (merchFitMode === "cover" && artBlurBackdrop) {
-          ctx.fillStyle = "#09090b";
+        if (merchFitMode === 'cover' && artBlurBackdrop) {
+          ctx.fillStyle = '#09090b';
           ctx.fillRect(0, 0, W, H);
           const bgImg = loadedSlotItems[0].img;
           const bwNat = Math.max(1, bgImg.naturalWidth || W);
           const bhNat = Math.max(1, bgImg.naturalHeight || H);
           const bScale = Math.max(W / bwNat, H / bhNat) * 1.12;
           ctx.save();
-          ctx.filter = "blur(26px) brightness(0.42)";
-          ctx.drawImage(bgImg, (W - bwNat * bScale) / 2, (H - bhNat * bScale) / 2, bwNat * bScale, bhNat * bScale);
+          ctx.filter = 'blur(26px) brightness(0.42)';
+          ctx.drawImage(
+            bgImg,
+            (W - bwNat * bScale) / 2,
+            (H - bhNat * bScale) / 2,
+            bwNat * bScale,
+            bhNat * bScale
+          );
           ctx.restore();
         } else {
           ctx.fillStyle = sampleCornerColor(loadedSlotItems[0].img);
@@ -2179,7 +1938,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
             ctx.save();
             ctx.drawImage(img, artCx - dw / 2, artCy - dh / 2, dw, dh);
             ctx.restore();
-            nextBoxes.art = { x: artCx - dw / 2, y: artCy - dh / 2, w: dw, h: dh, cx: artCx, cy: artCy };
+            nextBoxes.art = {
+              x: artCx - dw / 2,
+              y: artCy - dh / 2,
+              w: dw,
+              h: dh,
+              cx: artCx,
+              cy: artCy
+            };
           } else {
             const maxW = (isCleanPhotoBg ? W * 0.9 : stageW) * 1.05;
             const maxH = (isCleanPhotoBg ? H * 0.9 : stageH) * 1.05;
@@ -2197,7 +1963,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
             }
             ctx.drawImage(img, artCx - dw / 2, artCy - dh / 2, dw, dh);
             ctx.restore();
-            nextBoxes.art = { x: artCx - dw / 2, y: artCy - dh / 2, w: dw, h: dh, cx: artCx, cy: artCy };
+            nextBoxes.art = {
+              x: artCx - dw / 2,
+              y: artCy - dh / 2,
+              w: dw,
+              h: dh,
+              cx: artCx,
+              cy: artCy
+            };
           }
         } else if (layoutMode === 'gift_cards') {
           const cardW = Math.min(stageW * 0.85, stageH * 1.15);
@@ -2277,8 +2050,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           ctx.lineTo(cutBotX + 16, H);
           ctx.lineTo(0, H);
           ctx.closePath();
-          ctx.fillStyle = "rgba(0,0,0,0.52)";
-          ctx.filter = "blur(12px)";
+          ctx.fillStyle = 'rgba(0,0,0,0.52)';
+          ctx.filter = 'blur(12px)';
           ctx.fill();
           ctx.restore();
 
@@ -2290,17 +2063,17 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           ctx.lineTo(0, H);
           ctx.closePath();
           const pGrad = ctx.createLinearGradient(0, 0, cutTopX, H);
-          pGrad.addColorStop(0, "#09090b");
-          pGrad.addColorStop(0.7, "#0e0e12");
-          pGrad.addColorStop(1, "#16161d");
+          pGrad.addColorStop(0, '#09090b');
+          pGrad.addColorStop(0.7, '#0e0e12');
+          pGrad.addColorStop(1, '#16161d');
           ctx.fillStyle = pGrad;
           ctx.fill();
           ctx.restore();
 
           ctx.save();
-          ctx.shadowColor = "rgba(254, 154, 0, 0.75)";
+          ctx.shadowColor = 'rgba(254, 154, 0, 0.75)';
           ctx.shadowBlur = 18;
-          ctx.strokeStyle = "#fe9a00";
+          ctx.strokeStyle = '#fe9a00';
           ctx.lineWidth = Math.max(4, Math.round(W * 0.0033));
           ctx.beginPath();
           ctx.moveTo(cutTopX, -4);
@@ -2309,7 +2082,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           ctx.restore();
         } else {
           const cutLeftY = Math.round(H * 0.635);
-          const cutRightY = Math.round(H * 0.610);
+          const cutRightY = Math.round(H * 0.61);
           ctx.save();
           ctx.beginPath();
           ctx.moveTo(0, cutLeftY - 14);
@@ -2317,8 +2090,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           ctx.lineTo(W, H);
           ctx.lineTo(0, H);
           ctx.closePath();
-          ctx.fillStyle = "rgba(0,0,0,0.62)";
-          ctx.filter = "blur(14px)";
+          ctx.fillStyle = 'rgba(0,0,0,0.62)';
+          ctx.filter = 'blur(14px)';
           ctx.fill();
           ctx.restore();
 
@@ -2330,17 +2103,17 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           ctx.lineTo(0, H);
           ctx.closePath();
           const mGrad = ctx.createLinearGradient(0, cutRightY, 0, H);
-          mGrad.addColorStop(0, "#0c0c10");
-          mGrad.addColorStop(0.4, "#09090b");
-          mGrad.addColorStop(1, "#050507");
+          mGrad.addColorStop(0, '#0c0c10');
+          mGrad.addColorStop(0.4, '#09090b');
+          mGrad.addColorStop(1, '#050507');
           ctx.fillStyle = mGrad;
           ctx.fill();
           ctx.restore();
 
           ctx.save();
-          ctx.shadowColor = "rgba(254, 154, 0, 0.8)";
+          ctx.shadowColor = 'rgba(254, 154, 0, 0.8)';
           ctx.shadowBlur = 18;
-          ctx.strokeStyle = "#fe9a00";
+          ctx.strokeStyle = '#fe9a00';
           ctx.lineWidth = Math.max(4, Math.round(W * 0.0066));
           ctx.beginPath();
           ctx.moveTo(-4, cutLeftY);
@@ -2349,10 +2122,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           ctx.restore();
         }
       }
-            loadedChars.forEach(({ layer, img }) => {
+
+      loadedChars.forEach(({ layer, img }) => {
         if (!img) return;
         const baseH = H * 0.78 * layer.scale;
-        const ratio = Math.max(0.2, (img.naturalWidth || 600) / Math.max(1, img.naturalHeight || 900));
+        const ratio = Math.max(
+          0.2,
+          (img.naturalWidth || 600) / Math.max(1, img.naturalHeight || 900)
+        );
         const cw = baseH * ratio;
         const ch = baseH;
         const cx = layer.x * W;
@@ -2378,18 +2155,30 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       });
 
       const useDarkText = Boolean(selectedTheme.isLightTheme) && !isCleanPhotoBg;
-      const resolvedHeadlineFill = customHeadlineColor || (isCleanPhotoBg ? "#ffffff" : useDarkText ? "#09090b" : selectedTheme.headlineColor);
-      const resolvedSubtextFill = customSubtextColor || (isCleanPhotoBg ? "#fe9a00" : selectedTheme.subColor);
+      const resolvedHeadlineFill =
+        customHeadlineColor ||
+        (isCleanPhotoBg ? '#ffffff' : useDarkText ? '#09090b' : selectedTheme.headlineColor);
+      const resolvedSubtextFill =
+        customSubtextColor || (isCleanPhotoBg ? '#fe9a00' : selectedTheme.subColor);
 
-      const drawStyledCopyLine = (textStr: string, xPos: number, yPos: number, fillHex: string, strokeScale = 1) => {
+      const drawStyledCopyLine = (
+        textStr: string,
+        xPos: number,
+        yPos: number,
+        fillHex: string,
+        strokeScale = 1
+      ) => {
         if (textStrokeEnabled && textStrokeWidth > 0) {
           ctx.save();
-          ctx.lineJoin = "round";
+          ctx.lineJoin = 'round';
           ctx.miterLimit = 2;
-          ctx.strokeStyle = textStrokeColor || "#000000";
-          ctx.lineWidth = Math.max(2, Math.round(textStrokeWidth * strokeScale * (Math.min(W, H) / 600)));
+          ctx.strokeStyle = textStrokeColor || '#000000';
+          ctx.lineWidth = Math.max(
+            2,
+            Math.round(textStrokeWidth * strokeScale * (Math.min(W, H) / 600))
+          );
           if (textShadowEnabled) {
-            ctx.shadowColor = textShadowColor || "rgba(0,0,0,0.85)";
+            ctx.shadowColor = textShadowColor || 'rgba(0,0,0,0.85)';
             ctx.shadowBlur = textShadowBlur;
             ctx.shadowOffsetY = Math.round(Math.max(2, textShadowBlur * 0.22));
           }
@@ -2398,7 +2187,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         }
         ctx.save();
         if (textShadowEnabled && !textStrokeEnabled) {
-          ctx.shadowColor = textShadowColor || "rgba(0,0,0,0.85)";
+          ctx.shadowColor = textShadowColor || 'rgba(0,0,0,0.85)';
           ctx.shadowBlur = textShadowBlur;
           ctx.shadowOffsetY = Math.round(Math.max(2, textShadowBlur * 0.22));
         }
@@ -2413,7 +2202,9 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         const hcy = hT.y * H;
         const shouldStack =
           headlineWrapMode === 'two_line' ||
-          (headlineWrapMode === 'auto' && isWidePreset && promoText.trim().split(/\s+/).length >= 3);
+          (headlineWrapMode === 'auto' &&
+            isWidePreset &&
+            promoText.trim().split(/\s+/).length >= 3);
 
         const lines = shouldStack
           ? splitIntoBalancedLines(promoText)
@@ -2563,7 +2354,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
 
         if (layer.glowEnabled) {
           ctx.save();
-          ctx.shadowColor = layer.glowColor || "#ffffff";
+          ctx.shadowColor = layer.glowColor || '#ffffff';
           ctx.shadowBlur = blurAmt;
           ctx.shadowOffsetX = 0;
           ctx.shadowOffsetY = 0;
@@ -2574,7 +2365,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
 
         ctx.save();
         if (layer.shadowEnabled !== false) {
-          ctx.shadowColor = "rgba(0,0,0,0.88)";
+          ctx.shadowColor = 'rgba(0,0,0,0.88)';
           ctx.shadowBlur = blurAmt * 0.9;
           ctx.shadowOffsetY = Math.round(Math.max(3, blurAmt * 0.25));
         }
@@ -2610,22 +2401,22 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
         const rad = Math.round(btnH * 0.32);
 
         ctx.save();
-        ctx.shadowColor = "rgba(0, 0, 0, 0.65)";
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
         ctx.shadowBlur = Math.round(btnH * 0.42);
         ctx.shadowOffsetY = Math.round(btnH * 0.12);
         drawRoundedRectPath(ctx, btnX, btnY, btnW, btnH, rad);
-        ctx.fillStyle = ctaBgColor || "#fe9a00";
+        ctx.fillStyle = ctaBgColor || '#fe9a00';
         ctx.fill();
         ctx.restore();
 
         drawRoundedRectPath(ctx, btnX, btnY, btnW, btnH, rad);
         ctx.lineWidth = Math.max(2, Math.round(btnH * 0.055));
-        ctx.strokeStyle = "#000000";
+        ctx.strokeStyle = '#000000';
         ctx.stroke();
 
-        ctx.fillStyle = ctaTextColor || "#000000";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
+        ctx.fillStyle = ctaTextColor || '#000000';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
         ctx.fillText(cleanCta, ccx, ccy + 1);
         ctx.restore();
 
@@ -2638,7 +2429,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
           cy: ccy
         };
       }
-            if (showPriceBadge && badgeValue.trim()) {
+
+      if (showPriceBadge && badgeValue.trim()) {
         const bT = transforms.badge;
         const baseRadius = Math.round(
           Math.min(W, H) * (isWidePreset ? 0.148 : 0.112) * bT.scale
@@ -2743,6 +2535,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       layoutMode,
       usePhotoOwnBg,
       merchFitMode,
+      artBlurBackdrop,
+      splitStagePanel,
       hideArtGroup,
       hideMainHeadline,
       hideMainSubtext,
@@ -2759,6 +2553,10 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
       textShadowEnabled,
       textShadowColor,
       textShadowBlur,
+      showCtaButton,
+      ctaButtonText,
+      ctaBgColor,
+      ctaTextColor,
       showPriceBadge,
       badgeValue,
       badgeSubLabel,
@@ -2775,63 +2573,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
     ]
   );
 
-  useEffect(() => {
-    if (!activeEditingSeriesSlug) return;
-    const isPcHero = selectedPreset.id === "app_hero_desktop_3_1";
-    const isMobHero = selectedPreset.id === "app_hero_mobile_2_3";
-    if (!isPcHero && !isMobHero) return;
-    const slugKey = activeEditingSeriesSlug.toLowerCase();
-    const slot = isPcHero ? "pc" : "mob";
-    const snap = snapshotCurrentWorkspace();
-    perPresetWorkspaceRef.current[selectedPreset.id] = snap;
-    if (!allSeriesWorkspacesRef.current[slugKey]) {
-      allSeriesWorkspacesRef.current[slugKey] = {};
-    }
-    allSeriesWorkspacesRef.current[slugKey][slot] = snap;
-    try {
-      localStorage.setItem(
-        SERIES_WORKSPACES_STORAGE_KEY,
-        JSON.stringify(allSeriesWorkspacesRef.current)
-      );
-    } catch {}
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    activeEditingSeriesSlug,
-    selectedPreset.id,
-    layoutMode,
-    usePhotoOwnBg,
-    merchFitMode,
-    artBlurBackdrop,
-    splitStagePanel,
-    hideArtGroup,
-    uploadedArt,
-    selectedIds,
-    transforms,
-    logoLayers,
-    characterLayers,
-    signatureLayers,
-    extraCopyBlocks,
-    promoText,
-    subText,
-    headlineWrapMode,
-    hideMainHeadline,
-    hideMainSubtext,
-    customHeadlineColor,
-    customSubtextColor,
-    textStrokeEnabled,
-    textStrokeColor,
-    textStrokeWidth,
-    textShadowEnabled,
-    textShadowColor,
-    textShadowBlur,
-    showCtaButton,
-    ctaButtonText,
-    ctaBgColor,
-    ctaTextColor,
-    showPriceBadge,
-    badgeValue,
-    badgeSubLabel
-  ]);
   useEffect(() => {
     renderCanvas();
   }, [renderCanvas]);
@@ -3004,6 +2745,9 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
 
   const activeScalePct = Math.round(getActiveLayerScale() * 100);
   const filteredPresets = PRESETS.filter(p => p.group === presetTab);
+  const customSavedTemplates = savedTemplates.filter(
+    t => !String(t.id || '').startsWith('tpl_series_')
+  );
 
   return (
     <div className={isStandalonePortal ? 'min-h-screen bg-black/95 p-4 sm:p-8' : ''}>
@@ -3018,7 +2762,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
               Banner &amp; Ad Designer
             </h2>
             <p className="text-xs text-zinc-400 font-bold mt-1">
-              Build Home Banners, Contest Graphics, Prize Cards, Upsell Popups, Video Reward Ads &amp; Shopify Mockups — drag any layer and save straight to the App Graphic Library!
+              Build Home Promo Banners, Contest Graphics, Prize Cards, Upsell Popups, Video Reward Ads &amp; Shopify Mockups — drag any layer and save straight to the App Graphic Library! (Series Release Hero Banners now live inside Manga Maker.)
             </p>
           </div>
 
@@ -3061,30 +2805,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <FolderOpen className="w-4 h-4 text-[#fe9a00]" />
               <span className="text-[10px] font-black uppercase tracking-widest text-white mr-1">
-                Saved Templates:
+                Saved Custom Layouts ({customSavedTemplates.length}):
               </span>
-              <button
-                type="button"
-                onClick={() => setTemplateViewFilter('custom')}
-                className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase cursor-pointer border ${
-                  templateViewFilter === 'custom'
-                    ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
-                    : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:text-white'
-                }`}
-              >
-                Custom Layouts ({savedTemplates.filter(t => !String(t.id || '').startsWith('tpl_series_')).length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setTemplateViewFilter('series')}
-                className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase cursor-pointer border ${
-                  templateViewFilter === 'series'
-                    ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
-                    : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:text-white'
-                }`}
-              >
-                Series Hero Templates ({savedTemplates.filter(t => String(t.id || '').startsWith('tpl_series_')).length})
-              </button>
             </div>
 
             <div className="flex items-center gap-2">
@@ -3092,7 +2814,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                 type="text"
                 value={templateNameInput}
                 onChange={e => setTemplateNameInput(e.target.value)}
-                placeholder="Template name (e.g. Monthly Contest Drop)..."
+                placeholder="Template name (e.g. Trading Card Promo)..."
                 className="w-full sm:w-64 bg-zinc-950 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:border-[#fe9a00] outline-none"
               />
               <button
@@ -3105,29 +2827,16 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
             </div>
           </div>
 
-          {savedTemplates.length > 0 && (
+          {customSavedTemplates.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-1 max-h-36 overflow-y-auto custom-scrollbar pr-1">
-              {savedTemplates
-                .filter(tpl =>
-                  templateViewFilter === 'series'
-                    ? String(tpl.id || '').startsWith('tpl_series_')
-                    : !String(tpl.id || '').startsWith('tpl_series_')
-                )
-                .map(tpl => (
+              {customSavedTemplates.map(tpl => (
                 <div
                   key={tpl.id}
                   className="inline-flex items-center gap-1.5 bg-zinc-900 border border-zinc-700 hover:border-[#fe9a00] rounded-xl px-3 py-1.5"
                 >
                   <button
                     type="button"
-                    onClick={() => {
-  if (tpl.seriesSlug && (tpl.presetId === "app_hero_desktop_3_1" || tpl.presetId === "app_hero_mobile_2_3")) {
-    handleLoadSeriesHeroIntoCanvas(tpl.seriesSlug, tpl.presetId === "app_hero_desktop_3_1" ? "pc" : "mob");
-  } else {
-    setActiveEditingSeriesSlug("");
-    handleLoadTemplate(tpl);
-  }
-}}
+                    onClick={() => handleLoadTemplate(tpl)}
                     className="text-[10px] font-black uppercase tracking-wider text-white hover:text-[#fe9a00] cursor-pointer"
                   >
                     {tpl.name}
@@ -3552,50 +3261,50 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   </label>
                   {usePhotoOwnBg && (
                     <>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setMerchFitMode('contain')}
-                        className={`py-1.5 rounded-lg text-[9px] font-black uppercase border cursor-pointer ${
-                          merchFitMode === 'contain'
-                            ? 'bg-white text-black border-white'
-                            : 'bg-black text-zinc-400 border-zinc-800'
-                        }`}
-                      >
-                        Fit Whole Product
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMerchFitMode('cover')}
-                        className={`py-1.5 rounded-lg text-[9px] font-black uppercase border cursor-pointer ${
-                          merchFitMode === 'cover'
-                            ? 'bg-white text-black border-white'
-                            : 'bg-black text-zinc-400 border-zinc-800'
-                        }`}
-                      >
-                        Fill Edge-to-Edge
-                      </button>
-                    </div>
-                    {merchFitMode === "cover" && (
-                      <label className="flex items-center justify-between gap-2 pt-1.5 cursor-pointer text-[9px] font-black uppercase text-zinc-300">
-                        <span>Dark Blur Fill Behind Uncropped Edges (No Cream Bars)</span>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setMerchFitMode('contain')}
+                          className={`py-1.5 rounded-lg text-[9px] font-black uppercase border cursor-pointer ${
+                            merchFitMode === 'contain'
+                              ? 'bg-white text-black border-white'
+                              : 'bg-black text-zinc-400 border-zinc-800'
+                          }`}
+                        >
+                          Fit Whole Product
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMerchFitMode('cover')}
+                          className={`py-1.5 rounded-lg text-[9px] font-black uppercase border cursor-pointer ${
+                            merchFitMode === 'cover'
+                              ? 'bg-white text-black border-white'
+                              : 'bg-black text-zinc-400 border-zinc-800'
+                          }`}
+                        >
+                          Fill Edge-to-Edge
+                        </button>
+                      </div>
+                      {merchFitMode === 'cover' && (
+                        <label className="flex items-center justify-between gap-2 pt-1.5 cursor-pointer text-[9px] font-black uppercase text-zinc-300">
+                          <span>Dark Blur Fill Behind Uncropped Edges (No Cream Bars)</span>
+                          <input
+                            type="checkbox"
+                            checked={artBlurBackdrop}
+                            onChange={e => setArtBlurBackdrop(e.target.checked)}
+                            className="accent-[#fe9a00] w-3.5 h-3.5"
+                          />
+                        </label>
+                      )}
+                      <label className="flex items-center justify-between gap-2 pt-1.5 border-t border-zinc-800 cursor-pointer text-[9px] font-black uppercase text-[#fe9a00]">
+                        <span>⚡ Angled Manga Split Stage (Left on PC / Bottom on Mobile)</span>
                         <input
                           type="checkbox"
-                          checked={artBlurBackdrop}
-                          onChange={e => setArtBlurBackdrop(e.target.checked)}
+                          checked={splitStagePanel}
+                          onChange={e => setSplitStagePanel(e.target.checked)}
                           className="accent-[#fe9a00] w-3.5 h-3.5"
                         />
                       </label>
-                    )}
-                    <label className="flex items-center justify-between gap-2 pt-1.5 border-t border-zinc-800 cursor-pointer text-[9px] font-black uppercase text-[#fe9a00]">
-                      <span>⚡ Angled Manga Split Stage (Left on PC / Bottom on Mobile)</span>
-                      <input
-                        type="checkbox"
-                        checked={splitStagePanel}
-                        onChange={e => setSplitStagePanel(e.target.checked)}
-                        className="accent-[#fe9a00] w-3.5 h-3.5"
-                      />
-                    </label>
                     </>
                   )}
                 </div>
@@ -3618,7 +3327,11 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                     onClick={() => handleAddBrandLogo('AM Shop Logo', SAT_AM_SHOP_LOGO_URL)}
                     className="py-2 px-2 rounded-xl bg-[#fe9a00] hover:bg-white text-black text-[9px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shadow"
                   >
-                    <img src={SAT_AM_SHOP_LOGO_URL} alt="" className="h-3.5 w-auto object-contain bg-black rounded px-0.5" />
+                    <img
+                      src={SAT_AM_SHOP_LOGO_URL}
+                      alt=""
+                      className="h-3.5 w-auto object-contain bg-black rounded px-0.5"
+                    />
                     <span>+ AM Shop</span>
                   </button>
                   <button
@@ -3680,7 +3393,10 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                         </button>
                       </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-zinc-800/80" onClick={e => e.stopPropagation()}>
+                    <div
+                      className="flex flex-wrap items-center gap-2 pt-1.5 border-t border-zinc-800/80"
+                      onClick={e => e.stopPropagation()}
+                    >
                       <button
                         type="button"
                         onClick={() =>
@@ -3718,10 +3434,14 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                       <input
                         type="color"
                         title="Outer Glow Color"
-                        value={lg.glowColor || "#ffffff"}
+                        value={lg.glowColor || '#ffffff'}
                         onChange={e =>
                           setLogoLayers(prev =>
-                            prev.map(x => (x.id === lg.id ? { ...x, glowColor: e.target.value, glowEnabled: true } : x))
+                            prev.map(x =>
+                              x.id === lg.id
+                                ? { ...x, glowColor: e.target.value, glowEnabled: true }
+                                : x
+                            )
                           )
                         }
                         className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer p-0"
@@ -3733,7 +3453,9 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                         value={lg.glowBlur ?? 18}
                         onChange={e =>
                           setLogoLayers(prev =>
-                            prev.map(x => (x.id === lg.id ? { ...x, glowBlur: Number(e.target.value) } : x))
+                            prev.map(x =>
+                              x.id === lg.id ? { ...x, glowBlur: Number(e.target.value) } : x
+                            )
                           )
                         }
                         title="Glow / Shadow Spread"
@@ -3774,21 +3496,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   </button>
                 </div>
 
-                {logoLayers.map(lg => (
-                  <button
-                    key={lg.id}
-                    type="button"
-                    onClick={() => setActiveLayerKey(lg.id)}
-                    className={
-                      'px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider border cursor-pointer ' +
-                      (activeLayerKey === lg.id
-                        ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
-                        : 'bg-zinc-950 text-emerald-300 border-emerald-500/40')
-                    }
-                  >
-                    🏷️ {lg.label}
-                  </button>
-                ))}
                 {signatureLayers.map(sl => (
                   <div
                     key={sl.id}
@@ -4116,30 +3823,46 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                 </span>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="flex items-center justify-between bg-black border border-zinc-800 rounded-lg px-2.5 py-1.5">
-                    <span className="text-[9px] font-black uppercase text-zinc-300">Headline Color</span>
+                    <span className="text-[9px] font-black uppercase text-zinc-300">
+                      Headline Color
+                    </span>
                     <div className="flex items-center gap-1.5">
                       <input
                         type="color"
-                        value={customHeadlineColor || "#ffffff"}
+                        value={customHeadlineColor || '#ffffff'}
                         onChange={e => setCustomHeadlineColor(e.target.value)}
                         className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer p-0"
                       />
                       {customHeadlineColor && (
-                        <button type="button" onClick={() => setCustomHeadlineColor("")} className="text-[8px] font-bold text-zinc-500 hover:text-white cursor-pointer">Auto</button>
+                        <button
+                          type="button"
+                          onClick={() => setCustomHeadlineColor('')}
+                          className="text-[8px] font-bold text-zinc-500 hover:text-white cursor-pointer"
+                        >
+                          Auto
+                        </button>
                       )}
                     </div>
                   </div>
                   <div className="flex items-center justify-between bg-black border border-zinc-800 rounded-lg px-2.5 py-1.5">
-                    <span className="text-[9px] font-black uppercase text-zinc-300">Subtext Color</span>
+                    <span className="text-[9px] font-black uppercase text-zinc-300">
+                      Subtext Color
+                    </span>
                     <div className="flex items-center gap-1.5">
                       <input
                         type="color"
-                        value={customSubtextColor || "#fe9a00"}
+                        value={customSubtextColor || '#fe9a00'}
                         onChange={e => setCustomSubtextColor(e.target.value)}
                         className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer p-0"
                       />
                       {customSubtextColor && (
-                        <button type="button" onClick={() => setCustomSubtextColor("")} className="text-[8px] font-bold text-zinc-500 hover:text-white cursor-pointer">Auto</button>
+                        <button
+                          type="button"
+                          onClick={() => setCustomSubtextColor('')}
+                          className="text-[8px] font-bold text-zinc-500 hover:text-white cursor-pointer"
+                        >
+                          Auto
+                        </button>
                       )}
                     </div>
                   </div>
@@ -4159,7 +3882,10 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                     <input
                       type="color"
                       value={textStrokeColor}
-                      onChange={e => { setTextStrokeColor(e.target.value); setTextStrokeEnabled(true); }}
+                      onChange={e => {
+                        setTextStrokeColor(e.target.value);
+                        setTextStrokeEnabled(true);
+                      }}
                       className="w-5 h-5 rounded bg-transparent border-0 cursor-pointer p-0"
                     />
                   </div>
@@ -4189,7 +3915,10 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                     <input
                       type="color"
                       value={textShadowColor}
-                      onChange={e => { setTextShadowColor(e.target.value); setTextShadowEnabled(true); }}
+                      onChange={e => {
+                        setTextShadowColor(e.target.value);
+                        setTextShadowEnabled(true);
+                      }}
                       className="w-5 h-5 rounded bg-transparent border-0 cursor-pointer p-0"
                     />
                   </div>
@@ -4205,6 +3934,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   )}
                 </div>
               </div>
+
               <div className="bg-zinc-950 border border-[#fe9a00]/50 rounded-xl p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-black uppercase tracking-wider text-[#fe9a00]">
@@ -4214,7 +3944,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                     type="button"
                     onClick={() => {
                       setShowCtaButton(p => !p);
-                      setActiveLayerKey("cta");
+                      setActiveLayerKey('cta');
                     }}
                     className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase flex items-center gap-1 border cursor-pointer ${
                       showCtaButton
@@ -4223,7 +3953,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                     }`}
                   >
                     {showCtaButton ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                    {showCtaButton ? "Visible" : "Hidden"}
+                    {showCtaButton ? 'Visible' : 'Hidden'}
                   </button>
                 </div>
                 {showCtaButton && (
@@ -4237,7 +3967,9 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                     />
                     <div className="grid grid-cols-2 gap-2">
                       <div className="flex items-center justify-between bg-black border border-zinc-800 rounded-lg px-2.5 py-1.5">
-                        <span className="text-[9px] font-black uppercase text-zinc-300">Button Fill</span>
+                        <span className="text-[9px] font-black uppercase text-zinc-300">
+                          Button Fill
+                        </span>
                         <input
                           type="color"
                           value={ctaBgColor}
@@ -4246,7 +3978,9 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                         />
                       </div>
                       <div className="flex items-center justify-between bg-black border border-zinc-800 rounded-lg px-2.5 py-1.5">
-                        <span className="text-[9px] font-black uppercase text-zinc-300">Button Text</span>
+                        <span className="text-[9px] font-black uppercase text-zinc-300">
+                          Button Text
+                        </span>
                         <input
                           type="color"
                           value={ctaTextColor}
@@ -4258,6 +3992,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   </div>
                 )}
               </div>
+
               <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-black uppercase tracking-wider text-zinc-200">
@@ -4308,18 +4043,34 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {(['art', 'headline', 'subtext', 'cta', 'badge', 'flame'] as BaseLayerKey[]).map(key => (
+                {(['art', 'headline', 'subtext', 'cta', 'badge', 'flame'] as BaseLayerKey[]).map(
+                  key => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setActiveLayerKey(key)}
+                      className={`px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider border cursor-pointer transition-all ${
+                        activeLayerKey === key
+                          ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
+                          : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                      }`}
+                    >
+                      {BASE_LAYER_LABELS[key]}
+                    </button>
+                  )
+                )}
+                {logoLayers.map(lg => (
                   <button
-                    key={key}
+                    key={lg.id}
                     type="button"
-                    onClick={() => setActiveLayerKey(key)}
-                    className={`px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider border cursor-pointer transition-all ${
-                      activeLayerKey === key
+                    onClick={() => setActiveLayerKey(lg.id)}
+                    className={`px-2.5 py-1.5 rounded-xl text-[9px] font-black uppercase tracking-wider border cursor-pointer ${
+                      activeLayerKey === lg.id
                         ? 'bg-[#fe9a00] text-black border-[#fe9a00]'
-                        : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                        : 'bg-zinc-950 text-emerald-300 border-emerald-500/40'
                     }`}
                   >
-                    {BASE_LAYER_LABELS[key]}
+                    🏷️ {lg.label}
                   </button>
                 ))}
                 {characterLayers.map(cl => (
@@ -4368,7 +4119,8 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
 
               <div className="flex items-center gap-3 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2.5">
                 <span className="text-[10px] font-black uppercase tracking-wider text-white min-w-[165px] truncate">
-                  {getLayerLabel(activeLayerKey)}: <strong className="text-[#fe9a00]">{activeScalePct}%</strong>
+                  {getLayerLabel(activeLayerKey)}:{' '}
+                  <strong className="text-[#fe9a00]">{activeScalePct}%</strong>
                 </span>
                 <input
                   type="range"
@@ -4423,7 +4175,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   <CloudUpload className="w-4 h-4" /> Save Directly to App Graphic Assets Library
                 </span>
                 <span className="text-[9px] font-bold text-zinc-400">
-                  Instantly selectable in Home Editor, Contest Studio, Upsells &amp; Video Ads!
+                  Instantly selectable in Home Editor, Contest Studio, Wrappers, Upsells &amp; Video Ads!
                 </span>
               </div>
 
@@ -4432,7 +4184,7 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   type="text"
                   value={libraryAssetTitle}
                   onChange={e => setLibraryAssetTitle(e.target.value)}
-                  placeholder="Asset title (e.g. December Contest Banner)..."
+                  placeholder="Asset title (e.g. Starter Kit Promo Banner)..."
                   className="sm:col-span-5 bg-black border border-zinc-700 rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:border-[#fe9a00] outline-none"
                 />
                 <select
@@ -4486,119 +4238,6 @@ export const ShopifyAssetGen: React.FC<ShopifyAssetGenProps> = ({
                   : `Batch Export All (${uploadedArt.filter(a => !a.hidden).length}) Items`}
               </button>
             </div>
-          </div>
-        </div>
-
-        {/* MOVED TO VERY BOTTOM FOR CLEAN WORKFLOW */}
-        <div className="bg-gradient-to-r from-zinc-950 via-black to-amber-950/30 border-2 border-[#fe9a00]/70 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-[0_0_25px_rgba(254,154,0,0.15)]">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div>
-              <span className="text-[10px] font-black uppercase tracking-widest text-[#fe9a00] flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 fill-[#fe9a00]" /> Series &amp; One-Shot Hero Banner Studio (Future-Proof Auto-Builder)
-              </span>
-              <p className="text-[11px] text-zinc-300 font-bold mt-0.5">
-                Uses each series&apos; Detail Hero Image + Big Series Logo + &ldquo;NEW CHAPTER&rdquo; or &ldquo;ONE-SHOT WEDNESDAY&rdquo; badge. Load any series onto the canvas to customize, or batch-build all series &amp; auto-sync with the Release Scheduler!
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={Boolean(batchHeroProgress)}
-                onClick={() => handleBatchGenerateAllSeriesHeroes(true, false)}
-                className="px-4 py-2.5 rounded-xl bg-[#fe9a00] hover:bg-white text-black font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5 cursor-pointer shadow-lg disabled:opacity-50"
-              >
-                {batchHeroProgress ? (
-                  <><Loader2 className="w-3.5 h-3.5 animate-spin" /> {batchHeroProgress}</>
-                ) : (
-                  <>🛡️ Build Missing Series Heroes ({Object.keys(seriesHeroRegistry).length} Protected in Cloud)</>
-                )}
-              </button>
-              <button
-                type="button"
-                disabled={Boolean(batchHeroProgress)}
-                onClick={() => handleBatchGenerateAllSeriesHeroes(true, true)}
-                className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#fe9a00] text-black border-2 border-[#fe9a00] text-[10px] font-black uppercase tracking-wider cursor-pointer shadow-lg transition-colors disabled:opacity-50"
-                title="Force-rebuilds all 25 visible series into the standardized Option A Angled Manga Split layout (Left Stage on PC / Bottom Stage on Mobile)"
-              >
-                🔄 Rebuild All 25 (Option A Split)
-              </button>
-            </div>
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-2 border-t border-zinc-800/80">
-            <select
-              value={heroBuilderSlug}
-              onChange={e => setHeroBuilderSlug(e.target.value)}
-              className="flex-1 bg-black border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white cursor-pointer focus:border-[#fe9a00]"
-            >
-              <option value="">-- Pick Any Current or Future Series to Edit or Build Single Pair --</option>
-              {(seriesList || [])
-                .filter((s: any) => Boolean(s?.cover_url || s?.character_url))
-                .map((s: any) => (
-                  <option key={s.slug} value={s.slug}>
-                    {s.title} {s.home_section === "Completed Runs" ? "(One-Shot / Vault)" : "(Ongoing Series)"}{s.is_hidden ? " [Hidden]" : ""}
-                  </option>
-                ))}
-            </select>
-            <button
-              type="button"
-              disabled={!heroBuilderSlug}
-              onClick={() => handleLoadSeriesHeroIntoCanvas(heroBuilderSlug, "pc")}
-              className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-[#fe9a00] text-white hover:text-black border border-zinc-700 text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
-            >
-              Edit PC (3:1) on Canvas
-            </button>
-            <button
-              type="button"
-              disabled={!heroBuilderSlug}
-              onClick={() => handleLoadSeriesHeroIntoCanvas(heroBuilderSlug, "mob")}
-              className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-[#fe9a00] text-white hover:text-black border border-zinc-700 text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
-            >
-              Edit Mobile (2:3) on Canvas
-            </button>
-            {heroBuilderSlug && (
-              <button
-                type="button"
-                onClick={() => {
-                  const dev = selectedPreset.id === "app_hero_mobile_2_3" ? "mob" : "pc";
-                  if (window.confirm(`Reset ${dev.toUpperCase()} layout for this series back to default?`)) {
-                    handleLoadSeriesHeroIntoCanvas(heroBuilderSlug, dev, true);
-                  }
-                }}
-                className="px-2.5 py-2 rounded-xl bg-zinc-950 hover:bg-red-950 text-zinc-400 hover:text-red-300 border border-zinc-800 text-[9px] font-black uppercase tracking-wider cursor-pointer"
-                title="Reset current view back to default template"
-              >
-                ↺ Reset View
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={!heroBuilderSlug || Boolean(batchHeroProgress)}
-              onClick={async () => {
-                const found = (seriesList || []).find((x: any) => x.slug === heroBuilderSlug);
-                if (!found) return;
-                setBatchHeroProgress(`Building ${found.title}...`);
-                const res = await generateAndSaveSeriesHeroPair(found, seriesList);
-                setBatchHeroProgress(null);
-                if (res) flashNotice(`Saved PC + Mobile Hero Pair for "${found.title}" to Graphic Library!`);
-              }}
-              className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-white text-black text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
-            >
-              + Auto-Build Pair
-            </button>
-            <button
-              type="button"
-              disabled={!heroBuilderSlug || savingCanvasToSeriesSync}
-              onClick={handleSaveCurrentCanvasAsSeriesSync}
-              className="px-3.5 py-2 rounded-xl bg-[#fe9a00] hover:bg-white text-black text-[10px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-40"
-              title="Saves your exact edited Live Canvas above as this series' active PC or Mobile Auto-Sync Hero Banner!"
-            >
-              {savingCanvasToSeriesSync
-                ? "Saving Canvas..."
-                : `💾 Save Edited ${selectedPreset.width >= selectedPreset.height ? "PC" : "Mobile"} Canvas to Sync`}
-            </button>
           </div>
         </div>
       </div>

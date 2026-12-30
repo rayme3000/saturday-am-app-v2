@@ -1,3 +1,5 @@
+import { useUnopenedHypeBoxCount } from '../VirtualProfile/HypeBoxProfileBanner';
+import { RenderFrameAnimations } from '../AmCommandCenter/FrameMaker';
 import { memo, useState, useEffect, useCallback } from 'react';
 import {
   Home,
@@ -9,16 +11,17 @@ import {
   Trophy,
   Users,
   Newspaper,
-  Target,
   PenTool,
-  Settings
+  Settings,
+  Crown,
+  ArrowRight
 } from 'lucide-react';
 import { useSeriesData } from '../userSeriesData';
 import { supabase } from '../supabase';
+import { isStagingEnvironment } from '../stagingFlag';
 
 const SEEN_STORE_PRODUCTS_KEY = 'am_seen_store_product_ids_v1';
 
-// Custom Trading Card with Center Flame Icon for Hype Card
 const HypeCardIcon = ({ className = 'w-5 h-5 sm:w-6 sm:h-6' }: { className?: string }) => (
   <svg
     viewBox="0 0 24 24"
@@ -26,7 +29,6 @@ const HypeCardIcon = ({ className = 'w-5 h-5 sm:w-6 sm:h-6' }: { className?: str
     xmlns="http://www.w3.org/2000/svg"
     className={className}
   >
-    {/* Horizontal (Landscape) Collector Card Frame */}
     <rect
       x="2"
       y="4.5"
@@ -36,7 +38,6 @@ const HypeCardIcon = ({ className = 'w-5 h-5 sm:w-6 sm:h-6' }: { className?: str
       stroke="currentColor"
       strokeWidth="2"
     />
-    {/* Top Left Card Accent Line */}
     <path
       d="M5.5 8H9"
       stroke="currentColor"
@@ -44,7 +45,6 @@ const HypeCardIcon = ({ className = 'w-5 h-5 sm:w-6 sm:h-6' }: { className?: str
       strokeLinecap="round"
       opacity="0.7"
     />
-    {/* Center Flame Emblem */}
     <path
       d="M12 7.5C12 7.5 9 10.3 9 13C9 14.7 10.34 16.1 12 16.1C13.66 16.1 15 14.7 15 13C15 11.85 14.3 10.8 13.7 10.15C13.5 11.1 12.9 11.55 12.5 11.55C12.05 11.55 11.8 10.95 12.15 9.6C12.3 9.1 12 7.5 12 7.5Z"
       fill="currentColor"
@@ -52,8 +52,29 @@ const HypeCardIcon = ({ className = 'w-5 h-5 sm:w-6 sm:h-6' }: { className?: str
   </svg>
 );
 
+const GlobalMangaBookIcon = ({ className = 'w-5 h-5 sm:w-6 sm:h-6' }: { className?: string }) => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+  >
+    <circle cx="12" cy="8.5" r="5.6" />
+    <path d="M9.8 3.4c.5 1.1-.7 1.9-.6 3 .1 1.1 1.5 1.3 1.6 2.5.1 1.1-.8 1.9-.5 3.1" />
+    <path d="M14.7 4.2c-.6 1-.2 2 .5 2.7.6.6.4 1.8-.3 2.5-.5.5-.5 1.5-.2 2.4" />
+    <path d="M5.2 11.5L3.6 19.6c2.7-.8 5.6-.5 8.4.9 2.8-1.4 5.7-1.7 8.4-.9l-1.6-8.1" />
+    <path d="M6.7 12.7l-1 5.1c2.1-.5 4.2-.3 6.3.8" />
+    <path d="M17.3 12.7l1 5.1c-2.1-.5-4.2-.3-6.3.8" />
+    <line x1="12" y1="16.2" x2="12" y2="20.5" />
+  </svg>
+);
+
 const isStoreItemLiveNow = (item: any): boolean => {
   if (!item || !item.is_active) return false;
+  if (item.product_type === 'avatar_pack' || item.product_type === 'single_avatar') return false;
   const now = Date.now();
   if (item.available_from) {
     const startMs = new Date(item.available_from).getTime();
@@ -66,147 +87,18 @@ const isStoreItemLiveNow = (item: any): boolean => {
   return true;
 };
 
-const RenderPillAnimations = ({ anim, color }: { anim: string; color: string }) => {
-  if (!anim || anim === 'none') return null;
-  return (
-    <>
-      {anim === 'orbit' && (
-        <div
-          className="absolute w-[52px] h-[52px] rounded-full border-2 border-transparent pointer-events-none animate-[spin_3s_linear_infinite]"
-          style={{ borderTopColor: color, borderRightColor: color }}
-        />
-      )}
-      {anim === 'pulse' && (
-        <div
-          className="absolute w-[40px] h-[40px] rounded-full pointer-events-none animate-ping opacity-20"
-          style={{ backgroundColor: color }}
-        />
-      )}
-      {anim === 'spin' && (
-        <div
-          className="absolute w-[46px] h-[46px] rounded-full pointer-events-none animate-[spin_4s_linear_infinite]"
-          style={{ border: `2px dashed ${color}` }}
-        />
-      )}
-      {anim === 'aura-burst' && (
-        <>
-          <div
-            className="absolute w-[48px] h-[48px] rounded-full opacity-60 animate-[ping_0.8s_ease-out_infinite]"
-            style={{ borderColor: color, borderWidth: '2px', borderStyle: 'solid' }}
-          />
-          <div
-            className="absolute w-[52px] h-[52px] rounded-full blur-[2px] animate-[pulse_1s_ease-in-out_infinite]"
-            style={{ borderColor: color, borderWidth: '3px', borderStyle: 'solid' }}
-          />
-        </>
-      )}
-      {anim === 'evil-aura' && (
-        <>
-          <div
-            className="absolute w-[56px] h-[56px] rounded-full blur-sm animate-[spin_3s_linear_infinite_reverse] opacity-70"
-            style={{
-              borderColor: color,
-              borderTopColor: 'transparent',
-              borderStyle: 'solid',
-              borderWidth: '4px'
-            }}
-          />
-          <div
-            className="absolute w-[48px] h-[48px] rounded-full blur-[1px] animate-[pulse_2s_ease-in-out_infinite] opacity-80"
-            style={{
-              borderColor: '#000000',
-              borderBottomColor: color,
-              borderStyle: 'solid',
-              borderWidth: '2px'
-            }}
-          />
-        </>
-      )}
-      {anim === 'blade-slash' && (
-        <div
-          className="absolute w-[60px] h-[60px] rounded-full border-transparent animate-[spin_0.5s_cubic-bezier(0.1,0.8,0.1,1)_infinite]"
-          style={{
-            borderTopColor: color,
-            borderRightColor: '#ffffff',
-            borderWidth: '2px 0 0 0',
-            borderStyle: 'solid'
-          }}
-        />
-      )}
-      {anim === 'chakra' && (
-        <>
-          <div
-            className="absolute w-[48px] h-[48px] rounded-full border-transparent animate-[spin_1.5s_linear_infinite]"
-            style={{
-              borderTopColor: color,
-              borderBottomColor: color,
-              borderWidth: '2px',
-              borderStyle: 'solid',
-              filter: 'blur(1px)'
-            }}
-          />
-          <div
-            className="absolute w-[54px] h-[54px] rounded-full border-transparent animate-[spin_1s_linear_infinite_reverse]"
-            style={{
-              borderLeftColor: color,
-              borderRightColor: color,
-              borderWidth: '2px',
-              borderStyle: 'dashed'
-            }}
-          />
-        </>
-      )}
-      {anim === 'spirit-bomb' && (
-        <div
-          className="absolute w-[60px] h-[60px] rounded-full bg-white/20 animate-[pulse_2s_ease-in-out_infinite]"
-          style={{
-            boxShadow: `0 0 10px 3px ${color}, inset 0 0 5px 2px ${color}`,
-            filter: 'blur(2px)'
-          }}
-        />
-      )}
-      {anim === 'limit-breaker' && (
-        <>
-          <div
-            className="absolute w-[56px] h-[56px] rounded-full border-transparent animate-[spin_0.5s_linear_infinite]"
-            style={{
-              borderTopColor: color,
-              borderBottomColor: color,
-              borderStyle: 'dashed',
-              borderWidth: '2px',
-              filter: `drop-shadow(0 0 5px ${color})`
-            }}
-          />
-          <div
-            className="absolute w-[44px] h-[44px] rounded-full animate-[ping_1s_ease-out_infinite] opacity-40"
-            style={{ backgroundColor: color }}
-          />
-        </>
-      )}
-      {anim === 'hollow' && (
-        <div
-          className="absolute w-[50px] h-[50px] rounded-full border-transparent animate-[spin_2s_linear_infinite_reverse]"
-          style={{
-            borderTopColor: color,
-            borderBottomColor: '#000000',
-            borderWidth: '3px',
-            borderStyle: 'dotted',
-            filter: `drop-shadow(0 0 3px ${color})`
-          }}
-        />
-      )}
-    </>
-  );
-};
-
 export const FloatingPillNav = memo(
   ({ currentView, onNavigate, currentUser, onOpenFlexCard, userTier, onUpsell }: any) => {
     const { vaultFrames = [] } = useSeriesData();
+    const unopenedGiftCount = useUnopenedHypeBoxCount(currentUser?.id || null);
     const [isExpanded, setIsExpanded] = useState(false);
     const [activeStoreIds, setActiveStoreIds] = useState<string[]>([]);
     const [unseenShopCount, setUnseenShopCount] = useState<number>(0);
     const [isReaderOpen, setIsReaderOpen] = useState(false);
     const [overlayCount, setOverlayCount] = useState(0);
+
+    const isPlusSubscriber = userTier === 'premium' || Boolean(currentUser?.is_premium);
+    const showGlobalMangaList = isStagingEnvironment();
 
     useEffect(() => {
       const handleReaderToggle = (e: any) => {
@@ -230,7 +122,9 @@ export const FloatingPillNav = memo(
     const navFrame = currentUser?.avatar_frame_id || currentUser?.frame_id || '';
 
     const dynamicFrame = vaultFrames.find((f: any) => f.id === navFrame);
-    const dynBorder = dynamicFrame ? `2px solid ${dynamicFrame.border_color}` : 'none';
+    const hasCustomFrameArt = Boolean(dynamicFrame?.image_url);
+    const dynBorder =
+      dynamicFrame && !hasCustomFrameArt ? `2px solid ${dynamicFrame.border_color}` : 'none';
     const dynShadow =
       dynamicFrame?.glow_color && dynamicFrame.glow_color !== 'transparent'
         ? `0 0 10px ${dynamicFrame.glow_color}`
@@ -253,7 +147,7 @@ export const FloatingPillNav = memo(
       try {
         const { data: prodRows } = await supabase
           .from('in_app_store_products')
-          .select('id, is_active, available_from, available_until')
+          .select('id, product_type, is_active, available_from, available_until')
           .eq('is_active', true);
 
         const liveIds = (prodRows || [])
@@ -333,15 +227,43 @@ export const FloatingPillNav = memo(
 
     return (
       <div className="fixed bottom-4 sm:bottom-8 left-0 w-full z-[150] pb-[max(0.75rem,env(safe-area-inset-bottom))] flex flex-col items-center pointer-events-none">
-        {/* EXPANDABLE GRID */}
+        {/* EXPANDABLE AM CONSOLE GRID */}
         <div
-          className={`mb-4 bg-zinc-900/95 backdrop-blur-xl border border-zinc-700 rounded-3xl p-4 shadow-2xl transition-all duration-300 origin-bottom pointer-events-auto ${
+          className={`mb-4 bg-zinc-900/95 backdrop-blur-xl border border-zinc-700 rounded-3xl p-4 shadow-2xl transition-all duration-300 origin-bottom pointer-events-auto max-w-[94vw] ${
             isExpanded
               ? 'scale-100 opacity-100 translate-y-0'
               : 'scale-95 opacity-0 translate-y-8 pointer-events-none'
           }`}
         >
-          <div className="grid grid-cols-4 sm:grid-cols-7 gap-4 sm:gap-6 justify-center">
+          {/* NON-SUBSCRIBER PLUS UPGRADE STRIP INSIDE CONSOLE (AUTO-HIDDEN FOR PLUS MEMBERS!) */}
+          {!isPlusSubscriber && currentView !== 'sub' && (
+            <button
+              type="button"
+              onClick={() => handleNav('sub')}
+              className="w-full mb-3.5 px-3.5 py-2.5 rounded-2xl bg-gradient-to-r from-yellow-300 via-[#fe9a00] to-amber-300 hover:from-white hover:to-white text-black flex items-center justify-between gap-3 shadow-[0_0_20px_rgba(254,154,0,0.35)] transition-all cursor-pointer"
+            >
+              <div className="flex items-center gap-2 text-left min-w-0">
+                <Crown className="w-4 h-4 fill-black shrink-0" />
+                <div className="min-w-0">
+                  <span className="block text-[10px] font-black uppercase tracking-widest leading-none">
+                    Upgrade to Saturday AM+
+                  </span>
+                  <span className="block text-[8.5px] font-bold text-black/80 truncate mt-0.5">
+                    12h Early Drops • $1.99 Foil Packs • Ad-Free Vault
+                  </span>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </button>
+          )}
+
+          <div
+            className={`grid ${
+              showGlobalMangaList
+                ? 'grid-cols-4 sm:grid-cols-7'
+                : 'grid-cols-3 sm:grid-cols-6'
+            } gap-3.5 sm:gap-5 justify-center`}
+          >
             <button
               onClick={() => handleNav('faves')}
               className="flex flex-col items-center gap-2 group cursor-pointer"
@@ -378,12 +300,38 @@ export const FloatingPillNav = memo(
               </span>
             </button>
 
+            {showGlobalMangaList && (
+              <button
+                onClick={() => handleNav('discover')}
+                className="flex flex-col items-center gap-2 group cursor-pointer"
+              >
+                <div
+                  className={`p-3 sm:p-4 rounded-2xl transition-colors ${
+                    currentView === 'discover'
+                      ? 'bg-[#fe9a00] text-black shadow-[0_0_15px_rgba(254,154,0,0.4)]'
+                      : 'bg-zinc-800 text-white group-hover:bg-[#fe9a00] group-hover:text-black'
+                  }`}
+                >
+                  <GlobalMangaBookIcon className="w-5 h-5 sm:w-6 sm:h-6" />
+                </div>
+                <span className="text-[9px] font-black uppercase tracking-widest text-zinc-400 group-hover:text-white whitespace-nowrap">
+                  Diverse List
+                </span>
+              </button>
+            )}
+
             <button
               onClick={() => handleNav('creators')}
               className="flex flex-col items-center gap-2 group cursor-pointer"
             >
-              <div className="p-3 sm:p-4 bg-zinc-800 rounded-2xl group-hover:bg-[#fe9a00] transition-colors">
-                <PenTool className="w-5 h-5 sm:w-6 sm:h-6 text-white group-hover:text-black" />
+              <div
+                className={`p-3 sm:p-4 rounded-2xl transition-colors ${
+                  currentView === 'creators'
+                    ? 'bg-[#fe9a00] text-black'
+                    : 'bg-zinc-800 text-white group-hover:bg-[#fe9a00] group-hover:text-black'
+                }`}
+              >
+                <PenTool className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
               <span className="text-[9px] font-black uppercase tracking-widest text-zinc-400 group-hover:text-white">
                 Creators
@@ -394,8 +342,14 @@ export const FloatingPillNav = memo(
               onClick={() => handleNav('characters')}
               className="flex flex-col items-center gap-2 group cursor-pointer"
             >
-              <div className="p-3 sm:p-4 bg-zinc-800 rounded-2xl group-hover:bg-[#fe9a00] transition-colors">
-                <Users className="w-5 h-5 sm:w-6 sm:h-6 text-white group-hover:text-black" />
+              <div
+                className={`p-3 sm:p-4 rounded-2xl transition-colors ${
+                  currentView === 'characters'
+                    ? 'bg-[#fe9a00] text-black'
+                    : 'bg-zinc-800 text-white group-hover:bg-[#fe9a00] group-hover:text-black'
+                }`}
+              >
+                <Users className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
               <span className="text-[9px] font-black uppercase tracking-widest text-zinc-400 group-hover:text-white">
                 Characters
@@ -403,23 +357,17 @@ export const FloatingPillNav = memo(
             </button>
 
             <button
-              onClick={() => handleNav('bingobook')}
-              className="flex flex-col items-center gap-2 group cursor-pointer"
-            >
-              <div className="p-3 sm:p-4 bg-zinc-800 rounded-2xl group-hover:bg-[#fe9a00] transition-colors">
-                <Target className="w-5 h-5 sm:w-6 sm:h-6 text-white group-hover:text-black" />
-              </div>
-              <span className="text-[9px] font-black uppercase tracking-widest text-zinc-400 group-hover:text-white whitespace-nowrap">
-                Bingo Book
-              </span>
-            </button>
-
-            <button
               onClick={() => handleNav('news')}
               className="flex flex-col items-center gap-2 group cursor-pointer"
             >
-              <div className="p-3 sm:p-4 bg-zinc-800 rounded-2xl group-hover:bg-[#fe9a00] transition-colors">
-                <Newspaper className="w-5 h-5 sm:w-6 sm:h-6 text-white group-hover:text-black" />
+              <div
+                className={`p-3 sm:p-4 rounded-2xl transition-colors ${
+                  currentView === 'news'
+                    ? 'bg-[#fe9a00] text-black'
+                    : 'bg-zinc-800 text-white group-hover:bg-[#fe9a00] group-hover:text-black'
+                }`}
+              >
+                <Newspaper className="w-5 h-5 sm:w-6 sm:h-6" />
               </div>
               <span className="text-[9px] font-black uppercase tracking-widest text-zinc-400 group-hover:text-white whitespace-nowrap">
                 AM News
@@ -485,27 +433,46 @@ export const FloatingPillNav = memo(
               className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center w-20 h-20 sm:w-24 sm:h-24 transition-transform hover:scale-105 z-20 cursor-pointer"
               title="Profile"
             >
-              <div
-                className={`w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center z-10 transition-all shadow-2xl ${
-                  !dynamicFrame ? 'border-[3px] border-[#fe9a00]' : ''
-                }`}
-                style={dynamicFrame ? { border: dynBorder, boxShadow: dynShadow } : {}}
-              >
-                {navAvatar && navAvatar.trim() !== '' ? (
-                  <img src={navAvatar} alt="Profile" className="w-full h-full object-cover" />
-                ) : (
-                  <User
-                    className={`w-6 h-6 sm:w-8 sm:h-8 ${
-                      currentView === 'profile' ? 'text-[#fe9a00]' : 'text-zinc-400'
-                    }`}
+              <div className="relative w-16 h-16 sm:w-20 sm:h-20 flex items-center justify-center">
+                <div
+                  className={`w-full h-full rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center z-10 transition-all shadow-2xl ${
+                    !dynamicFrame ? 'border-[3px] border-[#fe9a00]' : ''
+                  }`}
+                  style={dynamicFrame ? { border: dynBorder, boxShadow: dynShadow } : {}}
+                >
+                  {navAvatar && navAvatar.trim() !== '' ? (
+                    <img src={navAvatar} alt="Profile" className="w-full h-full object-cover" />
+                  ) : (
+                    <User
+                      className={`w-6 h-6 sm:w-8 sm:h-8 ${
+                        currentView === 'profile' ? 'text-[#fe9a00]' : 'text-zinc-400'
+                      }`}
+                    />
+                  )}
+                </div>
+
+                {dynamicFrame && (
+                  <RenderFrameAnimations
+                    anim={dynAnim}
+                    color={dynamicFrame.border_color}
+                    imageUrl={dynamicFrame.image_url}
+                    frameScale={dynamicFrame.frame_scale}
                   />
                 )}
               </div>
 
-              {dynamicFrame && (
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none scale-[1.35] sm:scale-[1.6]">
-                  <RenderPillAnimations anim={dynAnim} color={dynamicFrame.border_color} />
-                </div>
+              {unopenedGiftCount > 0 && (
+                <span
+                  title={`${unopenedGiftCount} Unopened Hype Box Gift${
+                    unopenedGiftCount > 1 ? 's' : ''
+                  }!`}
+                  className="absolute top-1.5 right-1.5 sm:top-2 sm:right-2 z-30 flex h-4 min-w-[16px] items-center justify-center pointer-events-none"
+                >
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-yellow-300 opacity-85" />
+                  <span className="relative inline-flex items-center justify-center rounded-full h-4 min-w-[16px] px-1 bg-gradient-to-br from-yellow-200 via-yellow-400 to-[#fe9a00] border border-black text-black text-[9px] font-black leading-none shadow-[0_0_12px_rgba(250,204,21,0.95)]">
+                    {unopenedGiftCount > 9 ? '9+' : unopenedGiftCount}
+                  </span>
+                </span>
               )}
             </button>
 
@@ -519,7 +486,6 @@ export const FloatingPillNav = memo(
                 <HypeCardIcon className="w-5 h-5 sm:w-6 sm:h-6" />
               </button>
 
-              {/* SHOPPING CART ICON WITH NEW STORE DROP NOTIFICATION BUG */}
               <button
                 onClick={() => handleNav('shop')}
                 className="relative p-2 transition-transform hover:scale-110 cursor-pointer"
