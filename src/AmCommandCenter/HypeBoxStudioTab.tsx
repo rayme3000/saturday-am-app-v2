@@ -53,6 +53,7 @@ import {
   CollectablesDeployModal,
   type VaultDeployTarget
 } from './CollectablesDeployModal';
+import { HypeBoxDeliveryReportCard } from './HypeBoxDeliveryReportCard';
 import {
   useDesignatedSingleCardWrappers,
   pickSingleCardWrapperForRarity
@@ -2509,6 +2510,9 @@ export const HypeBoxStudioTab: React.FC<{
           </button>
         </div>
       </div>
+
+      {/* LIVE DELIVERY & OPEN CONFIRMATION REPORT */}
+      <HypeBoxDeliveryReportCard />
 
       {/* QUICK START PRESETS (STARTER BUNDLE MOVED TO STORE MANAGER) */}
       <div className="flex flex-wrap items-center gap-2">
