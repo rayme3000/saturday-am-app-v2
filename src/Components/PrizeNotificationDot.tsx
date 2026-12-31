@@ -53,7 +53,8 @@ export const PrizeNotificationDot: React.FC<PrizeDotProps> = ({
       return;
     }
 
-    const [claimsRes, notifsRes] = await Promise.all([
+    const nowIso = new Date().toISOString();
+    const [claimsRes, notifsRes, hypeBoxRes] = await Promise.all([
       supabase
         .from('winner_prize_claims')
         .select('id, status')
@@ -64,10 +65,18 @@ export const PrizeNotificationDot: React.FC<PrizeDotProps> = ({
         .select('id, source_key')
         .ilike('source_key', 'winner_%_' + uid)
         .order('created_at', { ascending: false })
-        .limit(10)
+        .limit(10),
+      supabase
+        .from('user_hype_box_inbox')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', uid)
+        .eq('status', 'unopened')
+        .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
     ]);
 
-    const pending = Array.isArray(claimsRes.data) && claimsRes.data.length > 0;
+    const pending =
+      (Array.isArray(claimsRes.data) && claimsRes.data.length > 0) ||
+      Number(hypeBoxRes.count || 0) > 0;
     setHasPendingClaim(pending);
 
     const unseen: string[] = [];
@@ -83,12 +92,14 @@ export const PrizeNotificationDot: React.FC<PrizeDotProps> = ({
     checkPrizeAlerts();
     const refresh = () => checkPrizeAlerts();
     const onOverlay = (e: any) => setOverlayOpen(Boolean(e?.detail));
+    window.addEventListener('hypeBoxInboxUpdated', refresh);
     window.addEventListener('winnerClaimsUpdated', refresh);
     window.addEventListener('notificationsUpdated', refresh);
     window.addEventListener('profileUpdated', refresh);
     window.addEventListener('focus', refresh);
     window.addEventListener('appOverlayActive', onOverlay as EventListener);
     return () => {
+      window.removeEventListener('hypeBoxInboxUpdated', refresh);
       window.removeEventListener('winnerClaimsUpdated', refresh);
       window.removeEventListener('notificationsUpdated', refresh);
       window.removeEventListener('profileUpdated', refresh);
@@ -115,19 +126,27 @@ export const PrizeNotificationDot: React.FC<PrizeDotProps> = ({
     }
     let activeAvatar: HTMLElement | null = null;
     const updatePos = () => {
-      const el = findNavAvatarElement();
+      const el =
+        activeAvatar && document.body.contains(activeAvatar)
+          ? activeAvatar
+          : findNavAvatarElement();
       activeAvatar = el;
       if (el) {
         const r = el.getBoundingClientRect();
-        setCoords({ left: r.left + r.width / 2, top: r.top - 3 });
+        const nextLeft = Math.round(r.left + r.width / 2);
+        const nextTop = Math.round(r.top - 3);
+        setCoords(prev =>
+          prev && prev.left === nextLeft && prev.top === nextTop
+            ? prev
+            : { left: nextLeft, top: nextTop }
+        );
       } else {
         setCoords(null);
       }
     };
     updatePos();
-    const timer = window.setInterval(updatePos, 400);
+    const timer = window.setInterval(updatePos, 2000);
     window.addEventListener('resize', updatePos);
-    window.addEventListener('scroll', updatePos, true);
 
     const handleDocClickCapture = (ev: MouseEvent) => {
       if (!activeAvatar || currentView === 'profile') return;
@@ -143,7 +162,6 @@ export const PrizeNotificationDot: React.FC<PrizeDotProps> = ({
     return () => {
       window.clearInterval(timer);
       window.removeEventListener('resize', updatePos);
-      window.removeEventListener('scroll', updatePos, true);
       document.removeEventListener('click', handleDocClickCapture, true);
     };
   }, [showDot, currentView, onNavigate]);
@@ -158,8 +176,8 @@ export const PrizeNotificationDot: React.FC<PrizeDotProps> = ({
         onNavigate?.({ action: 'profile' });
       }}
       style={{ left: coords.left + 'px', top: coords.top + 'px' }}
-      title="You won a Contest Prize! Tap to claim"
-      aria-label="Claim Contest Prize"
+      title="You have an unclaimed Gift or Contest Prize! Tap to claim"
+      aria-label="Claim Gift or Contest Prize"
       className="fixed -translate-x-1/2 -translate-y-1/2 z-[8900] flex items-center justify-center cursor-pointer pointer-events-auto"
     >
       <span className="absolute w-6 h-6 rounded-full bg-[#fe9a00] opacity-75 animate-ping" />

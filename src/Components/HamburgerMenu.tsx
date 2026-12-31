@@ -1,4 +1,4 @@
-import { memo, useState, useEffect } from 'react';
+import { memo, useState, useEffect, lazy, Suspense } from 'react';
 import {
   X,
   CreditCard,
@@ -16,8 +16,13 @@ import {
   Layout
 } from 'lucide-react';
 import { supabase } from '../supabase';
-import { FeedbackSupportView } from '../MainViews/FeedbackSupportView';
 import { isStagingEnvironment } from '../stagingFlag';
+
+const FeedbackSupportView = lazy(() =>
+  import('../MainViews/FeedbackSupportView').then(mod => ({
+    default: mod.FeedbackSupportView
+  }))
+);
 
 const AD_STUDIO_ALLOWED_EMAILS = new Set([
   'rayme3000@gmail.com',
@@ -83,11 +88,13 @@ export const HamburgerMenu = memo(
 
     if (showSupportModal) {
       return (
-        <FeedbackSupportView
-          currentUser={currentUser}
-          userTier={userTier}
-          onBack={() => setShowSupportModal(false)}
-        />
+        <Suspense fallback={<div className="fixed inset-0 z-[200] bg-black" />}>
+          <FeedbackSupportView
+            currentUser={currentUser}
+            userTier={userTier}
+            onBack={() => setShowSupportModal(false)}
+          />
+        </Suspense>
       );
     }
 
@@ -141,7 +148,11 @@ export const HamburgerMenu = memo(
       { name: 'Leaderboards', action: 'leaderboard', prefetch: () => import('../MainViews/Leaderboard.tsx') },
       { name: 'Characters', action: 'characters', prefetch: null },
       { name: 'Settings', action: 'settings', prefetch: () => import('../MainViews/Settings.tsx') },
-      { name: 'Feedback & Support', action: 'feedback-support', prefetch: null },
+      {
+        name: 'Feedback & Support',
+        action: 'feedback-support',
+        prefetch: () => import('../MainViews/FeedbackSupportView')
+      },
       {
         name: 'Legal & Privacy',
         action: 'legal',

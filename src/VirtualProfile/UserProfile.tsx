@@ -196,24 +196,32 @@ export const UserProfile = ({
   onNavigate,
   onLoginClick,
   onUpsell,
+  currentUser,
   viewedUsername,
   viewedUserId
 }: any) => {
   const { seriesList = [], vaultAvatars = [], cardSkins = [], vaultFrames = [] } = useSeriesData();
 
+  const isViewingOwnByDefault =
+    !viewedUsername && (!viewedUserId || String(viewedUserId) === String(currentUser?.id || ''));
+
   const [showFlexCard, setShowFlexCard] = useState(false);
   const [showProfileShareModal, setShowProfileShareModal] = useState(false);
   const [forceHavenTutorial, setForceHavenTutorial] = useState(false);
-  const [authViewerId, setAuthViewerId] = useState<string | null>(null);
+  const [authViewerId, setAuthViewerId] = useState<string | null>(() => currentUser?.id || null);
   const [ownerReferralCode, setOwnerReferralCode] = useState<string>('');
 
   const [isEditing, setIsEditing] = useState(false);
   const [activeTab, setActiveTab] = useState('faves');
   const [selectingSlot, setSelectingSlot] = useState<number | null>(null);
-  const [isSubscriber, setIsSubscriber] = useState(false);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [isReadOnlyViewer, setIsReadOnlyViewer] = useState(false);
-  const [resolvedTargetUserId, setResolvedTargetUserId] = useState<string | null>(null);
+  const [isSubscriber, setIsSubscriber] = useState<boolean>(() => Boolean(currentUser?.is_premium));
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => Boolean(currentUser?.id));
+  const [isReadOnlyViewer, setIsReadOnlyViewer] = useState<boolean>(() =>
+    Boolean((viewedUsername || viewedUserId) && !isViewingOwnByDefault)
+  );
+  const [resolvedTargetUserId, setResolvedTargetUserId] = useState<string | null>(() =>
+    isViewingOwnByDefault ? currentUser?.id || null : viewedUserId || null
+  );
   const [havenBgUrl, setHavenBgUrl] = useState<string>('');
   const [upsellConfig, setUpsellConfig] = useState<{ title: string; message: string } | null>(null);
   const [showSuccessToast, setShowSuccessToast] = useState(false);
@@ -234,10 +242,10 @@ export const UserProfile = ({
 
   const [userProfile, setUserProfile] = useState(
     memUserProfile || {
-      username: 'Reader',
-      avatarUrl: '',
-      cardSkin: '',
-      frameId: '',
+      username: currentUser?.username || 'Reader',
+      avatarUrl: currentUser?.avatar_url || '',
+      cardSkin: currentUser?.card_skin || '',
+      frameId: currentUser?.avatar_frame_id || currentUser?.frame_id || '',
       topFive: [null, null, null, null, null] as (string | null)[],
       unlockedSkins: [] as string[],
       unlockedAvatars: [] as string[],
@@ -267,6 +275,17 @@ export const UserProfile = ({
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [viewedUsername, viewedUserId]);
+
+  useEffect(() => {
+    if (currentUser?.id) {
+      setAuthViewerId(currentUser.id);
+      setIsLoggedIn(true);
+      if (!viewedUsername && (!viewedUserId || String(viewedUserId) === String(currentUser.id))) {
+        setResolvedTargetUserId(currentUser.id);
+        setIsReadOnlyViewer(false);
+      }
+    }
+  }, [currentUser?.id, viewedUsername, viewedUserId]);
 
   useEffect(() => {
     const calculateTimeUntilSaturday = () => {
@@ -327,9 +346,10 @@ export const UserProfile = ({
   }, [saturdayWhiteDefaultUrl]);
 
   const fetchUserStats = useCallback(async () => {
-    // Only check ACTIVE Collector Bundles (ignores hidden drafts so drafts don't lock Free Starters!)
-    const [storeProdsRes, themedBundlesRes, prizeSettingsRes, dbAvatarsMetaRes] =
+    // Run cached session check & catalog/bundle metadata in parallel (eliminates sequential waterfall!)
+    const [sessionRes, storeProdsRes, themedBundlesRes, prizeSettingsRes, dbAvatarsMetaRes] =
       await Promise.all([
+        supabase.auth.getSession(),
         supabase
           .from('in_app_store_products')
           .select('avatar_urls')
@@ -408,11 +428,8 @@ export const UserProfile = ({
     setPlusPerkAvatarUrls(computedPlusSet);
     setStarterAvatarUrls(computedStarterSet);
 
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-
-    setIsLoggedIn(Boolean(user));
+    const user = sessionRes?.data?.session?.user || currentUser || null;
+    setIsLoggedIn(Boolean(user?.id));
     setAuthViewerId(user?.id || null);
 
     let targetProfileData: any = null;
@@ -426,11 +443,11 @@ export const UserProfile = ({
 
       if (pubProf) {
         targetProfileData = pubProf;
-        viewingSomeoneElse = !user || String(user.id) !== String(pubProf.id);
+        viewingSomeoneElse = !user?.id || String(user.id) !== String(pubProf.id);
       }
     }
 
-    if (!targetProfileData && user) {
+    if (!targetProfileData && user?.id) {
       const { data: ownProf } = await supabase
         .from('profiles')
         .select('*')
@@ -458,8 +475,10 @@ export const UserProfile = ({
         .trim()
         .toLowerCase();
 
+      const myScoreForQuery = Number(targetProfileData.fandom_score || 0);
+
       const [
-        allProfilesMetaRes,
+        higherProfilesCountRes,
         hypesCountRes,
         reactsCountRes,
         commentsCountRes,
@@ -472,7 +491,10 @@ export const UserProfile = ({
       ] = await Promise.all([
         supabase
           .from('profiles')
-          .select('id, username, role, is_admin, email, linked_creator_name, fandom_score'),
+          .select('id', { count: 'exact', head: true })
+          .gt('fandom_score', myScoreForQuery)
+          .or('is_admin.is.null,is_admin.eq.false')
+          .or('role.is.null,role.eq.reader'),
         supabase
           .from('hypes')
           .select('*', { count: 'exact', head: true })
@@ -514,7 +536,6 @@ export const UserProfile = ({
 
       const data = targetProfileData;
       const myScore = Number(data.fandom_score || 0);
-      const allProfiles = allProfilesMetaRes.data || [];
       const myRole = String(data.role || 'reader').trim().toLowerCase();
       const myUname = String(data.username || '').trim().toLowerCase();
       const isCurrentUserStaffOrCreator =
@@ -539,39 +560,7 @@ export const UserProfile = ({
       if (isCurrentUserStaffOrCreator) {
         myRank = 'CREW';
       } else {
-        const higherUniqueNames = new Set<string>();
-        allProfiles.forEach((p: any) => {
-          if (String(p.id) === targetUid) return;
-          const r = String(p.role || 'reader').trim().toLowerCase();
-          const em = String(p.email || '').trim().toLowerCase();
-          const uname = String(p.username || '').trim().toLowerCase();
-          const isExcluded =
-            Boolean(p.is_admin) ||
-            EXCLUDED_LEADERBOARD_ROLES.has(r) ||
-            EXCLUDED_STAFF_ADMIN_EMAILS.has(em) ||
-            uname.includes('test') ||
-            em.includes('test') ||
-            !uname ||
-            [
-              'saturday fan',
-              'unnamed reader',
-              'reader',
-              'sano2026',
-              'freemium3000',
-              'freeaccount3000',
-              'rayme3000',
-              'fred@saturday.a',
-              'fredtest1',
-              'fred_test_2',
-              'billsup2000'
-            ].includes(uname) ||
-            Boolean(String(p.linked_creator_name || '').trim());
-          if (isExcluded) return;
-          if (Number(p.fandom_score || 0) > myScore) {
-            higherUniqueNames.add(uname);
-          }
-        });
-        myRank = higherUniqueNames.size + 1;
+        myRank = Number(higherProfilesCountRes.count || 0) + 1;
       }
 
       const isUserPremium = Boolean(data.is_premium);
@@ -684,7 +673,7 @@ export const UserProfile = ({
         unlockedFrames: []
       });
     }
-  }, [saturdayWhiteDefaultUrl, viewedUserId, viewedUsername]);
+  }, [saturdayWhiteDefaultUrl, viewedUserId, viewedUsername, currentUser]);
 
   useEffect(() => {
     fetchUserStats();
@@ -752,10 +741,9 @@ export const UserProfile = ({
       return;
     }
 
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    if (!user) {
+    const { data: sessionRes } = await supabase.auth.getSession();
+    const uid = sessionRes?.session?.user?.id || authViewerId;
+    if (!uid) {
       if (onLoginClick) onLoginClick();
       return;
     }
@@ -763,7 +751,7 @@ export const UserProfile = ({
     const { error } = await supabase
       .from('profiles')
       .update({ card_skin: newSkinUrl })
-      .eq('id', user.id);
+      .eq('id', uid);
 
     if (error) {
       setErrorToast('Could not equip skin — check your connection.');
@@ -791,10 +779,9 @@ export const UserProfile = ({
       return;
     }
 
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    if (!user) {
+    const { data: sessionRes } = await supabase.auth.getSession();
+    const uid = sessionRes?.session?.user?.id || authViewerId;
+    if (!uid) {
       if (onLoginClick) onLoginClick();
       return;
     }
@@ -802,7 +789,7 @@ export const UserProfile = ({
     const { error } = await supabase
       .from('profiles')
       .update({ avatar_url: newAvatarUrl || null })
-      .eq('id', user.id);
+      .eq('id', uid);
 
     if (error) {
       setErrorToast('Could not equip avatar — check your connection.');
@@ -833,11 +820,11 @@ export const UserProfile = ({
   const saveProfile = async () => {
     if (isReadOnlyViewer) return;
     const finalSkinToSave = tempProfile.cardSkin || saturdayWhiteDefaultUrl;
-    const {
-      data: { user }
-    } = await supabase.auth.getUser();
-    if (user) {
-      const realName = user.user_metadata?.username || tempProfile.username;
+    const { data: sessionRes } = await supabase.auth.getSession();
+    const sessionUser = sessionRes?.session?.user;
+    const uid = sessionUser?.id || authViewerId;
+    if (uid) {
+      const realName = sessionUser?.user_metadata?.username || tempProfile.username;
       const { error } = await supabase
         .from('profiles')
         .update({
@@ -847,7 +834,7 @@ export const UserProfile = ({
           avatar_url: tempProfile.avatarUrl,
           avatar_frame_id: tempProfile.frameId === '' ? null : tempProfile.frameId
         })
-        .eq('id', user.id);
+        .eq('id', uid);
       if (error) {
         setErrorToast('Failed to save! Please check your connection.');
         setTimeout(() => setErrorToast(''), 3000);
@@ -1126,21 +1113,6 @@ export const UserProfile = ({
         }}
       />
 
-      <div className="fixed inset-0 z-[-1] bg-black">
-        <img
-          src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20narrow.png"
-          alt="Manga Collage"
-          className="w-full h-full object-cover md:hidden"
-        />
-        <img
-          src="https://pub-180171f859f64aa7aadb7001a6b96e65.r2.dev/homepage-graphic-assets/AM%20App%20Backdrop%20wide.png"
-          alt="Manga Collage"
-          className="hidden md:block w-full h-full object-cover"
-        />
-        <div className="absolute inset-x-0 top-0 h-48 sm:h-64 bg-gradient-to-b from-black via-black/50 to-transparent pointer-events-none" />
-        <div className="absolute inset-x-0 bottom-0 h-48 sm:h-64 bg-gradient-to-t from-black via-black/80 to-transparent pointer-events-none" />
-      </div>
-
       {showSuccessToast && (
         <div className="fixed top-12 left-1/2 -translate-x-1/2 z-[5000] bg-[#fe9a00] text-black px-6 py-3 rounded-full font-black uppercase tracking-widest flex items-center gap-2 shadow-[0_0_20px_rgba(254,154,0,0.4)] animate-fade-in">
           <Check className="w-5 h-5" /> {toastMessage}
@@ -1254,7 +1226,7 @@ export const UserProfile = ({
       <div className="max-w-6xl mx-auto relative pt-4 sm:pt-6">
         {!isReadOnlyViewer && (
           <>
-            {isLoggedIn && <WinnerPrizeClaimBanner />}
+            {isLoggedIn && <WinnerPrizeClaimBanner userId={resolvedTargetUserId || authViewerId} />}
             {isLoggedIn && (
               <HypeBoxProfileBanner
                 userId={resolvedTargetUserId || authViewerId}

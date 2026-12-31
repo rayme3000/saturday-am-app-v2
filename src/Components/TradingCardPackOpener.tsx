@@ -181,6 +181,20 @@ export interface TradingCardPackOpenerProps {
 
 const CARD_STUDIO_REF_WIDTH = 288;
 
+// Adaptive GPU Tier: Disables CPU-bound SVG <feTurbulence><animate> filters on touch/mobile & low-core devices
+const IS_LITE_VFX_DEVICE: boolean = (() => {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return true;
+    const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
+    const cores = navigator.hardwareConcurrency || 8;
+    const mem = (navigator as any).deviceMemory || 8;
+    return Boolean(isCoarsePointer || cores <= 4 || mem <= 4);
+  } catch {
+    return false;
+  }
+})();
+
 export const CUSTOM_SFX_URLS: {
   ripSlash?: string;
   confirmChime?: string;
@@ -1239,10 +1253,12 @@ const UltraChasePlasmaAura: React.FC<{
     );
   }
 
-  const emberList = compact
-    ? ULTRA_EMBER_PARTICLES.filter((_, idx) => idx % 3 === 0)
-    : ULTRA_EMBER_PARTICLES;
+  const emberList =
+    compact || IS_LITE_VFX_DEVICE
+      ? ULTRA_EMBER_PARTICLES.filter((_, idx) => idx % 3 === 0)
+      : ULTRA_EMBER_PARTICLES;
   const dispScale = compact ? 4 + norm * 3.5 : 6 + norm * 6.5;
+  const useSvgTurbulence = !IS_LITE_VFX_DEVICE && !compact;
 
   return (
     <div
@@ -1266,42 +1282,44 @@ const UltraChasePlasmaAura: React.FC<{
             <stop offset="100%" stopColor={palette.core} />
           </linearGradient>
 
-          <filter
-            id={filterId}
-            x="-35%"
-            y="-35%"
-            width="170%"
-            height="170%"
-            colorInterpolationFilters="sRGB"
-          >
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.035 0.055"
-              numOctaves={compact ? 1 : 2}
-              seed="7"
-              result="noise"
+          {useSvgTurbulence && (
+            <filter
+              id={filterId}
+              x="-35%"
+              y="-35%"
+              width="170%"
+              height="170%"
+              colorInterpolationFilters="sRGB"
             >
-              <animate
-                attributeName="baseFrequency"
-                dur="2.8s"
-                values="0.035 0.055;0.052 0.038;0.035 0.055"
-                repeatCount="indefinite"
+              <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.035 0.055"
+                numOctaves={1}
+                seed="7"
+                result="noise"
+              >
+                <animate
+                  attributeName="baseFrequency"
+                  dur="2.8s"
+                  values="0.035 0.055;0.052 0.038;0.035 0.055"
+                  repeatCount="indefinite"
+                />
+              </feTurbulence>
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="noise"
+                scale={dispScale}
+                xChannelSelector="R"
+                yChannelSelector="G"
+                result="displaced"
               />
-            </feTurbulence>
-            <feDisplacementMap
-              in="SourceGraphic"
-              in2="noise"
-              scale={dispScale}
-              xChannelSelector="R"
-              yChannelSelector="G"
-              result="displaced"
-            />
-            <feGaussianBlur in="displaced" stdDeviation="2.1" result="blurred" />
-            <feMerge>
-              <feMergeNode in="blurred" />
-              <feMergeNode in="displaced" />
-            </feMerge>
-          </filter>
+              <feGaussianBlur in="displaced" stdDeviation="2.1" result="blurred" />
+              <feMerge>
+                <feMergeNode in="blurred" />
+                <feMergeNode in="displaced" />
+              </feMerge>
+            </filter>
+          )}
         </defs>
 
         <rect
@@ -1315,7 +1333,7 @@ const UltraChasePlasmaAura: React.FC<{
           stroke={palette.mid}
           strokeWidth={2.4 + norm * 3.4}
           strokeOpacity={0.92}
-          filter={`url(#${filterId})`}
+          filter={useSvgTurbulence ? `url(#${filterId})` : undefined}
         />
 
         <rect
@@ -1330,7 +1348,7 @@ const UltraChasePlasmaAura: React.FC<{
           strokeWidth={1.9 + norm * 2.2}
           strokeDasharray="68 47"
           strokeLinecap="round"
-          filter={`url(#${filterId})`}
+          filter={useSvgTurbulence ? `url(#${filterId})` : undefined}
           style={{ animation: 'samUltraPerimeterDash 3.1s linear infinite' }}
         />
 
@@ -1346,7 +1364,7 @@ const UltraChasePlasmaAura: React.FC<{
           strokeWidth={1.1 + norm * 1.2}
           strokeDasharray="34 81"
           strokeLinecap="round"
-          filter={`url(#${filterId})`}
+          filter={useSvgTurbulence ? `url(#${filterId})` : undefined}
           style={{ animation: 'samUltraPerimeterDashReverse 2.3s linear infinite' }}
         />
 
@@ -1916,7 +1934,9 @@ const CommonRareFlameSlashTransition: React.FC<{ isRare: boolean }> = ({ isRare 
             animation: `samAnimeDiagonalFlameSlash ${
               isRare ? '0.68s' : '0.56s'
             } cubic-bezier(0.16, 1, 0.3, 1) forwards`,
-            filter: isRare
+            filter: IS_LITE_VFX_DEVICE
+              ? undefined
+              : isRare
               ? 'drop-shadow(0 0 24px rgba(249,115,22,0.95)) drop-shadow(0 0 42px rgba(239,68,68,0.8))'
               : 'drop-shadow(0 0 18px rgba(249,115,22,0.9))'
           }}
@@ -1957,7 +1977,7 @@ const CommonRareFlameSlashTransition: React.FC<{ isRare: boolean }> = ({ isRare 
               animation: `samAnimeEmberCrescentFade 0.54s cubic-bezier(0.16, 1, 0.3, 1) ${s.delay} both`
             } as React.CSSProperties
           }
-          className="absolute w-9 h-6 overflow-visible drop-shadow-[0_0_10px_#ef4444]"
+          className="absolute w-9 h-6 overflow-visible"
         >
           <path d="M 2,16 Q 14,2 34,8 Q 21,15 16,22 Q 9,16 2,16 Z" fill="#ef4444" />
           <path d="M 8,14 Q 16,7 27,10 Q 19,14 15,18 Z" fill="#fde047" />
@@ -1991,41 +2011,45 @@ const UltraRareFireEngulfTransition: React.FC = () => {
       aria-hidden="true"
       className="absolute -inset-16 z-50 pointer-events-none overflow-visible flex items-center justify-center"
     >
-      <svg width="0" height="0" className="absolute">
-        <defs>
-          <filter id={turbFilterId} x="-25%" y="-25%" width="150%" height="150%">
-            <feTurbulence
-              type="fractalNoise"
-              baseFrequency="0.022 0.032"
-              numOctaves="2"
-              seed="11"
-              result="noise"
-            >
-              <animate
-                attributeName="baseFrequency"
-                dur="0.7s"
-                values="0.022 0.032;0.038 0.02;0.022 0.032"
-                repeatCount="indefinite"
+      {!IS_LITE_VFX_DEVICE && (
+        <svg width="0" height="0" className="absolute">
+          <defs>
+            <filter id={turbFilterId} x="-25%" y="-25%" width="150%" height="150%">
+              <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.022 0.032"
+                numOctaves="1"
+                seed="11"
+                result="noise"
+              >
+                <animate
+                  attributeName="baseFrequency"
+                  dur="0.7s"
+                  values="0.022 0.032;0.038 0.02;0.022 0.032"
+                  repeatCount="indefinite"
+                />
+              </feTurbulence>
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="noise"
+                scale="18"
+                xChannelSelector="R"
+                yChannelSelector="G"
               />
-            </feTurbulence>
-            <feDisplacementMap
-              in="SourceGraphic"
-              in2="noise"
-              scale="18"
-              xChannelSelector="R"
-              yChannelSelector="G"
-            />
-          </filter>
-        </defs>
-      </svg>
+            </filter>
+          </defs>
+        </svg>
+      )}
 
       <svg
         viewBox="0 0 320 420"
         style={{
-          filter: `url(#${turbFilterId}) drop-shadow(0 0 24px rgba(234,88,12,0.95))`,
+          filter: IS_LITE_VFX_DEVICE
+            ? undefined
+            : `url(#${turbFilterId}) drop-shadow(0 0 24px rgba(234,88,12,0.95))`,
           animation: 'samUltraLeftFireSurge 0.96s cubic-bezier(0.22, 1, 0.36, 1) forwards'
         }}
-        className="absolute -left-10 -bottom-10 w-[95%] h-[115%] overflow-visible"
+        className="absolute -left-10 -bottom-10 w-[95%] h-[115%] overflow-visible will-change-transform"
       >
         <path
           d="M -30,430 L -30,150 C 25,110 55,165 95,115 C 135,65 185,95 225,45 C 265,95 295,140 310,210 C 325,285 280,365 255,430 Z"
@@ -2044,10 +2068,12 @@ const UltraRareFireEngulfTransition: React.FC = () => {
       <svg
         viewBox="0 0 320 420"
         style={{
-          filter: `url(#${turbFilterId}) drop-shadow(0 0 24px rgba(234,88,12,0.95))`,
+          filter: IS_LITE_VFX_DEVICE
+            ? undefined
+            : `url(#${turbFilterId}) drop-shadow(0 0 24px rgba(234,88,12,0.95))`,
           animation: 'samUltraRightFireSurge 0.96s cubic-bezier(0.22, 1, 0.36, 1) forwards'
         }}
-        className="absolute -right-10 -bottom-10 w-[95%] h-[115%] overflow-visible"
+        className="absolute -right-10 -bottom-10 w-[95%] h-[115%] overflow-visible will-change-transform"
       >
         <g transform="translate(320, 0) scale(-1, 1)">
           <path
@@ -2102,7 +2128,7 @@ const UltraRareFireEngulfTransition: React.FC = () => {
               animation: `samUltraBurnAwayPocket 0.66s cubic-bezier(0.16, 1, 0.3, 1) ${w.delay} both`
             } as React.CSSProperties
           }
-          className="absolute overflow-visible drop-shadow-[0_0_12px_#ea580c]"
+          className="absolute overflow-visible"
         >
           <path d="M 30,4 C 46,16 54,30 46,46 C 38,56 18,56 12,44 C 6,30 16,14 30,4 Z" fill="#1c0606" />
           <path d="M 30,8 C 42,18 48,30 41,43 C 35,51 21,50 16,41 C 11,30 19,17 30,8 Z" fill="#f97316" />
@@ -2162,35 +2188,37 @@ const SingleAnimatedAnimeFlamePip: React.FC<{
 
         <svg
           viewBox="0 0 44 58"
-          className="w-full h-full overflow-visible drop-shadow-[0_0_8px_rgba(239,68,68,0.85)]"
+          className="w-full h-full overflow-visible"
         >
-          <defs>
-            <filter id={flameFilterId} x="-25%" y="-25%" width="150%" height="150%">
-              <feTurbulence
-                type="fractalNoise"
-                baseFrequency="0.04 0.08"
-                numOctaves="1"
-                seed={5 + index}
-                result="noise"
-              >
-                <animate
-                  attributeName="baseFrequency"
-                  dur="0.55s"
-                  values="0.04 0.08;0.06 0.11;0.04 0.08"
-                  repeatCount="indefinite"
+          {!IS_LITE_VFX_DEVICE && (
+            <defs>
+              <filter id={flameFilterId} x="-25%" y="-25%" width="150%" height="150%">
+                <feTurbulence
+                  type="fractalNoise"
+                  baseFrequency="0.04 0.08"
+                  numOctaves="1"
+                  seed={5 + index}
+                  result="noise"
+                >
+                  <animate
+                    attributeName="baseFrequency"
+                    dur="0.55s"
+                    values="0.04 0.08;0.06 0.11;0.04 0.08"
+                    repeatCount="indefinite"
+                  />
+                </feTurbulence>
+                <feDisplacementMap
+                  in="SourceGraphic"
+                  in2="noise"
+                  scale="3.2"
+                  xChannelSelector="R"
+                  yChannelSelector="G"
                 />
-              </feTurbulence>
-              <feDisplacementMap
-                in="SourceGraphic"
-                in2="noise"
-                scale="3.2"
-                xChannelSelector="R"
-                yChannelSelector="G"
-              />
-            </filter>
-          </defs>
+              </filter>
+            </defs>
+          )}
 
-          <g filter={`url(#${flameFilterId})`}>
+          <g filter={!IS_LITE_VFX_DEVICE ? `url(#${flameFilterId})` : undefined}>
             <path
               d="M 22,55 C 10,55 4,45 6,33 C 7,25 12,21 11,15 C 15,17 17,20 18,14 C 19,8 24,3 27,1 C 25,8 28,12 31,15 C 34,12 35,9 35,9 C 38,16 39,25 38,34 C 37,46 32,55 22,55 Z"
               fill="#dc2626"
@@ -2234,7 +2262,8 @@ export const RarityFlamePips: React.FC<{ rarity: CardRarity }> = ({ rarity }) =>
 const AmbientCardSparkleField: React.FC<{ rarity: CardRarity }> = ({ rarity }) => {
   const isUltra = rarity === 'ultra_rare';
   const isRare = rarity === 'rare';
-  const count = isUltra ? 18 : isRare ? 12 : 7;
+  const baseCount = isUltra ? 18 : isRare ? 12 : 7;
+  const count = IS_LITE_VFX_DEVICE ? Math.max(4, Math.ceil(baseCount * 0.5)) : baseCount;
   const col = isUltra ? '#fde047' : isRare ? '#fb923c' : '#f97316';
 
   return (
@@ -2291,7 +2320,14 @@ export const MarvelSnap3DCard: React.FC<{
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [stageWidth, setStageWidth] = useState<number>(compact ? 170 : CARD_STUDIO_REF_WIDTH);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const tiltRafRef = useRef<number | null>(null);
   const dragStartOffset = useRef<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+
+  useEffect(() => {
+    return () => {
+      if (tiltRafRef.current !== null) cancelAnimationFrame(tiltRafRef.current);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const el = stageRef.current;
@@ -2426,23 +2462,33 @@ export const MarvelSnap3DCard: React.FC<{
 
     if (interactiveDrag) return;
 
-    const normX = (e.clientX - rect.left) / rect.width;
-    const normY = (e.clientY - rect.top) / rect.height;
-    const centeredX = (normX - 0.5) * 2;
-    const centeredY = (normY - 0.5) * 2;
+    const clientX = e.clientX;
+    const clientY = e.clientY;
+    if (tiltRafRef.current !== null) return;
+    tiltRafRef.current = requestAnimationFrame(() => {
+      tiltRafRef.current = null;
+      const normX = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      const normY = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+      const centeredX = (normX - 0.5) * 2;
+      const centeredY = (normY - 0.5) * 2;
 
-    setTilt({
-      rx: -centeredY * (rarity === 'common' ? 9 : 14),
-      ry: centeredX * (rarity === 'common' ? 10 : 16),
-      px: isParallaxEnabled ? centeredX : 0,
-      py: isParallaxEnabled ? centeredY : 0,
-      gx: Math.round(normX * 100),
-      gy: Math.round(normY * 100)
+      setTilt({
+        rx: -centeredY * (rarity === 'common' ? 9 : 14),
+        ry: centeredX * (rarity === 'common' ? 10 : 16),
+        px: isParallaxEnabled ? centeredX : 0,
+        py: isParallaxEnabled ? centeredY : 0,
+        gx: Math.round(normX * 100),
+        gy: Math.round(normY * 100)
+      });
     });
   };
 
   const handlePointerLeave = () => {
     setDraggingId(null);
+    if (tiltRafRef.current !== null) {
+      cancelAnimationFrame(tiltRafRef.current);
+      tiltRafRef.current = null;
+    }
     setTilt({ rx: 0, ry: 0, px: 0, py: 0, gx: 50, gy: 50 });
   };
 
@@ -2505,6 +2551,7 @@ export const MarvelSnap3DCard: React.FC<{
         <img
           src={layer.image_url}
           alt={layer.name}
+          decoding="async"
           draggable={false}
           style={{ filter: combinedFilter || 'none' }}
           className="w-full h-auto object-contain select-none"
@@ -2769,6 +2816,7 @@ export const MarvelSnap3DCard: React.FC<{
               <img
                 src={stampUrl}
                 alt={isSatAm ? selectedBrandLogo.label : card.series_title || 'Series Logo'}
+                decoding="async"
                 draggable={false}
                 style={{
                   height: `${logoHeightPx}px`,
@@ -2827,7 +2875,7 @@ export const MarvelSnap3DCard: React.FC<{
               ? 'transform 0.45s cubic-bezier(0.22,1,0.36,1)'
               : 'transform 0.07s ease-out'
         }}
-        className="relative w-full h-full overflow-visible"
+        className="relative w-full h-full overflow-visible will-change-transform"
       >
         {isUltraPlasmaActive && (
           <UltraChasePlasmaAura
@@ -2861,6 +2909,7 @@ export const MarvelSnap3DCard: React.FC<{
                   src={baseArtUrl}
                   alt=""
                   aria-hidden="true"
+                  decoding="async"
                   draggable={false}
                   style={{
                     filter:
@@ -3011,12 +3060,30 @@ export const TradingCardPackOpener: React.FC<TradingCardPackOpenerProps> = ({
       packSfx.resetSliceTracker();
 
       const initialDecisions: Record<number, DupeSlotState> = {};
+      const urlsToPredecode = new Set<string>();
       pulledCards.forEach((c, idx) => {
         if (c.isDuplicate) {
           initialDecisions[idx] = 'pending';
         }
+        if (c.front_image_url) urlsToPredecode.add(c.front_image_url);
+        if (c.popout_layer_url) urlsToPredecode.add(c.popout_layer_url);
+        if (c.series_logo_url) urlsToPredecode.add(c.series_logo_url);
+        if (c.title_config?.series_logo_url) urlsToPredecode.add(c.title_config.series_logo_url);
+        if (Array.isArray(c.layers)) {
+          c.layers.forEach(l => {
+            if (!l.hidden && l.image_url) urlsToPredecode.add(l.image_url);
+          });
+        }
       });
       setDupeDecisionBySlot(initialDecisions);
+
+      // Pre-fetch & GPU-decode all card art layers while the user views the sealed foil pack!
+      urlsToPredecode.forEach(url => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+        img.decode?.().catch(() => {});
+      });
     }
   }, [isOpen, pulledCards]);
 
@@ -3374,7 +3441,7 @@ export const TradingCardPackOpener: React.FC<TradingCardPackOpenerProps> = ({
     : 0;
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] bg-zinc-950/98 backdrop-blur-2xl flex flex-col items-center justify-center p-4 overflow-y-auto select-none">
+    <div className="fixed inset-0 z-[9999] bg-zinc-950/[0.985] flex flex-col items-center justify-center p-4 overflow-y-auto select-none">
       <style>{`
         @keyframes samCardSlashRevealIn {
           0%, 22% {
@@ -3857,7 +3924,7 @@ export const TradingCardPackOpener: React.FC<TradingCardPackOpenerProps> = ({
                       ? 'samCardUltraInfernoRevealIn 0.68s cubic-bezier(0.22, 1.2, 0.36, 1) both'
                       : 'samCardSlashRevealIn 0.52s cubic-bezier(0.22, 1.22, 0.36, 1) both'
                   }}
-                  className="relative w-full cursor-pointer"
+                  className="relative w-full cursor-pointer will-change-transform"
                 >
                   <MarvelSnap3DCard card={currentCard} />
                 </div>

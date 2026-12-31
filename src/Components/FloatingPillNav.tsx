@@ -1,5 +1,3 @@
-import { useUnopenedHypeBoxCount } from '../VirtualProfile/HypeBoxProfileBanner';
-import { RenderFrameAnimations } from '../AmCommandCenter/FrameMaker';
 import { memo, useState, useEffect, useCallback } from 'react';
 import {
   Home,
@@ -17,10 +15,97 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { useSeriesData } from '../userSeriesData';
-import { supabase } from '../supabase';
+import { supabase, getSyncAuthUserFromStorage } from '../supabase';
 import { isStagingEnvironment } from '../stagingFlag';
 
 const SEEN_STORE_PRODUCTS_KEY = 'am_seen_store_product_ids_v1';
+const UNOPENED_COUNT_CACHE_KEY = (uid: string) => `am_unopened_box_count_${uid}`;
+
+function useLightweightUnopenedBoxCount(userId: string | null): number {
+  const effectiveUid = userId || getSyncAuthUserFromStorage()?.id || null;
+  const [count, setCount] = useState<number>(() => {
+    if (!effectiveUid || typeof window === 'undefined') return 0;
+    try {
+      return Number(sessionStorage.getItem(UNOPENED_COUNT_CACHE_KEY(effectiveUid)) || 0);
+    } catch {
+      return 0;
+    }
+  });
+
+  const refresh = useCallback(async () => {
+    if (!effectiveUid) {
+      setCount(0);
+      return;
+    }
+    try {
+      const nowIso = new Date().toISOString();
+      const { count: c, error } = await supabase
+        .from('user_hype_box_inbox')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', effectiveUid)
+        .eq('status', 'unopened')
+        .or(`expires_at.is.null,expires_at.gt.${nowIso}`);
+      if (error) throw error;
+      const next = Number(c || 0);
+      setCount(next);
+      try {
+        sessionStorage.setItem(UNOPENED_COUNT_CACHE_KEY(effectiveUid), String(next));
+      } catch {}
+    } catch {
+      setCount(0);
+    }
+  }, [effectiveUid]);
+
+  useEffect(() => {
+    refresh();
+    window.addEventListener('hypeBoxInboxUpdated', refresh);
+    return () => window.removeEventListener('hypeBoxInboxUpdated', refresh);
+  }, [refresh]);
+
+  return count;
+}
+
+const LightweightNavFrameOverlay = ({
+  anim,
+  color,
+  imageUrl,
+  frameScale = 115
+}: {
+  anim?: string;
+  color?: string;
+  imageUrl?: string | null;
+  frameScale?: number;
+}) => {
+  if (imageUrl) {
+    return (
+      <img
+        src={imageUrl}
+        alt=""
+        aria-hidden="true"
+        style={{ transform: `scale(${(frameScale || 115) / 100})` }}
+        className={`pointer-events-none absolute inset-0 w-full h-full object-contain z-20 ${
+          anim === 'spin'
+            ? 'animate-spin'
+            : anim === 'pulse'
+            ? 'animate-pulse'
+            : ''
+        }`}
+      />
+    );
+  }
+  if (!anim || anim === 'none') return null;
+  return (
+    <div
+      aria-hidden="true"
+      style={{ borderColor: color || '#fe9a00' }}
+      className={`pointer-events-none absolute -inset-1 rounded-full border-2 z-20 ${
+        anim === 'spin'
+          ? 'border-dashed animate-spin'
+          : 'animate-pulse'
+      }`}
+    />
+  );
+};
 
 const HypeCardIcon = ({ className = 'w-5 h-5 sm:w-6 sm:h-6' }: { className?: string }) => (
   <svg
@@ -90,7 +175,7 @@ const isStoreItemLiveNow = (item: any): boolean => {
 export const FloatingPillNav = memo(
   ({ currentView, onNavigate, currentUser, onOpenFlexCard, userTier, onUpsell }: any) => {
     const { vaultFrames = [] } = useSeriesData();
-    const unopenedGiftCount = useUnopenedHypeBoxCount(currentUser?.id || null);
+    const unopenedGiftCount = useLightweightUnopenedBoxCount(currentUser?.id || null);
     const [isExpanded, setIsExpanded] = useState(false);
     const [activeStoreIds, setActiveStoreIds] = useState<string[]>([]);
     const [unseenShopCount, setUnseenShopCount] = useState<number>(0);
@@ -180,10 +265,8 @@ export const FloatingPillNav = memo(
       checkUnseenStoreDrops();
       const handleStoreUpdated = () => checkUnseenStoreDrops();
       window.addEventListener('storeCatalogUpdated', handleStoreUpdated);
-      window.addEventListener('focus', handleStoreUpdated);
       return () => {
         window.removeEventListener('storeCatalogUpdated', handleStoreUpdated);
-        window.removeEventListener('focus', handleStoreUpdated);
       };
     }, [checkUnseenStoreDrops]);
 
@@ -235,7 +318,6 @@ export const FloatingPillNav = memo(
               : 'scale-95 opacity-0 translate-y-8 pointer-events-none'
           }`}
         >
-          {/* NON-SUBSCRIBER PLUS UPGRADE STRIP INSIDE CONSOLE (AUTO-HIDDEN FOR PLUS MEMBERS!) */}
           {!isPlusSubscriber && currentView !== 'sub' && (
             <button
               type="button"
@@ -397,7 +479,7 @@ export const FloatingPillNav = memo(
         {/* NAV CONTAINER */}
         <div className="flex items-center justify-center gap-2 sm:gap-3 w-[94%] sm:w-auto max-w-[500px]">
           {/* MAIN PILL */}
-          <nav className="relative flex-1 sm:min-w-[400px] h-14 sm:h-16 bg-black/80 backdrop-blur-md border border-[#fe9a00] rounded-full flex items-center shadow-[0_10px_40px_rgba(0,0,0,0.8)] pointer-events-auto">
+          <nav className="relative flex-1 sm:min-w-[400px] h-14 sm:h-16 bg-black/85 backdrop-blur-md border border-[#fe9a00] rounded-full flex items-center shadow-[0_10px_40px_rgba(0,0,0,0.8)] pointer-events-auto">
             {/* LEFT ICONS */}
             <div className="flex-1 flex justify-evenly items-center h-full pr-8 sm:pr-10">
               <button
@@ -430,6 +512,7 @@ export const FloatingPillNav = memo(
             {/* PROMINENT BREAKOUT AVATAR */}
             <button
               onClick={() => handleNav('profile')}
+              onMouseEnter={() => import('../VirtualProfile/UserProfile').catch(() => {})}
               className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex items-center justify-center w-20 h-20 sm:w-24 sm:h-24 transition-transform hover:scale-105 z-20 cursor-pointer"
               title="Profile"
             >
@@ -452,7 +535,7 @@ export const FloatingPillNav = memo(
                 </div>
 
                 {dynamicFrame && (
-                  <RenderFrameAnimations
+                  <LightweightNavFrameOverlay
                     anim={dynAnim}
                     color={dynamicFrame.border_color}
                     imageUrl={dynamicFrame.image_url}
@@ -523,7 +606,7 @@ export const FloatingPillNav = memo(
             className={`shrink-0 flex items-center justify-center w-[52px] h-[52px] sm:w-[60px] sm:h-[60px] rounded-full backdrop-blur-md border shadow-[0_10px_40px_rgba(0,0,0,0.8)] pointer-events-auto transition-all duration-300 cursor-pointer ${
               isExpanded
                 ? 'rotate-45 bg-zinc-800 border-zinc-700'
-                : 'rotate-0 bg-black/80 border-[#fe9a00] hover:scale-105'
+                : 'rotate-0 bg-black/85 border-[#fe9a00] hover:scale-105'
             }`}
             title="Expand Console"
           >

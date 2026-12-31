@@ -158,6 +158,7 @@ const DEFAULT_SINGLE_CARD_WRAPPER_URL =
 const DEFAULT_MERCH_STORE_URL = 'https://shopsaturdayam.com';
 
 const LOCAL_VOUCHER_CACHE_KEY = (uid: string) => `am_claimed_promo_vouchers_${uid}`;
+const UNOPENED_BOXES_CACHE_KEY = (uid: string) => `am_unopened_boxes_cache_${uid}`;
 
 /**
  * Pure Masked 24K Gold Hype Flame Emblem — ZERO circular backing div!
@@ -702,12 +703,19 @@ export const MangaCrateSlashStage: React.FC<{
 }> = ({ skinId, stage, customArtUrl, onSlash }) => {
   const skin = CRATE_SKIN_META[skinId] || CRATE_SKIN_META.holiday;
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const glareRafRef = useRef<number | null>(null);
   const gestureRef = useRef<{ active: boolean; startX: number } | null>(null);
   const [cutPct, setCutPct] = useState(0);
   const [glare, setGlare] = useState({ rx: 0, ry: 0, gx: 42, gy: 32 });
 
   const isCharging = stage === 'charging';
   const isBursting = stage === 'bursting' || stage === 'slashing';
+
+  useEffect(() => {
+    return () => {
+      if (glareRafRef.current !== null) cancelAnimationFrame(glareRafRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (stage === 'sealed') {
@@ -728,20 +736,11 @@ export const MangaCrateSlashStage: React.FC<{
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!boxRef.current) return;
     const rect = boxRef.current.getBoundingClientRect();
-    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
-
-    if (stage === 'sealed') {
-      setGlare({
-        gx: Math.round(nx * 100),
-        gy: Math.round(ny * 100),
-        rx: -(ny - 0.5) * 13,
-        ry: (nx - 0.5) * 15
-      });
-    }
+    const clientX = e.clientX;
+    const clientY = e.clientY;
 
     if (gestureRef.current?.active && stage === 'sealed') {
-      const dx = Math.abs(e.clientX - gestureRef.current.startX);
+      const dx = Math.abs(clientX - gestureRef.current.startX);
       const pct = Math.max(0, Math.min(100, (dx / (rect.width * 0.62)) * 100));
       setCutPct(pct);
       hypeBoxSfx.playSeamChargeTick(pct);
@@ -750,7 +749,22 @@ export const MangaCrateSlashStage: React.FC<{
         setCutPct(100);
         setGlare(prev => ({ ...prev, rx: 0, ry: 0 }));
         onSlash();
+        return;
       }
+    }
+
+    if (stage === 'sealed' && glareRafRef.current === null) {
+      glareRafRef.current = requestAnimationFrame(() => {
+        glareRafRef.current = null;
+        const nx = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+        const ny = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+        setGlare({
+          gx: Math.round(nx * 100),
+          gy: Math.round(ny * 100),
+          rx: -(ny - 0.5) * 13,
+          ry: (nx - 0.5) * 15
+        });
+      });
     }
   };
 
@@ -1267,9 +1281,19 @@ export const HypeBoxProfileBanner: React.FC<HypeBoxProfileBannerProps> = ({
   className = ''
 }) => {
   const designatedWrappers = useDesignatedSingleCardWrappers();
-  const [authViewerId, setAuthViewerId] = useState<string | null>(null);
-  const [boxes, setBoxes] = useState<InboxBoxRow[]>([]);
-  const [claimedVouchers, setClaimedVouchers] = useState<ClaimedPromoVoucher[]>([]);
+  const [authViewerId, setAuthViewerId] = useState<string | null>(() => userId);
+  const [boxes, setBoxes] = useState<InboxBoxRow[]>(() => {
+    if (!userId || typeof window === 'undefined') return [];
+    try {
+      const cached = sessionStorage.getItem(UNOPENED_BOXES_CACHE_KEY(userId));
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [claimedVouchers, setClaimedVouchers] = useState<ClaimedPromoVoucher[]>(() =>
+    readVouchersFromOwnerLocalCache(userId)
+  );
   const [vouchersExpanded, setVouchersExpanded] = useState(false);
 
   const [loading, setLoading] = useState(false);
@@ -1313,6 +1337,13 @@ export const HypeBoxProfileBanner: React.FC<HypeBoxProfileBannerProps> = ({
   useEffect(() => {
     if (!userId || typeof window === 'undefined') return;
     try {
+      const cachedBoxes = sessionStorage.getItem(UNOPENED_BOXES_CACHE_KEY(userId));
+      if (cachedBoxes) {
+        const parsedBoxes = JSON.parse(cachedBoxes);
+        if (Array.isArray(parsedBoxes)) setBoxes(parsedBoxes);
+      }
+    } catch {}
+    try {
       const saved = sessionStorage.getItem(`am_pending_hype_rip_${userId}`);
       if (saved) {
         const parsed = JSON.parse(saved) as ActiveStorePackRipState;
@@ -1334,8 +1365,31 @@ export const HypeBoxProfileBanner: React.FC<HypeBoxProfileBannerProps> = ({
     }
     setLoading(true);
     try {
-      const { data: sessionRes } = await supabase.auth.getSession();
-      let viewerUid = sessionRes?.session?.user?.id || null;
+      const nowIso = new Date().toISOString();
+
+      // 1. Fire unopened gift boxes query & cached auth session in parallel so the banner paints immediately!
+      const [unopenedRes, sessionRes] = await Promise.all([
+        supabase
+          .from('user_hype_box_inbox')
+          .select(
+            'id, user_id, hype_box_id, title, sender_message, box_skin, custom_box_image_url, expires_at, status, created_at, box_snapshot'
+          )
+          .eq('user_id', userId)
+          .eq('status', 'unopened')
+          .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
+          .order('created_at', { ascending: false }),
+        supabase.auth.getSession()
+      ]);
+
+      if (unopenedRes.error) throw unopenedRes.error;
+      const freshBoxes = (unopenedRes.data || []) as InboxBoxRow[];
+      setBoxes(freshBoxes);
+      setLoading(false);
+      try {
+        sessionStorage.setItem(UNOPENED_BOXES_CACHE_KEY(userId), JSON.stringify(freshBoxes));
+      } catch {}
+
+      let viewerUid = sessionRes?.data?.session?.user?.id || null;
       if (!viewerUid) {
         const { data: uRes } = await supabase.auth.getUser();
         viewerUid = uRes?.user?.id || null;
@@ -1343,43 +1397,26 @@ export const HypeBoxProfileBanner: React.FC<HypeBoxProfileBannerProps> = ({
       setAuthViewerId(viewerUid);
 
       const isOwner = Boolean(viewerUid && String(viewerUid) === String(userId));
-      const nowIso = new Date().toISOString();
 
-      const [{ data: unopenedRows, error }, { data: openedRows }, { data: claimRows }] =
-        await Promise.all([
+      // 2. Load private voucher history in the background without blocking the Gift Banner
+      if (isOwner) {
+        const [{ data: openedRows }, { data: claimRows }] = await Promise.all([
           supabase
             .from('user_hype_box_inbox')
-            .select(
-              'id, user_id, hype_box_id, title, sender_message, box_skin, custom_box_image_url, expires_at, status, created_at, box_snapshot'
-            )
+            .select('id, hype_box_id, title, status, created_at, box_snapshot')
             .eq('user_id', userId)
-            .eq('status', 'unopened')
-            .or(`expires_at.is.null,expires_at.gt.${nowIso}`)
-            .order('created_at', { ascending: false }),
-          isOwner
-            ? supabase
-                .from('user_hype_box_inbox')
-                .select('id, hype_box_id, title, status, created_at, box_snapshot')
-                .eq('user_id', userId)
-                .eq('status', 'opened')
-                .order('created_at', { ascending: false })
-                .limit(35)
-            : Promise.resolve({ data: [] as any[] }),
-          isOwner
-            ? supabase
-                .from('winner_prize_claims')
-                .select('id, contest_month_label, rank, shop_discount_code, created_at')
-                .eq('user_id', userId)
-                .not('shop_discount_code', 'is', null)
-                .order('created_at', { ascending: false })
-                .limit(15)
-            : Promise.resolve({ data: [] as any[] })
+            .eq('status', 'opened')
+            .order('created_at', { ascending: false })
+            .limit(35),
+          supabase
+            .from('winner_prize_claims')
+            .select('id, contest_month_label, rank, shop_discount_code, created_at')
+            .eq('user_id', userId)
+            .not('shop_discount_code', 'is', null)
+            .order('created_at', { ascending: false })
+            .limit(15)
         ]);
 
-      if (error) throw error;
-      setBoxes((unopenedRows || []) as InboxBoxRow[]);
-
-      if (isOwner) {
         const voucherMap = new Map<string, ClaimedPromoVoucher>();
 
         readVouchersFromOwnerLocalCache(userId).forEach(v => {
@@ -1468,7 +1505,13 @@ export const HypeBoxProfileBanner: React.FC<HypeBoxProfileBannerProps> = ({
           }
         });
 
-        setClaimedVouchers(Array.from(voucherMap.values()));
+        const mergedVoucherList = Array.from(voucherMap.values());
+        setClaimedVouchers(mergedVoucherList);
+        if (userId && typeof window !== 'undefined') {
+          try {
+            localStorage.setItem(LOCAL_VOUCHER_CACHE_KEY(userId), JSON.stringify(mergedVoucherList.slice(0, 30)));
+          } catch {}
+        }
       } else {
         setClaimedVouchers([]);
       }
@@ -1597,7 +1640,13 @@ export const HypeBoxProfileBanner: React.FC<HypeBoxProfileBannerProps> = ({
 
         if (!data?.ok) {
           if (data?.reason === 'expired') {
-            setBoxes(prev => prev.filter(item => item.id !== box.id));
+            setBoxes(prev => {
+              const next = prev.filter(item => item.id !== box.id);
+              try {
+                sessionStorage.setItem(UNOPENED_BOXES_CACHE_KEY(userId), JSON.stringify(next));
+              } catch {}
+              return next;
+            });
             setActiveGiftBox(null);
             window.dispatchEvent(new Event('hypeBoxInboxUpdated'));
             setErrorMsg('This Hype Box has expired.');
@@ -1640,7 +1689,13 @@ export const HypeBoxProfileBanner: React.FC<HypeBoxProfileBannerProps> = ({
 
         recordUnseenCardsForOwner(userId, rewards);
 
-        setBoxes(prev => prev.filter(item => item.id !== box.id));
+        setBoxes(prev => {
+          const next = prev.filter(item => item.id !== box.id);
+          try {
+            sessionStorage.setItem(UNOPENED_BOXES_CACHE_KEY(userId), JSON.stringify(next));
+          } catch {}
+          return next;
+        });
         window.dispatchEvent(new Event('hypeBoxInboxUpdated'));
         window.dispatchEvent(new Event('profileUpdated'));
         window.dispatchEvent(new Event('tradingCardsUpdated'));
@@ -2217,7 +2272,7 @@ export const HypeBoxProfileBanner: React.FC<HypeBoxProfileBannerProps> = ({
       )}
 
       {/* SHIMMERING GOLD UNOPENED HYPE BOX PROFILE BANNER */}
-      {!receipt && !loading && topBox && (
+      {!receipt && topBox && (
         <div
           className={`rounded-2xl border-2 bg-gradient-to-r p-4 sm:p-5 text-white shadow-[0_0_28px_rgba(250,204,21,0.22)] space-y-2 ${GOLD_BANNER_STYLE} ${className}`}
         >
@@ -2366,7 +2421,7 @@ export const HypeBoxProfileBanner: React.FC<HypeBoxProfileBannerProps> = ({
         </div>
       )}
 
-      {!receipt && !topBox && errorMsg && (
+      {!receipt && !topBox && !loading && errorMsg && (
         <div
           className={`rounded-xl border border-amber-500/50 bg-amber-950/40 px-4 py-2.5 text-xs font-bold text-amber-200 ${className}`}
         >
@@ -2383,7 +2438,7 @@ export const HypeBoxProfileBanner: React.FC<HypeBoxProfileBannerProps> = ({
                 setActiveGiftBox(null);
               }
             }}
-            className="fixed inset-0 z-[9400] bg-black/95 backdrop-blur-2xl flex items-center justify-center p-4 overflow-y-auto"
+            className="fixed inset-0 z-[9400] bg-black/[0.97] md:backdrop-blur-lg flex items-center justify-center p-4 overflow-y-auto"
           >
             <div
               onClick={e => e.stopPropagation()}

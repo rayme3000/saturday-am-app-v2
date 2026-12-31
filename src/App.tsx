@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, Suspense, lazy, useRef } from 'react';
 import { ArrowUp, X, Share, Menu, Download, Info, CheckCircle2, AlertTriangle, ShieldAlert } from 'lucide-react';
-import { supabase } from './supabase';
+import { supabase, getSyncAuthUserFromStorage } from './supabase';
 import { Dropzone, ThumbnailCropperModal } from './Components/UploadTools';
 import { recordReferralClick, getActiveReferralAttribution } from './referralAttribution';
 
@@ -16,9 +16,8 @@ import { HypeEconomyProvider } from './HypeEconomyContext';
 import { useIntegrations } from './Components/useIntegrations';
 import { GlobalPrivacyConsentBanner, hasAnalyticsAndMarketingConsent } from './complianceGuard';
 
-// 1. Keep core UI and Modals loaded instantly
+// 1. Keep core UI and Modals loaded instantly; lazy-load heavy FlexCard
 import LoginModal from './Auth/LoginModal.tsx';
-import { GlobalFlexCard } from './Components/GlobalFlexCard';
 import { ReferralTrialBanner } from './Components/ReferralTrialBanner';
 import { CreatorOnboardingModal, hasAcceptedCreatorTerms } from './Components/CreatorOnboardingModal';
 
@@ -31,6 +30,10 @@ const resolveLazyModule = (mod: any, preferredName?: string) => {
   const firstExport = Object.values(mod).find(v => typeof v === 'function');
   return { default: (firstExport as React.ComponentType<any>) || (() => null) };
 };
+
+const GlobalFlexCard = lazy<React.ComponentType<any>>(() =>
+  import('./Components/GlobalFlexCard').then(mod => resolveLazyModule(mod, 'GlobalFlexCard'))
+);
 
 // 2. Lazy Load the views safely
 const HomePage = lazy<React.ComponentType<any>>(() => import('./MainViews/HomePage').then(mod => resolveLazyModule(mod, 'HomePage')));
@@ -69,6 +72,32 @@ export const checkIsAdminUser = (userOrProfile: any, sessionEmail?: string): boo
   if (userOrProfile?.is_admin === true) return true;
   const email = String(userOrProfile?.email || sessionEmail || '').trim().toLowerCase();
   return ADMIN_EMAILS.includes(email);
+};
+
+const CURRENT_USER_CACHE_KEY = (uid: string) => `am_cached_user_profile_${uid}`;
+
+const readInitialCachedCurrentUser = (): any => {
+  const syncAuth = getSyncAuthUserFromStorage();
+  if (!syncAuth?.id) return null;
+  try {
+    const raw = sessionStorage.getItem(CURRENT_USER_CACHE_KEY(syncAuth.id));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed?.id === syncAuth.id) return parsed;
+    }
+  } catch {}
+  const fallbackPremium = Boolean(syncAuth.user_metadata?.is_premium);
+  return {
+    id: syncAuth.id,
+    email: syncAuth.email || '',
+    username: syncAuth.user_metadata?.username || 'Reader',
+    avatar_url: '',
+    frame_id: 'none',
+    total_hypes: 0,
+    super_hypes_left: fallbackPremium ? 3 : 1,
+    is_premium: fallbackPremium,
+    is_admin: checkIsAdminUser(null, syncAuth.email)
+  };
 };
 
 export const getOrCreateVisitorId = (): string => {
@@ -237,7 +266,6 @@ const CLEAN_VIEW_ROUTES = [
   'creator-studio'
 ];
 
-// Preserves active referral, public profile, discover subpaths, item, search, chapter, or Stripe return params during history sync
 const buildCrawlableUrl = (
   view: string,
   seriesObj: any,
@@ -363,7 +391,7 @@ const ScrollToTopButton = () => {
       }
     };
 
-    window.addEventListener('scroll', toggleVisibility);
+    window.addEventListener('scroll', toggleVisibility, { passive: true });
     return () => window.removeEventListener('scroll', toggleVisibility);
   }, []);
 
@@ -532,9 +560,13 @@ export default function App() {
   const [showPasswordReset, setShowPasswordReset] = useState(false);
   const [newPassword, setNewPassword] = useState('');
 
-  const [currentUser, setCurrentUser] = useState<any>(null);
-  const [userTier, setUserTier] = useState<'visitor' | 'free' | 'premium'>('visitor');
-  const [authResolved, setAuthResolved] = useState(false);
+  const [currentUser, setCurrentUser] = useState<any>(() => readInitialCachedCurrentUser());
+  const [userTier, setUserTier] = useState<'visitor' | 'free' | 'premium'>(() => {
+    const initial = readInitialCachedCurrentUser();
+    if (!initial?.id) return 'visitor';
+    return initial.is_premium ? 'premium' : 'free';
+  });
+  const [authResolved, setAuthResolved] = useState<boolean>(() => Boolean(getSyncAuthUserFromStorage()));
 
   const [deferredPrompt, setDeferredPrompt] = useState<any>(() => (window as any).deferredPrompt || null);
   const [isAppInstalled, setIsAppInstalled] = useState<boolean>(() => {
@@ -558,7 +590,6 @@ export default function App() {
 
   // --- DYNAMIC SEO ENGINE (SYNCED WITH CLEAN EDGE CANONICAL PATHS) ---
   useEffect(() => {
-    // GlobalMangaListView manages its own /discover, /discover/country/<country>, and /discover/<slug> head tags & JSON-LD
     if (currentView === 'discover') {
       return;
     }
@@ -866,7 +897,7 @@ export default function App() {
     }
   }, [userTier, currentUser?.is_premium]);
 
-  // --- AUTO-CAPTURE DEEP LINKS (CLEAN PATHS + PUBLIC PROFILES + DISCOVER + LEGACY QUERY PARAMS + 365-DAY REFERRALS) ---
+  // --- AUTO-CAPTURE DEEP LINKS ---
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const pathname = window.location.pathname;
@@ -1196,6 +1227,12 @@ export default function App() {
             is_admin: verifiedAdmin
           };
           setCurrentUser(resolvedUserObj);
+          try {
+            sessionStorage.setItem(
+              CURRENT_USER_CACHE_KEY(sessionUser.id),
+              JSON.stringify(resolvedUserObj)
+            );
+          } catch {}
 
           if (!resolvedUserObj.is_premium && !resolvedUserObj.referral_commission_paid_at) {
             const activeRef = getActiveReferralAttribution(resolvedUserObj);
@@ -1248,6 +1285,12 @@ export default function App() {
             is_admin: fallbackAdmin
           };
           setCurrentUser(resolvedUserObj);
+          try {
+            sessionStorage.setItem(
+              CURRENT_USER_CACHE_KEY(sessionUser.id),
+              JSON.stringify(resolvedUserObj)
+            );
+          } catch {}
         }
 
         const metaInvite = String(sessionUser.user_metadata?.pending_creator_invite || '').trim().toUpperCase();
@@ -1309,12 +1352,20 @@ export default function App() {
 
     const handleProfileUpdate = (e: any) => {
       if (e.detail) {
-        setCurrentUser((prev: any) => ({
-          ...prev,
-          frame_id: e.detail.avatar_frame_id,
-          avatar_frame_id: e.detail.avatar_frame_id,
-          avatar_url: e.detail.avatar_url
-        }));
+        setCurrentUser((prev: any) => {
+          const next = {
+            ...prev,
+            frame_id: e.detail.avatar_frame_id,
+            avatar_frame_id: e.detail.avatar_frame_id,
+            avatar_url: e.detail.avatar_url
+          };
+          if (next?.id) {
+            try {
+              sessionStorage.setItem(CURRENT_USER_CACHE_KEY(next.id), JSON.stringify(next));
+            } catch {}
+          }
+          return next;
+        });
       } else {
         setTimeout(() => {
           checkSessionAndFetch();
@@ -1587,7 +1638,6 @@ export default function App() {
 
       <style>
         {`
-          @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Unbounded:wght@700;800;900&display=swap');
           @keyframes fade-out { 0% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
           .animate-fade-out { animation: fade-out 3s forwards; }
           
@@ -1752,7 +1802,11 @@ export default function App() {
         onShareClick={() => setShowGlobalShareModal(true)}
       />
 
-      {isFlexCardOpen && <GlobalFlexCard isOpen={isFlexCardOpen} onClose={() => setIsFlexCardOpen(false)} onNavigate={handleNavigate} />}
+      {isFlexCardOpen && (
+        <Suspense fallback={null}>
+          <GlobalFlexCard isOpen={isFlexCardOpen} onClose={() => setIsFlexCardOpen(false)} onNavigate={handleNavigate} />
+        </Suspense>
+      )}
 
       <AppErrorBoundary>
         <ReferralTrialBanner
@@ -1813,6 +1867,7 @@ export default function App() {
             {currentView === 'profile' && (
               <UserProfile
                 userTier={userTier}
+                currentUser={currentUser}
                 viewedUsername={viewedPublicProfile?.username || null}
                 viewedUserId={viewedPublicProfile?.userId || null}
                 onBack={() => {
